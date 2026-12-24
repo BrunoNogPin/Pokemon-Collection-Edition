@@ -10,19 +10,34 @@ const { registerPlayerScheme, servePlayer, registerPlayerChannels, openPlayer } 
 const { readCards, readBoxes, readDex, readGuide, movePokemon, importSave } = require('./trainers.cjs');
 const n3ds = require('./n3ds.cjs');
 const { engineExecutable } = require('./engines.cjs');
-const { recordClose, canResume, listResumable } = require('./resume.cjs');
+const { recordOpen, recordClose, canResume, listResumable } = require('./resume.cjs');
 const { musicDirectory, listMusic, readMusic } = require('./music.cjs');
 
 const root = path.join(__dirname, '..');
 const isSmoke = process.env.ELECTRON_SMOKE === '1';
 let smokeFinished = false;
 let running = null;
+let leaving = false; // fecharam o launcher com um jogo aberto: ele sai quando o jogo terminar
+let quitting = false;
+let launcherWindow = null;
 if (isSmoke) {
   // Modo smoke: encerra sozinho para validar que o renderer carrega (usado por npm run test:desktop).
   setTimeout(() => { if (!smokeFinished) app.exit(1); }, 20_000);
 }
 
 registerPlayerScheme();
+
+// Um launcher por vez: abrir de novo mostra o que ficou esperando o jogo, em vez de criar outro que não sabe dele.
+if (!isSmoke && !app.requestSingleInstanceLock()) app.exit(0);
+app.on('second-instance', () => {
+  leaving = false;
+  const window = launcherWindow;
+  if (!window || window.isDestroyed()) return;
+  window.show();
+  if (window.isMinimized()) window.restore();
+  window.focus();
+});
+app.on('before-quit', () => { quitting = true; });
 
 function createWindow() {
   const window = new BrowserWindow({
@@ -40,6 +55,14 @@ function createWindow() {
       sandbox: true,
       webSecurity: true,
     },
+  });
+  launcherWindow = window;
+  // Com um jogo aberto, o launcher só se esconde: ele ainda precisa sincronizar o save e anotar o Quick Resume.
+  window.on('close', event => {
+    if (!running || quitting) return;
+    event.preventDefault();
+    leaving = true;
+    window.hide();
   });
   window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   window.webContents.on('will-navigate', event => event.preventDefault());
@@ -162,19 +185,21 @@ handle('launcher:launch-game', async (window, request) => {
   const failed = { ok: false, error: { code: 'LAUNCH_FAILED', message: `Não foi possível abrir o ${plan.engine}.` } };
   // Quick Resume: só nos motores que guardam um estado ao fechar (o do launcher e o FullDex).
   const keep = request.quickResume !== false && Boolean(plan.save) && (plan.n3ds || plan.builtin || plan.engineId === 'fulldex');
-  const resume = keep && !request.fresh && canResume(plan.saves, request.gameId, plan.save);
+  const resume = keep && !request.fresh && canResume(plan.saves, request.gameId, plan.save, root);
   const finished = (code, stateKept = true) => {
     running = null;
     if (plan.save) recordClose(plan.saves, request.gameId, plan.save, keep && code === 0 && stateKept);
+    if (leaving) { app.quit(); return; }
     if (window.isDestroyed()) return;
     window.restore();
     window.focus();
     window.webContents.send('launcher:game-closed', { engine: plan.engine, code });
   };
   // Espera a janela do jogo surgir antes de minimizar, para a tela de carregamento aparecer.
-  const minimizeLater = game => setTimeout(() => { if (running === game && !window.isDestroyed()) window.minimize(); }, 3000);
+  const minimizeLater = game => setTimeout(() => { if (running === game && !window.isDestroyed() && window.isVisible()) window.minimize(); }, 3000);
   try {
     fs.mkdirSync(plan.saves, { recursive: true });
+    if (keep) recordOpen(plan.saves, request.gameId);
     if (plan.builtin) {
       running = plan;
       await openPlayer(plan, { ...request, keep, resume }, finished);

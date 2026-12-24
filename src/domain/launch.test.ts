@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -8,7 +8,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 const require = createRequire(import.meta.url);
 const { identifyHeader } = require('../../electron/roms.cjs');
 const { engineFor, gameIds, planLaunch } = require('../../electron/launch.cjs');
-const { canResume, recordClose } = require('../../electron/resume.cjs');
+const { canResume, recordClose, recordOpen } = require('../../electron/resume.cjs');
 const { applyGbaSettings, applyPlugAndPlay, mergeConfig } = require('../../electron/fulldex-config.cjs');
 const { backupSave, readSave, writeSave } = require('../../electron/saves.cjs');
 const { readMusic } = require('../../electron/music.cjs');
@@ -148,6 +148,24 @@ describe('abertura de jogos', () => {
     expect(canResume(root, 'yellow', save)).toBe(false);
     recordClose(root, 'yellow', save, false);
     expect(canResume(root, 'yellow', save)).toBe(false);
+  });
+
+  it('reconhece o estado de um jogo que fechou depois do launcher', () => {
+    const save = path.join(root, 'black.sav');
+    const state = path.join(root, 'black.sav.state.auto-56f0-26');
+    const at = (file: string, seconds: number) => { writeFileSync(file, 'x'); utimesSync(file, new Date(), new Date(Date.now() + seconds * 1000)); };
+    at(state, -60);
+    at(save, -30);
+    recordOpen(root, 'black');
+    expect(canResume(root, 'black', save, root)).toBe(false); // estado de antes desta partida
+    at(save, 10);
+    at(state, 20);
+    expect(canResume(root, 'black', save, root)).toBe(true);
+    at(save, 30); // o Bank mexeu no save depois
+    expect(canResume(root, 'black', save, root)).toBe(false);
+    at(state, 40);
+    recordClose(root, 'black', save, false);
+    expect(canResume(root, 'black', save, root)).toBe(false);
   });
 
   it('identifica todos os jogos com ids que existem no catálogo', () => {
