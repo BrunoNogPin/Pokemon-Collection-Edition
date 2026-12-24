@@ -96,13 +96,21 @@ No GBA, um estado fechado na tela de título volta sem widescreen (limite do Ful
 - Estados salvos antigos desfazem a troca: os nossos vão para os backups; os do FullDex ficam e a tela avisa.
 - Ícones: `pokesprite-images` (MIT), até a 8ª geração.
 
-## Playtesters
+## Equipe de agentes
 
-`.claude/agents/fa-veterana.md` é uma fã exigente da franquia: usa a mesa com `--com-saves` e propõe melhorias. Nada do que ela propõe é feito
-sem a aprovação do autor.
+Em `.claude/agents/`, com nomes de gente da franquia (escolha do autor):
 
-`.claude/agents/usuario-leigo.md` é um playtester sem conhecimento técnico. Ele usa uma cópia limpa do launcher,
-aberta por `node scripts/mesa-playtest.mjs <pasta vazia>`, só pelo que aparece na tela.
+| Agente | Papel | Ferramenta |
+|---|---|---|
+| Ash | Usuário leigo: acha onde uma pessoa comum trava | `node scripts/mesa-playtest.mjs <pasta vazia>` |
+| Misty | Fã veterana: propõe melhorias. Nada é feito sem a aprovação do autor | a mesma, com `--com-saves` |
+| Professor Carvalho | Valida as ROMs e confere se um teste mexeu em arquivos da pessoa | `scripts/valida-roms.mjs`, `scripts/guarda-saves.mjs` |
+| Brock | Revisa o código atrás de defeitos; não altera nada | — |
+| Gary | Abre um jogo de cada console e confere menu, tela cheia e controle | `scripts/testa-jogo.mjs <jogo> <pasta>` |
+| Jenny | Limpa e otimiza o código; fora do Git, só lista as sobras | — |
+
+### Rodadas do Ash
+
 Em 24/12/2026 ele configurou três jogos com saves, trocou um Pokémon e mudou o idioma; os tropeços foram corrigidos.
 Na segunda rodada (mesmo dia) ele achou e foram corrigidos: save importado antes de escolher a ROM sumia (o arquivo com o id
 do jogo agora continua valendo); CONTINUAR abria do início (o estado era carregado antes do primeiro quadro); Pokédex 151/151
@@ -110,6 +118,8 @@ num cartucho sem jogo salvo; aviso do Bank não clicável. **Em aberto:** com o 
 (só em Configurações → Meus jogos); a linha do tempo tem anos repetidos (dois "2004"), o que depende da faixa de logos.
 Na terceira rodada (Bank e Pokédex novos) ele cumpriu os seis objetivos; foram corrigidos: legenda do rodapé agora clicável,
 marcar vários com um clique cada, moldura dupla ao passar do mouse para o teclado, menu sobre o rodapé e textos.
+Na quarta rodada (menu de pausa único) ele cumpriu os seis objetivos. Corrigido: a dica dos botões some só depois que a pessoa aperta A.
+As caixas do Yellow estão mesmo vazias no save.
 
 **Importar um save do DeSmuME (`.dsv`):** com o jogo fechado, gravar os primeiros 524288 bytes como
 `saves/<nome-da-rom>.sav` e afastar os `.sav.state*` antigos.

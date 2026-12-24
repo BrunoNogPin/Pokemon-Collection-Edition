@@ -28,7 +28,10 @@ export function PlayerScreen() {
   const [paused, setPaused] = useState(false);
   const [device, setDevice] = useState<Device>('keyboard');
   const [running, setRunning] = useState(false);
-  const [tip, setTip] = useState(true);
+  // A dica some depois do prazo e, num jogo aberto do início, só quando a pessoa já achou o botão A.
+  const [tipExpired, setTipExpired] = useState(false);
+  const [foundA, setFoundA] = useState(false);
+  const [menuUsed, setMenuUsed] = useState(false);
   const [resumed, setResumed] = useState(false);
   const [title, setTitle] = useState('');
   const [gameId, setGameId] = useState('');
@@ -63,7 +66,7 @@ export function PlayerScreen() {
         // Cheats da última vez: a memória do jogo já precisa estar localizada.
         if (active.size > 0) { emulator.current.pause(); await emulator.current.findMemory().catch(reason => console.error(reason)); emulator.current.resume(); }
         setRunning(true);
-        window.setTimeout(() => setTip(false), TIP_MS);
+        window.setTimeout(() => setTipExpired(true), TIP_MS);
       } catch (reason) {
         console.error(reason);
         setError('gameFailed');
@@ -127,7 +130,7 @@ export function PlayerScreen() {
     const toggle = (open: boolean) => {
       live.current.paused = open;
       setPaused(open);
-      setTip(false);
+      setMenuUsed(true);
       ignored = heldActions(live.current.config, keys, connectedPads());
     };
     const loop = () => {
@@ -152,6 +155,7 @@ export function PlayerScreen() {
         for (const button of sent) if (!wanted.has(button)) emulator.current.release(button);
         for (const button of wanted) if (!sent.has(button)) emulator.current.press(button);
         sent = wanted;
+        if (wanted.has('a')) setFoundA(true);
         if (!live.current.paused && live.current.cheats.size > 0) emulator.current.applyCheats(live.current.cheats);
       }
       frame = window.requestAnimationFrame(loop);
@@ -197,6 +201,8 @@ export function PlayerScreen() {
   const tipNames = device === 'keyboard'
     ? { menu: 'Esc', fast: FAST_KEY, a: keyName(config.keys.a), b: keyName(config.keys.b), start: keyName(config.keys.start), select: keyName(config.keys.select) }
     : { menu: buttonName(device, config.pad.menu), fast: buttonName(device, config.pad.fast), a: buttonName(device, config.pad.a), b: buttonName(device, config.pad.b), start: buttonName(device, config.pad.start), select: buttonName(device, config.pad.select) };
+
+  const tip = !menuUsed && !(tipExpired && (resumed || foundA));
 
   return (
     <LanguageContext.Provider value={language}>

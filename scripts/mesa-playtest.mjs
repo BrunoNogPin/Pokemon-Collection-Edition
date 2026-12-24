@@ -1,7 +1,7 @@
 // Mesa de playtest: abre uma cópia limpa do launcher (sem ROMs, saves ou configurações) e a comanda por HTTP,
-// para o agente .claude/agents/usuario-leigo.md usá-la só pelo que aparece na tela.
+// para o agente .claude/agents/ash.md usá-la só pelo que aparece na tela.
 //   node scripts/mesa-playtest.mjs <pasta de trabalho vazia ou inexistente> [--com-saves]
-// --com-saves: a coleção já configurada, com cópias dos saves (para o agente fa-veterana.md).
+// --com-saves: a coleção já configurada, com cópias dos saves (para o agente misty.md).
 // Precisa de npm run build antes. Nada do projeto é alterado: os arquivos são copiados.
 import http from 'node:http';
 import { createRequire } from 'node:module';
