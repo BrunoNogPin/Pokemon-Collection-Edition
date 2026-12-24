@@ -1,0 +1,30 @@
+node_modules/
+dist/
+# Artes oficiais e acervo pessoal nunca sobem para o Git (evita takedown por
+# direitos autorais — Nintendo/TPCi derrubaram Yuzu/Citra em 2024).
+Assets/
+public/assets/
+saves/
+saves-exemplos/
+tools/realesrgan/
+tools/*.zip
+*.sav
+*.gba
+*.gbc
+*.gb
+*.nds
+*.3ds
+*.cci
+*.cxi
+*.nsp
+*.xci
+test-results/
+playwright-report/
+*.log
+*.tsbuildinfo
+.env*
+# Coleção pessoal e motores baixados pelo app
+Roms/
+engines/
+*.dsv
+.openclaude/

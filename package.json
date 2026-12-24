@@ -1,0 +1,41 @@
+{
+  "name": "pokemon-collection-launcher",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Catálogo e MVP visual de um launcher de coleção pessoal de Pokémon",
+  "type": "module",
+  "main": "electron/main.cjs",
+  "scripts": {
+    "dev": "vite --host 127.0.0.1",
+    "catalog:generate": "node scripts/generate-catalog.mjs",
+    "assets:sync": "node scripts/sync-assets.mjs",
+    "assets:audit": "node scripts/audit-assets.mjs",
+    "assets:enhance": "python scripts/enhance-assets.py",
+    "assets:standardize": "node scripts/standardize-assets.mjs",
+    "assets:process": "npm run assets:enhance && npm run assets:standardize && npm run assets:sync",
+    "predev": "npm run assets:sync",
+    "prebuild": "npm run assets:sync",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview --host 127.0.0.1",
+    "start": "npm run build && electron .",
+    "desktop": "electron .",
+    "test": "vitest run",
+    "test:e2e": "playwright test",
+    "test:desktop": "node scripts/smoke-desktop.mjs"
+  },
+  "dependencies": {
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.64.1",
+    "@types/node": "^24.0.0",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "electron": "^44.7.2",
+    "sharp": "^0.35.5",
+    "typescript": "^5.9.0",
+    "vite": "^8.3.4",
+    "vitest": "^5.0.5"
+  }
+}

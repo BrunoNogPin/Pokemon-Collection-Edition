@@ -1,0 +1,53 @@
+Minha ideia é fazer um launcher universal para pokemon, similar ao launchbox.
+Terá a possibilidade jogar o game (se der o caminho da rom), ver o card de campeão se o jogo já tiver sido zerado, sinopse do jogo.
+
+Integração com o PKForge ou PKVault para mover os pokemon de um jogo para outro com facilidade (o que melhor tiver integração com PC e controle por teclado/joystick).
+https://github.com/Chnapy/pkvault
+https://github.com/sofianeelhor/PKForge
+
+Launcher bonitinho com fundos que remetem aos jogos.
+
+Menu de configuração para definir o local das roms e keys dos emuladores
+
+Já vir com os emuladores integrados para ser plug and play das roms
+
+Menu de pausa do proprio software para ajustes finos de gráficos (proporção, CRT, Bilinear Filtering)
+
+Se basear em jogos que são coletâneas (Crash Trilogy, Sonic Origins, Megaman Legacy)
+
+Menu de start que leva a seleção de jogos
+Ideias de Itens de menu: Iniciar jogo, Mapa da região, Licença do reinador, Créditos
+
+Mapa Mundi pokemon com jogos selecionáveis por região. https://www.reddit.com/r/pokemon/comments/1k68gta/pok%C3%A9world_map_2025/?tl=pt-br
+
+Ordenar por lançamento, Região e ordem cronologia
+
+Ordem de telas:
+- Fundo branca com logo Bvglm
+- Fundo branco indicando que o projeto tem o intuito de comemorar os 30 anos da franquia
+- Tela de aviso indicando se tratar de um projeto de fã (que o intuito não é prejudicar ninguém, todos os direitos reservados, e etc etc, tudo para evitar um processinho e que as pessoas devem possuir os jogos e os consoles para usar o projeto)
+- Tela de Start (baseado na imagem que coloquei na ideia de menus)
+- Tela de seleção de jogos
+
+Na tela de seleção de jogos, com base na imagem que coloquei  em "ideia de menus" quero que indo para a direita e esquerda você possa ir mudando de lançamentos, indo para cima e para baixo, você mude os jogos daquela lançamento, o primeiro lançamento foi red, green e blue , então indo para a direita iriamos para solg e silver, mas indo para cima ou para baixo, mudaríamos entre green, blue e red.
+
+Para cada jogo, quero que baixe um fundo (background) relacionado ao jogo na internet, o pokemon da capa desse jogo e a logo desse jogo.
+
+Detalhes dos jogos coloquei em Pokemon_Main_Core_Games.md, mas se tiver informação faltando, a gente vai ajustando.
+
+Precisa ter transições suaves entre as telas
+
+Exibir legenda com teclas do teclado/controle para interação do menu
+
+Tela de configuração com:
+Idioma
+Gráficos (Resolução, screen mode, box art (Americana ou japonesa))
+Letterbox (preenchimento das barras pretas laterais quando optar por jogar no 4:3)
+
+Dar os devidos créditos a todos os códigos usados e seus criadores
+
+Se fizer sentido, talvez vale fazer tudo por cima do código do Launchbox ou EmulationStation, e customizar a home completamente para soar do jeito que estou falando
+
+tema do Emulation Station que achei interessante: https://github.com/Siddy212/iconic-es-de/tree/main
+
+A ideia é que todos os saves dos jogos fiquem na raiz do software na pasta "saves", assim o PKForge conseguirá ler essa mesma pasta para passar os Pokémon de um save para outro

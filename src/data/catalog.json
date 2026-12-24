@@ -1,0 +1,653 @@
+{
+  "schemaVersion": 1,
+  "yearPolicy": "Anos da base editorial; revisão de datas regionais pendente.",
+  "groups": [
+    {
+      "id": "rel-red-green-blue",
+      "region": "Kanto",
+      "platform": "Game Boy",
+      "generation": 1,
+      "kind": "original",
+      "year": 1996,
+      "order": 0,
+      "label": "Red / Green / Blue",
+      "synopsis": "Na região de Kanto, o jovem treinador Red inicia sua jornada para se tornar o Campeão Pokémon, coletando as 8 insígnias de Ginásio, derrotando a Elite dos Quatro e seu rival Blue, e desmantelando a organização criminosa Equipe Rocket.",
+      "developer": "Game Freak",
+      "credits": "Satoshi Tajiri (Diretor), Ken Sugimori (Design), Shigeru Miyamoto (Produtor), Junichi Masuda (Música/Som)",
+      "metadataStatus": "editorial-unverified",
+      "sourceTitle": "Pokémon Red e Blue",
+      "games": [
+        {
+          "id": "red",
+          "title": "Pokémon Red",
+          "version": "Red",
+          "mascot": "Charizard",
+          "accent": "#de6550"
+        },
+        {
+          "id": "green",
+          "title": "Pokémon Green",
+          "version": "Green",
+          "mascot": "Venusaur",
+          "accent": "#70a77a"
+        },
+        {
+          "id": "blue",
+          "title": "Pokémon Blue",
+          "version": "Blue",
+          "mascot": "Blastoise",
+          "accent": "#599fc6"
+        }
+      ]
+    },
+    {
+      "id": "rel-yellow",
+      "region": "Kanto",
+      "platform": "Game Boy",
+      "generation": 1,
+      "kind": "enhanced",
+      "year": 1998,
+      "order": 1,
+      "label": "Yellow",
+      "synopsis": "Edição especial baseada na série de anime. O jogador começa a jornada com um Pikachu que anda fora da Pokébola, enfrentando os vilões clássicos Jessie, James e Meowth da Equipe Rocket ao longo de Kanto.",
+      "developer": "Game Freak",
+      "credits": "Satoshi Tajiri (Diretor), Junichi Masuda",
+      "metadataStatus": "editorial-unverified",
+      "sourceTitle": "Pokémon Yellow: Special Pikachu Edition",
+      "games": [
+        {
+          "id": "yellow",
+          "title": "Pokémon Yellow",
+          "version": "Yellow",
+          "mascot": "Pikachu",
+          "accent": "#e8bf59"
+        }
+      ]
+    },
+    {
+      "id": "rel-gold-silver",
+      "region": "Johto",
+      "platform": "Game Boy Color",
+      "generation": 2,
+      "kind": "original",
+      "year": 1999,
+      "order": 2,
+      "label": "Gold / Silver",
+      "synopsis": "A aventura se expande para a região de Johto, introduzindo 100 novas espécies de Pokémon, os tipos Sombrio e Aço, o ciclo de dia/noite e a possibilidade de retornar a Kanto para enfrentar o lendário treinador Red no Monte Prata.",
+      "developer": "Game Freak",
+      "credits": "Satoshi Tajiri, Shigeki Morimoto, Junichi Masuda, Tsunekazu Ishihara",
+      "metadataStatus": "editorial-unverified",
+      "sourceTitle": "Pokémon Gold e Silver",
+      "games": [
+        {
+          "id": "gold",
+          "title": "Pokémon Gold",
+          "version": "Gold",
+          "mascot": "Ho-Oh",
+          "accent": "#d3ac55"
+        },
+        {
+          "id": "silver",
+          "title": "Pokémon Silver",
+          "version": "Silver",
+          "mascot": "Lugia",
+          "accent": "#aabbd2"
+        }
+      ]
+    },
+    {
+      "id": "rel-crystal",
+      "region": "Johto",
+      "platform": "Game Boy Color",
+      "generation": 2,
+      "kind": "enhanced",
+      "year": 2000,
+      "order": 3,
+      "label": "Crystal",
+      "synopsis": "Versão aprimorada de Johto que permitiu pela primeira vez a escolha de uma protagonista feminina (Kris), introduziu animações para os sprites dos Pokémon e colocou o lendário Suicune e os Unown no centro do enredo.",
+      "developer": "Game Freak",
+      "credits": "Yoshinori Matsushima (Diretor), Shigeki Morimoto",
+      "metadataStatus": "editorial-unverified",
+      "sourceTitle": "Pokémon Crystal",
+      "games": [
+        {
+          "id": "crystal",
+          "title": "Pokémon Crystal",
+          "version": "Crystal",
+          "mascot": "Suicune",
+          "accent": "#70c1c6"
+        }
+      ]
+    },
+    {
+      "id": "rel-ruby-sapphire",
+      "region": "Hoenn",
+      "platform": "Game Boy Advance",
+      "generation": 3,
+      "kind": "original",
+      "year": 2002,
+      "order": 4,
+      "label": "Ruby / Sapphire",
+      "synopsis": "Ambientado na vasta região de Hoenn, introduz as batalhas em dupla, Abilities e Natures. O protagonista deve impedir os planos catastróficos da Team Magma e Team Aqua, que buscam invocar Groudon e Kyogre para alterar o clima do planeta.",
+      "developer": "Game Freak",
+      "credits": "Junichi Masuda (Diretor), Ken Sugimori, Shigeki Morimoto",
+      "metadataStatus": "editorial-unverified",
+      "sourceTitle": "Pokémon Ruby e Sapphire",
+      "games": [
+        {
+          "id": "ruby",
+          "title": "Pokémon Ruby",
+          "version": "Ruby",
+          "mascot": "Groudon",
+          "accent": "#d97061"
+        },
+        {
+          "id": "sapphire",
+          "title": "Pokémon Sapphire",
+          "version": "Sapphire",
+          "mascot": "Kyogre",
+          "accent": "#658dd6"
+        }
+      ]
+    },
+    {
+      "id": "rel-firered-leafgreen",
+      "region": "Kanto",
+      "platform": "Game Boy Advance",
+      "generation": 3,
+      "kind": "remake",
+      "year": 2004,
+      "order": 5,
+      "label": "FireRed / LeafGreen",
+      "synopsis": "Remakes em 16-bits das aventuras originais em Kanto para o Game Boy Advance. Trazem visuais renovados, recursos de conveniência modernos e a introdução das Ilhas Sevii no pós-jogo.",
+      "developer": "Game Freak",
+      "credits": "Junichi Masuda (Diretor), Takeshi Kawachimaru",
+      "metadataStatus": "editorial-unverified",
+      "sourceTitle": "Pokémon FireRed e LeafGreen",
+      "games": [
+        {
+          "id": "firered",
+          "title": "Pokémon FireRed",
+          "version": "FireRed",
+          "mascot": "Charizard",
+          "accent": "#e88a55"
+        },
+        {
+          "id": "leafgreen",
+          "title": "Pokémon LeafGreen",
+          "version": "LeafGreen",
+          "mascot": "Venusaur",
+          "accent": "#82b773"
+        }
+      ]
+    },
+    {
+      "id": "rel-emerald",
+      "region": "Hoenn",
+      "platform": "Game Boy Advance",
+      "generation": 3,
+      "kind": "enhanced",
+      "year": 2004,
+      "order": 6,
+      "label": "Emerald",
+      "synopsis": "A edição definitiva de Hoenn. Rayquaza surge para interromper o confronto apocalíptico entre Groudon e Kyogre. O jogo introduz o aclamado Battle Frontier no pós-jogo para desafios competitivos avançados.",
+      "developer": "Game Freak",
+      "credits": "Shigeki Morimoto (Diretor), Junichi Masuda",
+      "metadataStatus": "editorial-unverified",
+      "sourceTitle": "Pokémon Emerald",
+      "games": [
+        {
+          "id": "emerald",
+          "title": "Pokémon Emerald",
+          "version": "Emerald",
+          "mascot": "Rayquaza",
+          "accent": "#54bc92"
+        }
+      ]
+    },
+    {
+      "id": "rel-diamond-pearl",
+      "region": "Sinnoh",
+      "platform": "Nintendo DS",
+      "generation": 4,
+      "kind": "original",
+      "year": 2006,
+      "order": 7,
+      "label": "Diamond / Pearl",
+      "synopsis": "Na região de Sinnoh, o jogador enfrenta a Team Galactic, liderada por Cyrus, que tenta criar um novo universo destruindo o atual através do controle dos Pokémon lendários do tempo (Dialga) e do espaço (Palkia).",
+      "developer": "Game Freak",
+      "credits": "Junichi Masuda (Diretor), Takeshi Kawachimaru, Suguru Nakatsui",
+      "metadataStatus": "editorial-unverified",
+      "sourceTitle": "Pokémon Diamond e Pearl",
+      "games": [
+        {
+          "id": "diamond",
+          "title": "Pokémon Diamond",
+          "version": "Diamond",
+          "mascot": "Dialga",
+          "accent": "#8daed9"
+        },
+        {
+          "id": "pearl",
+          "title": "Pokémon Pearl",
+          "version": "Pearl",
+          "mascot": "Palkia",
+          "accent": "#ce9ebe"
+        }
+      ]
+    },
+    {
+      "id": "rel-platinum",
+      "region": "Sinnoh",
+      "platform": "Nintendo DS",
+      "generation": 4,
+      "kind": "enhanced",
+      "year": 2008,
+      "order": 8,
+      "label": "Platinum",
+      "synopsis": "Versão expandida em Sinnoh que leva o jogador ao sombrio e distorcido Distortion World para conter a ameaça de Giratina e impedir os planos extremistas do Team Galactic.",
+      "developer": "Game Freak",
+      "credits": "Takeshi Kawachimaru (Diretor), Junichi Masuda",
+      "metadataStatus": "editorial-unverified",
+      "sourceTitle": "Pokémon Platinum",
+      "games": [
+        {
+          "id": "platinum",
+          "title": "Pokémon Platinum",
+          "version": "Platinum",
+          "mascot": "Giratina",
+          "accent": "#b6b4a9"
+        }
+      ]
+    },
+    {
+      "id": "rel-heartgold-soulsilver",
+      "region": "Johto",
+      "platform": "Nintendo DS",
+      "generation": 4,
+      "kind": "remake",
+      "year": 2009,
+      "order": 9,
+      "label": "HeartGold / SoulSilver",
+      "synopsis": "Remakes altamente aclamados dos títulos de Johto para o Nintendo DS. Incluem todos os Pokémon seguindo o jogador no mapa, suporte ao periférico Pokéwalker e conteúdo expandido de Kanto e Johto.",
+      "developer": "Game Freak",
+      "credits": "Shigeki Morimoto (Diretor), Junichi Masuda",
+      "metadataStatus": "editorial-unverified",
+      "sourceTitle": "Pokémon HeartGold e SoulSilver",
+      "games": [
+        {
+          "id": "heartgold",
+          "title": "Pokémon HeartGold",
+          "version": "HeartGold",
+          "mascot": "Ho-Oh",
+          "accent": "#ddb061"
+        },
+        {
+          "id": "soulsilver",
+          "title": "Pokémon SoulSilver",
+          "version": "SoulSilver",
+          "mascot": "Lugia",
+          "accent": "#aabbd2"
+        }
+      ]
+    },
+    {
+      "id": "rel-black-white",
+      "region": "Unova",
+      "platform": "Nintendo DS",
+      "generation": 5,
+      "kind": "original",
+      "year": 2010,
+      "order": 10,
+      "label": "Black / White",
+      "synopsis": "Na urbana região de Unova, apresenta uma Pokédex totalmente nova até o pós-jogo. O enredo questiona a moralidade de manter Pokémon em Pokébolas através do idealista N e da manipulação do Team Plasma.",
+      "developer": "Game Freak",
+      "credits": "Junichi Masuda (Diretor), Suguru Nakatsui, Takao Unno",
+      "metadataStatus": "editorial-unverified",
+      "sourceTitle": "Pokémon Black e White",
+      "games": [
+        {
+          "id": "black",
+          "title": "Pokémon Black",
+          "version": "Black",
+          "mascot": "Reshiram",
+          "accent": "#b4c4c0"
+        },
+        {
+          "id": "white",
+          "title": "Pokémon White",
+          "version": "White",
+          "mascot": "Zekrom",
+          "accent": "#95a5bb"
+        }
+      ]
+    },
+    {
+      "id": "rel-black2-white2",
+      "region": "Unova",
+      "platform": "Nintendo DS",
+      "generation": 5,
+      "kind": "sequel",
+      "year": 2012,
+      "order": 11,
+      "label": "Black 2 / White 2",
+      "synopsis": "Primeiras sequências diretas da franquia, ambientadas dois anos após Black e White. Apresenta novas rotas em Unova, novos protagonistas e a ameaça da Neo Team Plasma utilizando a força congelante do Pokémon Kyurem.",
+      "developer": "Game Freak",
+      "credits": "Takao Unno (Diretor), Junichi Masuda",
+      "metadataStatus": "editorial-unverified",
+      "sourceTitle": "Pokémon Black 2 e White 2",
+      "games": [
+        {
+          "id": "black2",
+          "title": "Pokémon Black 2",
+          "version": "Black 2",
+          "mascot": "Black Kyurem",
+          "accent": "#81b3cf"
+        },
+        {
+          "id": "white2",
+          "title": "Pokémon White 2",
+          "version": "White 2",
+          "mascot": "White Kyurem",
+          "accent": "#de9b75"
+        }
+      ]
+    },
+    {
+      "id": "rel-x-y",
+      "region": "Kalos",
+      "platform": "Nintendo 3DS",
+      "generation": 6,
+      "kind": "original",
+      "year": 2013,
+      "order": 12,
+      "label": "X / Y",
+      "synopsis": "Marcou a transição da franquia principal para o 3D na região de Kalos. Introduziu o tipo Fada, a mecânica da Mega Evolução e a luta contra a Team Flare, que buscava disparar a Arma Suprema para eliminar a humanidade.",
+      "developer": "Game Freak",
+      "credits": "Junichi Masuda (Diretor), Shigeru Ohmori",
+      "metadataStatus": "editorial-unverified",
+      "sourceTitle": "Pokémon X e Y",
+      "games": [
+        {
+          "id": "x",
+          "title": "Pokémon X",
+          "version": "X",
+          "mascot": "Xerneas",
+          "accent": "#69b6dd"
+        },
+        {
+          "id": "y",
+          "title": "Pokémon Y",
+          "version": "Y",
+          "mascot": "Yveltal",
+          "accent": "#d9777f"
+        }
+      ]
+    },
+    {
+      "id": "rel-omega-alpha",
+      "region": "Hoenn",
+      "platform": "Nintendo 3DS",
+      "generation": 6,
+      "kind": "remake",
+      "year": 2014,
+      "order": 13,
+      "label": "Omega Ruby / Alpha Sapphire",
+      "synopsis": "Remakes em 3D de Hoenn introduzindo a Reversão Primal para Groudon e Kyogre, o voo livre com Latios/Latias e o inédito Delta Episode, focado no combate a um meteoro iminente com Rayquaza e Deoxys.",
+      "developer": "Game Freak",
+      "credits": "Shigeru Ohmori (Diretor), Junichi Masuda",
+      "metadataStatus": "editorial-unverified",
+      "sourceTitle": "Pokémon Omega Ruby e Alpha Sapphire",
+      "games": [
+        {
+          "id": "omega-ruby",
+          "title": "Pokémon Omega Ruby",
+          "version": "Omega Ruby",
+          "mascot": "Primal Groudon",
+          "accent": "#d97061"
+        },
+        {
+          "id": "alpha-sapphire",
+          "title": "Pokémon Alpha Sapphire",
+          "version": "Alpha Sapphire",
+          "mascot": "Primal Kyogre",
+          "accent": "#658dd6"
+        }
+      ]
+    },
+    {
+      "id": "rel-sun-moon",
+      "region": "Alola",
+      "platform": "Nintendo 3DS",
+      "generation": 7,
+      "kind": "original",
+      "year": 2016,
+      "order": 14,
+      "label": "Sun / Moon",
+      "synopsis": "Na região tropical de Alola, substitui os ginásios pelo Island Challenge (Desafio das Ilhas). Apresenta os poderosos Z-Moves, Pokémon Alolan Forms e a invasão de criaturas interdimensionais chamadas Ultra Beasts.",
+      "developer": "Game Freak",
+      "credits": "Shigeru Ohmori (Diretor), Kazumasa Iwao",
+      "metadataStatus": "editorial-unverified",
+      "sourceTitle": "Pokémon Sun e Moon",
+      "games": [
+        {
+          "id": "sun",
+          "title": "Pokémon Sun",
+          "version": "Sun",
+          "mascot": "Solgaleo",
+          "accent": "#efb960"
+        },
+        {
+          "id": "moon",
+          "title": "Pokémon Moon",
+          "version": "Moon",
+          "mascot": "Lunala",
+          "accent": "#a18bd2"
+        }
+      ]
+    },
+    {
+      "id": "rel-ultra-sun-moon",
+      "region": "Alola",
+      "platform": "Nintendo 3DS",
+      "generation": 7,
+      "kind": "enhanced",
+      "year": 2017,
+      "order": 15,
+      "label": "Ultra Sun / Ultra Moon",
+      "synopsis": "Versão alternativa da história de Alola focada no lendário Necrozma. Permite viajar através de Ultra Wormholes para visitar novos mundos e capturar Pokémon lendários de gerações passadas.",
+      "developer": "Game Freak",
+      "credits": "Kazumasa Iwao (Diretor), Shigeru Ohmori",
+      "metadataStatus": "editorial-unverified",
+      "sourceTitle": "Pokémon Ultra Sun e Ultra Moon",
+      "games": [
+        {
+          "id": "ultra-sun",
+          "title": "Pokémon Ultra Sun",
+          "version": "Ultra Sun",
+          "mascot": "Dusk Mane Necrozma",
+          "accent": "#dfac5a"
+        },
+        {
+          "id": "ultra-moon",
+          "title": "Pokémon Ultra Moon",
+          "version": "Ultra Moon",
+          "mascot": "Dawn Wings Necrozma",
+          "accent": "#a18bd2"
+        }
+      ]
+    },
+    {
+      "id": "rel-lets-go",
+      "region": "Kanto",
+      "platform": "Nintendo Switch",
+      "generation": 7,
+      "kind": "remake",
+      "year": 2018,
+      "order": 16,
+      "label": "Let's Go, Pikachu! / Let's Go, Eevee!",
+      "synopsis": "Reimaginação de Pokémon Yellow no Nintendo Switch, integrando dinâmicas de captura intuitivas inspiradas no Pokémon GO, gráficos HD refeitos e cooperativo local na região clássica de Kanto.",
+      "developer": "Game Freak",
+      "credits": "Junichi Masuda (Diretor), Kensaku Nabana",
+      "metadataStatus": "editorial-unverified",
+      "sourceTitle": "Pokémon: Let's Go, Pikachu! e Let's Go, Eevee!",
+      "games": [
+        {
+          "id": "lets-go-pikachu",
+          "title": "Pokémon Let's Go, Pikachu!",
+          "version": "Let's Go, Pikachu!",
+          "mascot": "Pikachu",
+          "accent": "#e8bf59"
+        },
+        {
+          "id": "lets-go-eevee",
+          "title": "Pokémon Let's Go, Eevee!",
+          "version": "Let's Go, Eevee!",
+          "mascot": "Eevee",
+          "accent": "#c5a477"
+        }
+      ]
+    },
+    {
+      "id": "rel-sword-shield",
+      "region": "Galar",
+      "platform": "Nintendo Switch",
+      "generation": 8,
+      "kind": "original",
+      "year": 2019,
+      "order": 17,
+      "label": "Sword / Shield",
+      "synopsis": "Ambientado em Galar, uma região focada em grandes torneios esportivos de batalhas. Introduz a Wild Area com câmera livre e o fenômeno Dynamax/Gigantamax que agiganta os Pokémon nos estádios.",
+      "developer": "Game Freak",
+      "credits": "Shigeru Ohmori (Diretor), Kazumasa Iwao",
+      "metadataStatus": "editorial-unverified",
+      "sourceTitle": "Pokémon Sword e Shield",
+      "games": [
+        {
+          "id": "sword",
+          "title": "Pokémon Sword",
+          "version": "Sword",
+          "mascot": "Zacian",
+          "accent": "#73bdd2"
+        },
+        {
+          "id": "shield",
+          "title": "Pokémon Shield",
+          "version": "Shield",
+          "mascot": "Zamazenta",
+          "accent": "#d780a1"
+        }
+      ]
+    },
+    {
+      "id": "rel-brilliant-shining",
+      "region": "Sinnoh",
+      "platform": "Nintendo Switch",
+      "generation": 8,
+      "kind": "remake",
+      "year": 2021,
+      "order": 18,
+      "label": "Brilliant Diamond / Shining Pearl",
+      "synopsis": "Remakes fiéis no estilo estético chibi para Nintendo Switch dos clássicos Diamond e Pearl de Sinnoh, atualizando a experiência do Grand Underground e as batalhas competitivas.",
+      "developer": "ILCA Inc. (Supervisão: Game Freak)",
+      "credits": "Yuichi Ueda (ILCA), Junichi Masuda (Game Freak)",
+      "metadataStatus": "editorial-unverified",
+      "sourceTitle": "Pokémon Brilliant Diamond e Shining Pearl",
+      "games": [
+        {
+          "id": "brilliant-diamond",
+          "title": "Pokémon Brilliant Diamond",
+          "version": "Brilliant Diamond",
+          "mascot": "Dialga",
+          "accent": "#8daed9"
+        },
+        {
+          "id": "shining-pearl",
+          "title": "Pokémon Shining Pearl",
+          "version": "Shining Pearl",
+          "mascot": "Palkia",
+          "accent": "#ce9ebe"
+        }
+      ]
+    },
+    {
+      "id": "rel-legends-arceus",
+      "region": "Hisui",
+      "platform": "Nintendo Switch",
+      "generation": 8,
+      "kind": "legends",
+      "year": 2022,
+      "order": 19,
+      "label": "Legends: Arceus",
+      "synopsis": "Uma reformulação de ação e RPG na região ancestral de Hisui (antiga Sinnoh). O jogador explora áreas abertas, captura Pokémon em tempo real no mundo selvagem e completa a primeira Pokédex da história regional.",
+      "developer": "Game Freak",
+      "credits": "Kazumasa Iwao (Diretor), Shigeru Ohmori",
+      "metadataStatus": "editorial-unverified",
+      "sourceTitle": "Pokémon Legends: Arceus",
+      "games": [
+        {
+          "id": "legends-arceus",
+          "title": "Pokémon Legends: Arceus",
+          "version": "Legends: Arceus",
+          "mascot": "Arceus",
+          "accent": "#b4c99d"
+        }
+      ]
+    },
+    {
+      "id": "rel-scarlet-violet",
+      "region": "Paldea",
+      "platform": "Nintendo Switch",
+      "generation": 9,
+      "kind": "original",
+      "year": 2022,
+      "order": 20,
+      "label": "Scarlet / Violet",
+      "synopsis": "Primeiro jogo de mundo aberto sem transições da linha principal, situado em Paldea. O jogador é um estudante que embarca na \"Caça ao Tesouro\", podendo escolher a ordem de três grandes jornadas e utilizando o fenômeno Terastal.",
+      "developer": "Game Freak",
+      "credits": "Shigeru Ohmori (Diretor), Kazumasa Iwao",
+      "metadataStatus": "editorial-unverified",
+      "sourceTitle": "Pokémon Scarlet e Violet",
+      "games": [
+        {
+          "id": "scarlet",
+          "title": "Pokémon Scarlet",
+          "version": "Scarlet",
+          "mascot": "Koraidon",
+          "accent": "#dd7965"
+        },
+        {
+          "id": "violet",
+          "title": "Pokémon Violet",
+          "version": "Violet",
+          "mascot": "Miraidon",
+          "accent": "#a18bd2"
+        }
+      ]
+    },
+    {
+      "id": "rel-legends-za",
+      "region": "Kalos",
+      "platform": "Nintendo Switch / Switch 2",
+      "generation": 9,
+      "kind": "legends",
+      "year": 2025,
+      "order": 21,
+      "label": "Legends: Z-A",
+      "synopsis": "Ambientado inteiramente na cidade de Lumiose, na região de Kalos, focado em um plano de reurbanização para viabilizar a convivência perfeita entre humanos e Pokémon, marcando também o retorno oficial das Mega Evoluções.",
+      "developer": "Game Freak",
+      "credits": "Game Freak / Nintendo / The Pokémon Company",
+      "metadataStatus": "editorial-unverified",
+      "sourceTitle": "Pokémon Legends: Z-A",
+      "games": [
+        {
+          "id": "legends-za",
+          "title": "Pokémon Legends: Z-A",
+          "version": "Legends: Z-A",
+          "mascot": "Não definido neste catálogo",
+          "accent": "#79c5ab"
+        }
+      ]
+    }
+  ]
+}
