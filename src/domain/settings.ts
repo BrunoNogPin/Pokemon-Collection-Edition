@@ -35,8 +35,6 @@ export interface PathSettings {
   emulators: Record<string, string>;
   /** Caminho absoluto da ROM de cada jogo, indexado por gameId. */
   roms: Record<string, string>;
-  /** Caminho do executável de cada port nativo, indexado por portId. */
-  nativePorts: Record<string, string>;
   biosDir: string;
 }
 
@@ -67,7 +65,6 @@ export const pathsSchema = z.object({
   savesDir: z.string().min(1).max(1024),
   emulators: z.object({}),
   roms: z.object({}),
-  nativePorts: z.object({}),
   biosDir: z.string().min(1).max(1024),
 });
 
@@ -86,14 +83,6 @@ export const EMULATOR_SLOTS = [
   { platform: 'switch', label: 'Nintendo Switch', suggestion: '—' },
 ] as const;
 
-/** Slots de ports nativos para a UI de configuração. */
-export const NATIVE_PORT_SLOTS = [
-  { portId: 'gen4recomp', label: 'Gen4Recomp (Diamond/Pearl/Platinum)', suggestion: 'nativeplat' },
-  { portId: 'ssrecomp', label: 'ssrecomp (HeartGold/SoulSilver)', suggestion: 'ssrecomp' },
-  { portId: 'emerald-recomp', label: 'EmeraldRecomp (Emerald)', suggestion: 'emerald-recomp' },
-  { portId: 'pokerecomp', label: 'pokerecomp (Red/Blue/Yellow/Gold/Silver/Crystal)', suggestion: 'pokerecomp' },
-] as const;
-
 export function defaultSettings(): AppSettings {
   return {
     schemaVersion: 1,
@@ -107,7 +96,7 @@ export function defaultSettings(): AppSettings {
       aspectRatio: '16:9',
     },
     letterbox: { fill: '#0b1b1a', enabled: true },
-    paths: { romsDir: '<pasta-das-roms>', savesDir: '<raiz-do-app>/saves', emulators: {}, roms: {}, nativePorts: {}, biosDir: '<pasta-da-bios>' },
+    paths: { romsDir: '', savesDir: 'saves', emulators: {}, roms: {}, biosDir: '' },
   };
 }
 
@@ -135,9 +124,9 @@ export function parseSettings(raw: unknown): AppSettings {
   }
   const p = record.paths as Record<string, unknown> | undefined;
   if (p && typeof p === 'object') {
-    if (typeof p.romsDir === 'string' && p.romsDir.length <= 1024) out.paths.romsDir = p.romsDir;
-    if (typeof p.savesDir === 'string' && p.savesDir.length <= 1024) out.paths.savesDir = p.savesDir;
-    if (typeof p.biosDir === 'string' && p.biosDir.length <= 1024) out.paths.biosDir = p.biosDir;
+    if (typeof p.romsDir === 'string' && p.romsDir.length <= 1024 && !p.romsDir.startsWith('<')) out.paths.romsDir = p.romsDir;
+    if (typeof p.savesDir === 'string' && p.savesDir.length <= 1024 && !p.savesDir.startsWith('<')) out.paths.savesDir = p.savesDir;
+    if (typeof p.biosDir === 'string' && p.biosDir.length <= 1024 && !p.biosDir.startsWith('<')) out.paths.biosDir = p.biosDir;
     if (p.emulators && typeof p.emulators === 'object' && !Array.isArray(p.emulators)) {
       const emus: Record<string, string> = {};
       for (const [k, v] of Object.entries(p.emulators as Record<string, unknown>)) {
@@ -151,13 +140,6 @@ export function parseSettings(raw: unknown): AppSettings {
         if (typeof v === 'string' && v.length <= 1024) roms[k] = v;
       }
       out.paths.roms = roms;
-    }
-    if (p.nativePorts && typeof p.nativePorts === 'object' && !Array.isArray(p.nativePorts)) {
-      const ports: Record<string, string> = {};
-      for (const [k, v] of Object.entries(p.nativePorts as Record<string, unknown>)) {
-        if (typeof v === 'string' && v.length <= 1024) ports[k] = v;
-      }
-      out.paths.nativePorts = ports;
     }
   }
   return out;

@@ -1,0 +1,141 @@
+// Motores de jogo: o launcher baixa o release oficial de cada projeto, confere o SHA-256
+// e extrai em engines/<id>. Nada é redistribuído junto com o launcher.
+// Versões fixadas de propósito: atualizar = trocar tag, asset e sha256 aqui.
+const path = require('node:path');
+const fs = require('node:fs');
+const { createHash } = require('node:crypto');
+const { execFile } = require('node:child_process');
+const { promisify } = require('node:util');
+
+const run = promisify(execFile);
+
+const ENGINES = {
+  fulldex: {
+    name: 'FullDex (DS widescreen)',
+    repo: 'mamesj/fulldex',
+    tag: 'v1.9.3',
+    asset: 'pokemon-ds-wide-pc-windows-x86_64.zip',
+    sha256: '099089214184429922b6e87af98133c3f2885b5374f5aed7851830efd5c5bf06',
+    license: 'GPL-3.0',
+    exe: 'Pokemon Fulldex.exe',
+    sizeMb: 99,
+  },
+  mgba: {
+    name: 'mGBA',
+    repo: 'mgba-emu/mgba',
+    tag: '0.11.0',
+    asset: 'mGBA-0.11.0-win64.7z',
+    sha256: 'a8843824ae7bb27ad91f34319e4b7eda1968d3ced6b5ab00d744c20644db033a',
+    exe: 'mGBA.exe',
+    license: 'MPL-2.0',
+    sizeMb: 15,
+    marker: 'portable.ini',
+  },
+  melonds: {
+    name: 'melonDS',
+    repo: 'melonDS-emu/melonDS',
+    tag: '1.1',
+    asset: 'melonDS-1.1-windows-x86_64.zip',
+    sha256: '9f3f8a244103be20b5b657af5b0ed1b2a66bb20a7181476a6d294c9a53d4f8c8',
+    exe: 'melonDS.exe',
+    license: 'GPL-3.0',
+    sizeMb: 19,
+  },
+  azahar: {
+    name: 'Azahar',
+    repo: 'azahar-emu/azahar',
+    tag: '2127.1.1',
+    asset: 'azahar-windows-msvc-2127.1.1.zip',
+    sha256: '8112649fa70d582d3df3659991b369b50278c37782cd2881d52cc462fbad22d1',
+    exe: 'azahar.exe',
+    license: 'GPL-3.0',
+    sizeMb: 51,
+    marker: 'user/',
+  },
+};
+
+const engineDir = (root, id) => path.join(root, 'engines', id);
+
+function findFile(dir, predicate, depth = 3) {
+  if (!fs.existsSync(dir)) return null;
+  const entries = fs.readdirSync(dir, { withFileTypes: true });
+  const hit = entries.find(entry => entry.isFile() && predicate(entry.name));
+  if (hit) return path.join(dir, hit.name);
+  if (depth === 0) return null;
+  for (const entry of entries) {
+    if (!entry.isDirectory()) continue;
+    const found = findFile(path.join(dir, entry.name), predicate, depth - 1);
+    if (found) return found;
+  }
+  return null;
+}
+
+/** Caminho do executável instalado, ou null. */
+function engineExecutable(root, id) {
+  const engine = ENGINES[id];
+  if (!engine) return null;
+  const dir = engineDir(root, id);
+  // .installed só existe depois de baixar, conferir e extrair sem erro.
+  if (!fs.existsSync(path.join(dir, '.installed'))) return null;
+  return findFile(dir, name => name.toLowerCase() === engine.exe.toLowerCase());
+}
+
+function listEngines(root) {
+  return Object.entries(ENGINES).map(([id, engine]) => ({
+    id,
+    name: engine.name,
+    version: engine.tag,
+    license: engine.license,
+    sizeMb: engine.sizeMb,
+    source: `https://github.com/${engine.repo}`,
+    installed: engineExecutable(root, id) !== null,
+  }));
+}
+
+const pending = new Map();
+
+async function download(root, id) {
+  const engine = ENGINES[id];
+  const url = `https://github.com/${engine.repo}/releases/download/${engine.tag}/${engine.asset}`;
+  const response = await fetch(url);
+  if (!response.ok) throw new Error(`Download falhou (HTTP ${response.status}).`);
+  const data = Buffer.from(await response.arrayBuffer());
+  const sha256 = createHash('sha256').update(data).digest('hex');
+  if (sha256 !== engine.sha256) throw new Error('O arquivo baixado não confere com o oficial (SHA-256). Nada foi instalado.');
+
+  const dir = engineDir(root, id);
+  const archive = path.join(root, 'engines', engine.asset);
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(archive, data);
+  try {
+    // O tar do Windows (bsdtar) abre .zip e .7z.
+    const tar = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'tar.exe');
+    await run(tar, ['-xf', archive, '-C', dir], { windowsHide: true });
+  } finally {
+    fs.rmSync(archive, { force: true });
+  }
+  fs.writeFileSync(path.join(dir, '.installed'), `${engine.tag}\n`);
+  const exe = engineExecutable(root, id);
+  if (!exe) {
+    fs.rmSync(path.join(dir, '.installed'), { force: true });
+    throw new Error('O pacote não contém o executável esperado.');
+  }
+  // Modo portátil: configurações ficam dentro de engines/, não no perfil do Windows.
+  if (engine.marker) {
+    const marker = path.join(path.dirname(exe), engine.marker);
+    if (engine.marker.endsWith('/')) fs.mkdirSync(marker, { recursive: true });
+    else if (!fs.existsSync(marker)) fs.writeFileSync(marker, '');
+  }
+  return exe;
+}
+
+/** Instala um motor (chamadas simultâneas reaproveitam o mesmo download). */
+function installEngine(root, id) {
+  if (!Object.hasOwn(ENGINES, id)) return Promise.reject(new Error('Motor desconhecido.'));
+  const installed = engineExecutable(root, id);
+  if (installed) return Promise.resolve(installed);
+  if (!pending.has(id)) pending.set(id, download(root, id).finally(() => pending.delete(id)));
+  return pending.get(id);
+}
+
+module.exports = { ENGINES, engineDir, engineExecutable, listEngines, installEngine };

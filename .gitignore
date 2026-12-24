@@ -28,3 +28,6 @@ Roms/
 engines/
 *.dsv
 .openclaude/
+
+# Capturas de referência (material de terceiros)
+Ideias de Menus/

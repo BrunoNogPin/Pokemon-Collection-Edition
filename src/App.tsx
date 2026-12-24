@@ -6,25 +6,28 @@ import { IntroScreens, StartScreen, type IntroStep } from './components/IntroScr
 import { LibraryScreen } from './components/LibraryScreen';
 import { SettingsScreen } from './components/SettingsScreen';
 import { CreditsScreen } from './components/CreditsScreen';
+import type { PlayHandle } from './components/PlayAction';
 import type { AppSettings } from './domain/settings';
+import './domain/bridge';
 
-type Screen = IntroStep | 'start' | 'library' | 'credits';
-
-declare global {
-  interface Window {
-    launcher?: { toggleFullscreen: () => Promise<boolean>; launchGame: (params: unknown) => Promise<unknown>; showOpenDialog: (options: unknown) => Promise<string[]> };
-  }
-}
+type Screen = IntroStep | 'start' | 'library';
 
 export default function App() {
   const [saved] = useState(loadSavedState);
   const [screen, setScreen] = useState<Screen>(saved.preferences.skipIntro ? 'start' : 'developer');
   const [selection, setSelection] = useState<Selection>(saved.selection);
-  const [reducedMotion, setReducedMotion] = useState(saved.preferences.reducedMotion);
+  const [reducedMotion] = useState(saved.preferences.reducedMotion);
   const [view, setView] = useState<'games' | 'bank'>('games');
   const [settings, setSettings] = useState<AppSettings>(loadSettings);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [creditsOpen, setCreditsOpen] = useState(false);
   const saveTimer = useRef<number>(0);
+  const play = useRef<PlayHandle>(null);
+
+  // Aplica a tela cheia salva; mudanças posteriores são aplicadas pela tela de Configurações.
+  useEffect(() => {
+    if (settings.graphics.screenMode !== 'windowed') void window.launcher?.applyWindow(settings.graphics);
+  }, []);
 
   // Persistência (debounce para não gravar a cada tecla).
   useEffect(() => {
@@ -44,6 +47,15 @@ export default function App() {
       void window.launcher?.toggleFullscreen();
       return;
     }
+    if (creditsOpen) {
+      if (command === 'back' || command === 'credits') setCreditsOpen(false);
+      return;
+    }
+    if (command === 'credits') {
+      setSettingsOpen(false);
+      setCreditsOpen(true);
+      return;
+    }
     // Configurações abrem de Start e Biblioteca (F1); Esc fecha.
     if (command === 'menu') {
       setSettingsOpen(open => !open);
@@ -57,29 +69,35 @@ export default function App() {
       if (command === 'confirm' || command === 'back') setScreen('library');
       return;
     }
-    if (screen !== 'library') return;
     if (command === 'view') {
       setView(current => (current === 'games' ? 'bank' : 'games'));
       return;
     }
     if (command === 'back') { setScreen('start'); return; }
+    if (command === 'confirm') { play.current?.play(); return; }
     if (command === 'left') setSelection(current => moveGroup(current, -1));
     if (command === 'right') setSelection(current => moveGroup(current, 1));
     if (command === 'up') setSelection(current => moveVersion(current, -1));
     if (command === 'down') setSelection(current => moveVersion(current, 1));
-  }, [screen, settingsOpen]);
+  }, [screen, settingsOpen, creditsOpen]);
 
   // Teclado.
   useEffect(() => {
     const handler = (event: KeyboardEvent) => {
       const command = keyboardCommand(event.key);
       if (!command) return;
+      // Digitando num campo: só Esc e F1 continuam sendo atalhos.
+      const typing = event.target instanceof HTMLInputElement || event.target instanceof HTMLSelectElement;
+      if (typing && command !== 'back' && command !== 'menu') return;
+      // Com um painel aberto, Enter e espaço acionam o botão focado.
+      if ((settingsOpen || creditsOpen) && command === 'confirm') return;
       event.preventDefault();
+      if (event.repeat && command === 'confirm') return;
       handleCommand(command);
     };
     window.addEventListener('keydown', handler);
     return () => window.removeEventListener('keydown', handler);
-  }, [handleCommand, screen]);
+  }, [handleCommand, screen, settingsOpen, creditsOpen]);
 
   // Controle (Gamepad API) com repetição para direcionais.
   const repeater = useRef(new PadRepeater());
@@ -88,7 +106,8 @@ export default function App() {
   useEffect(() => {
     let frame = 0;
     const poll = () => {
-      const pad = navigator.getGamepads?.()[0];
+      // Com o jogo aberto a janela perde o foco; o controle é só do jogo.
+      const pad = document.hasFocus() ? navigator.getGamepads?.()[0] : null;
       const command = pad ? padCommand({ axes: pad.axes, buttons: pad.buttons.map(button => ({ pressed: button.pressed })) }) : undefined;
       const emitted = repeater.current.update(command, performance.now());
       if (emitted) commandRef.current(emitted);
@@ -119,12 +138,18 @@ export default function App() {
           onViewChange={setView}
           onSelectGroup={selectGroup}
           onSelectVersion={selectVersion}
+          playRef={play}
         />
       )}
-      {screen === 'credits' && <CreditsScreen reducedMotion={reducedMotion} />}
       {settingsOpen && (screen === 'start' || screen === 'library') && (
-        <SettingsScreen settings={settings} onChange={setSettings} onClose={() => setSettingsOpen(false)} />
+        <SettingsScreen
+          settings={settings}
+          onChange={setSettings}
+          onClose={() => setSettingsOpen(false)}
+          onCredits={() => { setSettingsOpen(false); setCreditsOpen(true); }}
+        />
       )}
+      {creditsOpen && <CreditsScreen onClose={() => setCreditsOpen(false)} />}
     </div>
   );
 }

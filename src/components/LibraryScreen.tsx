@@ -3,7 +3,8 @@
 import { gameArt } from '../domain/art';
 import { Scenery, MascotMark } from './Scenery';
 import { GameDetails } from './GameDetails';
-import { platformForGame } from '../domain/runner-catalog';
+import { PlayAction, type PlayHandle } from './PlayAction';
+import type { Ref } from 'react';
 import type { AppSettings } from '../domain/settings';
 
 export type LibraryView = 'games' | 'bank';
@@ -16,10 +17,11 @@ interface LibraryProps {
   onViewChange: (view: LibraryView) => void;
   onSelectGroup: (groupId: string) => void;
   onSelectVersion: (gameId: string) => void;
+  playRef: Ref<PlayHandle>;
 }
 
 export function LibraryScreen({
-  selection, reducedMotion, view, settings, onViewChange, onSelectGroup, onSelectVersion,
+  selection, reducedMotion, view, settings, onViewChange, onSelectGroup, onSelectVersion, playRef,
 }: LibraryProps) {
   const groups = orderedGroups();
   const groupIndex = Math.max(0, groups.findIndex(entry => entry.id === selection.groupId));
@@ -27,24 +29,6 @@ export function LibraryScreen({
   const game = selectedGame(group, selection);
   const gameIndex = group.games.indexOf(game);
   const art = gameArt(game.id);
-
-  
-  // Handler de execução: dispara o emulador configurado via preload (IPC)
-  const launchGame = () => {
-    const platform = platformForGame(group.platform, game.id);
-    const romPath = settings.paths.roms?.[game.id] ?? '';
-    const emulator = settings.paths.emulators?.[platform] ?? '';
-    void window.launcher?.launchGame?.({
-      gameId: game.id,
-      platform,
-      emulatorName: platform,
-      executable: emulator,
-      romPath,
-      args: [],
-      savesDir: settings.paths.savesDir,
-      biosDir: settings.paths.biosDir,
-    });
-  };
 
 return (
     <main className={`library ${reducedMotion ? 'no-motion' : ''}`} data-testid="library">
@@ -107,20 +91,7 @@ return (
             {art.logo
               ? <img key={game.id} className="stage-logo" src={art.logo} alt={game.title} />
               : <h2 className="stage-title" key={game.id}>{game.title}</h2>}
-          </div>
-
-          <div className="action-row">
-            <button
-              type="button"
-              className="btn btn-primary"
-              onClick={launchGame}
-              disabled={!window.launcher?.launchGame}
-            >
-              Jogar
-            </button>
-            <span className="action-hint">
-              Selecione uma ROM e o emulador no menu Configuraes.
-            </span>
+            <PlayAction ref={playRef} gameId={game.id} settings={settings} />
           </div>
         </section>
       )}
@@ -153,7 +124,9 @@ return (
           <span><kbd>←</kbd><kbd>→</kbd> lançamento</span>
           <span><kbd>↑</kbd><kbd>↓</kbd> versão</span>
           <span><kbd>B</kbd><kbd>LB</kbd><kbd>RB</kbd> jogos/bank</span>
+          <span><kbd>Enter</kbd> jogar</span>
           <span><kbd>F1</kbd> configurações</span>
+          <span><kbd>C</kbd> créditos</span>
           <span><kbd>F11</kbd> tela cheia</span>
         </p>
       </footer>

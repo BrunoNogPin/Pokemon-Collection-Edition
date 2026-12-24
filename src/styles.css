@@ -119,12 +119,13 @@ kbd {
 .details {
   display: flex; flex-direction: column; gap: 0.45rem; padding: 1rem 1.1rem;
   background: rgba(11, 27, 26, 0.78); border: 1px solid var(--line); border-radius: 14px;
-  backdrop-filter: blur(6px); overflow-y: auto; max-height: 60%; width: 100%; justify-self: center;
+  backdrop-filter: blur(6px); overflow: hidden auto; min-height: 0; max-height: min(100%, 72vh); width: 100%; justify-self: center;
 }
 .details h2 { margin: 0; font-size: clamp(1.1rem, 1.6vw, 1.5rem); line-height: 1.15; }
-.details dl { display: grid; grid-template-columns: 1fr 1fr; gap: 0.35rem 0.9rem; margin: 0.15rem 0; }
+.details > * { flex-shrink: 0; }
+.details dl { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0.35rem 0.9rem; margin: 0.15rem 0; overflow-wrap: anywhere; }
 .details dl div { min-width: 0; }
-.details dt { font-size: 0.62rem; letter-spacing: 0.18em; text-transform: uppercase; opacity: 0.6; }
+.details dt { font-size: 0.6rem; letter-spacing: 0.06em; text-transform: uppercase; opacity: 0.6; }
 .details dd { margin: 0.05rem 0 0; font-weight: 600; font-size: 0.85rem; }
 .synopsis { margin: 0.15rem 0; line-height: 1.5; font-size: 0.82rem; opacity: 0.92; }
 .credits-label { margin: 0; font-size: 0.62rem; letter-spacing: 0.18em; text-transform: uppercase; opacity: 0.6; }
@@ -236,3 +237,21 @@ kbd {
 .settings .rom-path { font-size: 0.75rem; opacity: 0.7; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .settings .rom-row button { padding: 0.3rem 0.6rem; font-size: 0.75rem; }
 .settings-note { margin: 0; font-size: 0.8rem; line-height: 1.5; opacity: 0.7; }
+.settings-actions { display: flex; gap: 0.6rem; }
+.settings label:has(input[type="radio"]) { flex-direction: row; align-items: center; gap: 0.6rem; }
+.settings fieldset:disabled { opacity: 0.55; }
+.settings .settings-wide { grid-column: 1 / -1; }
+.engine-row { display: flex; align-items: center; justify-content: space-between; gap: 0.8rem; font-size: 0.9rem; }
+.engine-row small { display: block; opacity: 0.6; }
+.engine-row button { padding: 0.3rem 0.7rem; font-size: 0.8rem; }
+.engine-ok { color: var(--accent); font-size: 0.8rem; }
+
+/* ---------- Jogar ---------- */
+.action-row { display: flex; flex-direction: column; align-items: center; gap: 0.5rem; margin-top: 0.8rem; }
+.play-button {
+  padding: 0.75rem 3rem; border-radius: 999px; border: 2px solid var(--accent);
+  background: var(--accent); color: var(--ink); font-weight: 700; letter-spacing: 0.16em; text-transform: uppercase;
+}
+.play-button:hover:not(:disabled) { filter: brightness(1.1); }
+.play-button:disabled { opacity: 0.5; cursor: default; }
+.action-hint { max-width: 320px; font-size: 0.8rem; line-height: 1.4; text-shadow: 0 1px 6px rgba(0, 0, 0, 0.9); }

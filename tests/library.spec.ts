@@ -68,9 +68,14 @@ test('abre as configurações pelo F1 e persiste a escolha', async ({ page }) =>
   await expect(page.getByTestId('library')).toBeVisible();
   await page.keyboard.press('F1');
   await expect(page.getByTestId('settings')).toBeVisible();
-  await expect(page.getByTestId('settings')).toContainText('Emuladores externos');
+  await expect(page.getByTestId('settings')).toContainText('Motores de jogo');
   await page.keyboard.press('Escape');
   await expect(page.getByTestId('settings')).toBeHidden();
+  // Créditos abrem pela tecla C e fecham com Esc.
+  await page.keyboard.press('c');
+  await expect(page.getByTestId('credits')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('credits')).toBeHidden();
 });
 
 test('preserva a última seleção ao recarregar', async ({ page }) => {

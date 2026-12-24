@@ -3,7 +3,7 @@ title Pokemon Collection Launcher
 cd /d "%~dp0"
 
 echo ============================================
-echo   Pokemon Collection Launcher - Navegador
+echo   Pokemon Collection Launcher
 echo ============================================
 echo.
 
@@ -18,11 +18,11 @@ if not exist node_modules (
   )
 )
 
-echo [2/2] Iniciando o servidor e abrindo o navegador...
-echo (Feche esta janela ou pressione Ctrl+C para parar o app.)
+echo [2/2] Preparando e abrindo o aplicativo...
+echo (Deixe esta janela aberta enquanto usa o launcher.)
 echo.
-call npm run dev -- --open
+call npm start
 
 echo.
-echo Servidor encerrado.
+echo Launcher encerrado.
 pause
