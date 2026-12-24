@@ -25,6 +25,7 @@ playwright-report/
 .env*
 # Coleção pessoal e motores baixados pelo app
 Roms/
+music/
 engines/
 *.dsv
 .openclaude/

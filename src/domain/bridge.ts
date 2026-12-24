@@ -15,6 +15,9 @@ export type Result = { ok: true; engine?: string } | { ok: false; error: Launche
 
 /** API exposta pelo preload; não existe quando a interface roda no navegador. */
 export interface LauncherBridge {
+  listMusic: () => Promise<string[]>;
+  readMusic: (name: string) => Promise<Uint8Array<ArrayBuffer> | null>;
+  openMusicFolder: () => Promise<boolean>;
   toggleFullscreen: () => Promise<boolean>;
   applyWindow: (graphics: AppSettings['graphics']) => Promise<boolean>;
   chooseRom: () => Promise<string | null>;

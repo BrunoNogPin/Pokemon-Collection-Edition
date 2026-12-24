@@ -29,6 +29,13 @@ export interface LetterboxSettings {
   enabled: boolean;
 }
 
+export interface AudioSettings {
+  effects: boolean;
+  music: boolean;
+  /** 0 a 100. */
+  volume: number;
+}
+
 export interface PathSettings {
   romsDir: string;
   savesDir: string;
@@ -44,6 +51,7 @@ export interface AppSettings {
   graphics: GraphicsSettings;
   letterbox: LetterboxSettings;
   paths: PathSettings;
+  audio: AudioSettings;
 }
 
 export const graphicsSchema = z.object({
@@ -96,6 +104,7 @@ export function defaultSettings(): AppSettings {
       aspectRatio: '16:9',
     },
     letterbox: { fill: '#0b1b1a', enabled: true },
+    audio: { effects: true, music: true, volume: 50 },
     paths: { romsDir: '', savesDir: 'saves', emulators: {}, roms: {}, biosDir: '' },
   };
 }
@@ -117,6 +126,12 @@ export function parseSettings(raw: unknown): AppSettings {
     if (typeof g.crtFilter === 'boolean') out.graphics.crtFilter = g.crtFilter;
     if (typeof g.bilinearFiltering === 'boolean') out.graphics.bilinearFiltering = g.bilinearFiltering;
     if (typeof g.aspectRatio === 'string' && g.aspectRatio.length <= 16) out.graphics.aspectRatio = g.aspectRatio;
+  }
+  const a = record.audio as Record<string, unknown> | undefined;
+  if (a && typeof a === 'object') {
+    if (typeof a.effects === 'boolean') out.audio.effects = a.effects;
+    if (typeof a.music === 'boolean') out.audio.music = a.music;
+    if (typeof a.volume === 'number' && a.volume >= 0 && a.volume <= 100) out.audio.volume = a.volume;
   }
   const l = record.letterbox as Record<string, unknown> | undefined;
   if (l && typeof l === 'object') {

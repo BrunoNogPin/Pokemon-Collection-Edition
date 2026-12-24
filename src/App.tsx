@@ -9,6 +9,7 @@ import { CreditsScreen } from './components/CreditsScreen';
 import type { PlayHandle } from './components/PlayAction';
 import type { AppSettings } from './domain/settings';
 import { LanguageContext } from './domain/i18n';
+import { music, playNavigate } from './domain/audio';
 import './domain/bridge';
 
 type Screen = IntroStep | 'start' | 'library';
@@ -31,6 +32,18 @@ export default function App() {
   }, []);
 
   useEffect(() => { document.documentElement.lang = settings.language; }, [settings.language]);
+
+  useEffect(() => { music.configure(settings.audio.music, settings.audio.volume); }, [settings.audio.music, settings.audio.volume]);
+  useEffect(() => { void music.refresh(); }, [settingsOpen]);
+  useEffect(() => window.launcher?.onGameClosed(() => music.setGameRunning(false)), []);
+
+  // Som ao trocar de jogo, versão ou aba (não toca ao abrir a tela).
+  const heard = useRef('');
+  useEffect(() => {
+    const current = `${selection.groupId}|${selection.versions[selection.groupId]}|${view}`;
+    if (heard.current && heard.current !== current && settings.audio.effects) playNavigate(settings.audio.volume);
+    heard.current = current;
+  }, [selection, view]);
 
   // Persistência (debounce para não gravar a cada tecla).
   useEffect(() => {

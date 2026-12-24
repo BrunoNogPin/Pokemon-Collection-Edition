@@ -90,7 +90,7 @@ return (
             {art.logo
               ? <img key={game.id} className="stage-logo" src={art.logo} alt={game.title} />
               : <h2 className="stage-title" key={game.id}>{game.title}</h2>}
-            <PlayAction ref={playRef} gameId={game.id} settings={settings} />
+            <PlayAction ref={playRef} game={game} logo={art.logo} mascot={art.mascot} settings={settings} />
           </div>
         </section>
       )}

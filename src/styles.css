@@ -250,9 +250,22 @@ kbd {
 /* ---------- Jogar ---------- */
 .action-row { display: flex; flex-direction: column; align-items: center; gap: 0.5rem; margin-top: 0.8rem; }
 .play-button {
-  padding: 0.75rem 3rem; border-radius: 999px; border: 2px solid var(--accent);
-  background: var(--accent); color: var(--ink); font-weight: 700; letter-spacing: 0.16em; text-transform: uppercase;
+  padding: 0.75rem 3rem; border-radius: 999px; border: 2px solid rgba(244, 241, 232, 0.7);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45); font-weight: 700; letter-spacing: 0.16em; text-transform: uppercase;
 }
 .play-button:hover:not(:disabled) { filter: brightness(1.1); }
 .play-button:disabled { opacity: 0.5; cursor: default; }
 .action-hint { max-width: 320px; font-size: 0.8rem; line-height: 1.4; text-shadow: 0 1px 6px rgba(0, 0, 0, 0.9); }
+/* ---------- Carregamento ---------- */
+.loading-screen {
+  position: fixed; inset: 0; z-index: 50; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 1.4rem; color: var(--paper);
+  background: radial-gradient(circle at 50% 40%, color-mix(in srgb, var(--game) 55%, #0b1b1a), #0b1b1a 70%);
+  animation: intro-in 0.25s ease both;
+}
+.loading-mascot { max-width: 60vw; height: 38vh; object-fit: contain; animation: float 2.4s ease-in-out infinite; }
+.loading-logo { max-width: min(46vw, 520px); max-height: 22vh; object-fit: contain; }
+.loading-bar { width: min(36vw, 340px); height: 6px; border-radius: 99px; overflow: hidden; background: rgba(244, 241, 232, 0.2); }
+.loading-bar::after { content: ''; display: block; width: 40%; height: 100%; border-radius: 99px; background: var(--paper); animation: loading 1.1s ease-in-out infinite; }
+@keyframes loading { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
+.settings input[type="checkbox"] { width: auto; margin-right: 0.5rem; }

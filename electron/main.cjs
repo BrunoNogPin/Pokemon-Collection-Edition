@@ -1,10 +1,12 @@
-const { app, BrowserWindow, dialog, ipcMain } = require('electron');
+const { app, BrowserWindow, dialog, ipcMain, shell } = require('electron');
 const path = require('node:path');
 const fs = require('node:fs');
 const { spawn } = require('node:child_process');
 const { ROM_EXTENSIONS } = require('./roms.cjs');
 const { listEngines, installEngine } = require('./engines.cjs');
 const { availableRoms, planLaunch } = require('./launch.cjs');
+const { applyPlugAndPlay } = require('./fulldex-config.cjs');
+const { musicDirectory, listMusic, readMusic } = require('./music.cjs');
 
 const root = path.join(__dirname, '..');
 const isSmoke = process.env.ELECTRON_SMOKE === '1';
@@ -90,6 +92,13 @@ handle('dialog:choose-rom', async window => {
 
 handle('launcher:library', (_window, paths) => ({ engines: listEngines(root), roms: availableRoms(root, paths) }));
 
+handle('launcher:list-music', () => listMusic(root));
+handle('launcher:read-music', (_window, name) => readMusic(root, name));
+handle('launcher:open-music-folder', async () => {
+  fs.mkdirSync(musicDirectory(root), { recursive: true });
+  return (await shell.openPath(musicDirectory(root))) === '';
+});
+
 handle('launcher:install-engine', async (_window, engineId) => {
   if (isSmoke) return { ok: false, error: { message: 'Indisponível no modo de teste.' } };
   try {
@@ -108,6 +117,7 @@ handle('launcher:launch-game', async (window, request) => {
   const failed = { ok: false, error: { code: 'LAUNCH_FAILED', message: `Não foi possível abrir o ${plan.engine}.` } };
   try {
     fs.mkdirSync(plan.saves, { recursive: true });
+    if (plan.engineId === 'fulldex') applyPlugAndPlay(plan.saves);
     // Argumentos em array, sem shell: caminhos com espaços e acentos chegam inteiros.
     const child = spawn(plan.executable, plan.args, { cwd: path.dirname(plan.executable), stdio: 'ignore' });
     running = child;
@@ -119,7 +129,8 @@ handle('launcher:launch-game', async (window, request) => {
       window.focus();
       window.webContents.send('launcher:game-closed', { engine: plan.engine, code });
     });
-    window.minimize();
+    // Espera a janela do jogo surgir antes de minimizar, para a tela de carregamento aparecer.
+    setTimeout(() => { if (running === child && !window.isDestroyed()) window.minimize(); }, 3000);
     return { ok: true, engine: plan.engine };
   } catch (error) {
     running = null;

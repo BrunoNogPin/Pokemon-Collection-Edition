@@ -8,6 +8,8 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 const require = createRequire(import.meta.url);
 const { identifyHeader } = require('../../electron/roms.cjs');
 const { engineFor, planLaunch } = require('../../electron/launch.cjs');
+const { mergeConfig } = require('../../electron/fulldex-config.cjs');
+const { readMusic } = require('../../electron/music.cjs');
 
 function header(offset: number, value: string) {
   const data = Buffer.alloc(0x200);
@@ -68,6 +70,20 @@ describe('abertura de jogos', () => {
     const plan = planLaunch(root, { gameId: 'red', paths: { emulators: { gba: exe } } });
     expect(plan.ok).toBe(true);
     expect(plan.executable).toBe(exe);
+  });
+
+  it('desliga os extras do FullDex sem perder as outras opções', () => {
+    const merged = mergeConfig('volume=80\nparty_hud=1\nextra=0\nextra=0\n');
+    expect(merged).toContain('volume=80\n');
+    expect(merged).toContain('party_hud=0\n');
+    expect(merged.match(/^extra=/gm)).toHaveLength(1);
+  });
+
+  it('só lê músicas de dentro da pasta music', () => {
+    mkdirSync(path.join(root, 'music'));
+    writeFileSync(path.join(root, 'music', 'tema.mp3'), 'x');
+    expect(readMusic(root, 'tema.mp3')).not.toBeNull();
+    expect(readMusic(root, '../Roms/vermelho.gb')).toBeNull();
   });
 
   it('avisa sobre ROM ausente, Switch e jogo desconhecido', () => {

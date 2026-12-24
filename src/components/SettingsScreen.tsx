@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import type { EngineInfo } from '../domain/bridge';
 import { catalog } from '../domain/catalog';
 import { EMULATOR_SLOTS, type AppSettings, type Language } from '../domain/settings';
+import { music } from '../domain/audio';
 import { LANGUAGES, useI18n, type TextKey } from '../domain/i18n';
 
 interface SettingsProps {
@@ -19,6 +20,9 @@ export function SettingsScreen({ settings, onChange, onClose, onCredits }: Setti
   const [installing, setInstalling] = useState('');
   const [message, setMessage] = useState<{ key: TextKey; engine: string } | null>(null);
   const { t } = useI18n();
+  const [tracks, setTracks] = useState(0);
+  useEffect(() => { void music.refresh().then(setTracks); }, []);
+  const setAudio = (change: Partial<AppSettings['audio']>) => set({ audio: { ...settings.audio, ...change } });
   const bridge = window.launcher;
 
   const set = (patch: Partial<AppSettings>) => onChange({ ...settings, ...patch });
@@ -88,6 +92,16 @@ export function SettingsScreen({ settings, onChange, onClose, onCredits }: Setti
               <option value="2560x1440">2560x1440</option>
             </select>
           </label>
+        </fieldset>
+        <fieldset>
+          <legend>{t('sound')}</legend>
+          <label><span><input type="checkbox" checked={settings.audio.effects} onChange={e => setAudio({ effects: e.target.checked })} />{t('effects')}</span></label>
+          <label><span><input type="checkbox" checked={settings.audio.music} onChange={e => setAudio({ music: e.target.checked })} />{t('music')}</span></label>
+          <label>{t('volume')} ({settings.audio.volume}%)
+            <input type="range" min={0} max={100} step={5} value={settings.audio.volume} onChange={e => setAudio({ volume: Number(e.target.value) })} />
+          </label>
+          <p className="settings-note">{t('musicNote', { count: tracks })}</p>
+          {window.launcher && <button type="button" onClick={() => void window.launcher?.openMusicFolder()}>{t('openMusicFolder')}</button>}
         </fieldset>
         <fieldset>
           <legend>{t('engines')}</legend>

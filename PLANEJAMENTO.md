@@ -36,6 +36,23 @@ Interface e textos do catálogo em PT-BR, inglês, espanhol e japonês (Configur
 Textos da interface em `src/domain/i18n.ts`; sinopses em `src/data/catalog.i18n.json`.
 O japonês **não foi revisado por falante nativo**. O idioma do launcher não muda o idioma do jogo (vem da ROM).
 
+## Plug and play (FullDex)
+
+Antes de abrir, `electron/fulldex-config.cjs` grava em `saves/ssrecomp.cfg` as opções que desligam os
+extras (HUD de equipe e mapa, avisos, retomada automática). O menu de pausa (Esc ou Start) continua.
+**Pendente:** o autor confirmar o resultado no jogo. Retomada rápida: avaliar depois.
+
+## Som, música e carregamento
+
+- Som ao navegar: sintetizado em `src/domain/audio.ts`.
+- Música de fundo: arquivos do próprio usuário em `music/` (fora do Git; o projeto não distribui trilhas).
+- Tela de carregamento com logo e Pokémon; botão Jogar na cor da versão.
+- **Aguardando decisão do autor:** ano em destaque e faixa de logos (só prévias, não implementados).
+
+## GitHub
+
+O projeto ainda **não** está no GitHub: repositório Git apenas local, sem remoto e sem conta conectada.
+
 ## Artes de personagens
 
 `scripts/sync-assets.mjs` corta a sobra transparente de Pokémon e treinadores ao copiar para
