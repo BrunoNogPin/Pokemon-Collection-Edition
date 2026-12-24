@@ -1,4 +1,5 @@
 import { copyFile, mkdir, readdir, unlink } from 'node:fs/promises';
+import { createRequire } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import sharp from 'sharp';
@@ -166,3 +167,17 @@ for (const file of await readdir(assetsDir)) {
 }
 
 console.log(`Assets locais sincronizados em ${assetsDir} (${assets.length} arquivos).`);
+
+// Ícones dos Pokémon (card do treinador e Bank), pelo número da Pokédex: sprites/25.png, sprites/shiny/25.png.
+const spritesDir = path.join(root, 'public', 'sprites');
+const icons = path.join(root, 'node_modules', 'pokesprite-images', 'pokemon-gen8');
+await mkdir(path.join(spritesDir, 'shiny'), { recursive: true });
+if ((await readdir(spritesDir)).length < 800) {
+  const species = createRequire(import.meta.url)('pokesprite-images/data/pokemon.json');
+  for (const { idx, slug } of Object.values(species)) {
+    await copyFile(path.join(icons, 'regular', `${slug.eng}.png`), path.join(spritesDir, `${Number(idx)}.png`));
+    await copyFile(path.join(icons, 'shiny', `${slug.eng}.png`), path.join(spritesDir, 'shiny', `${Number(idx)}.png`));
+  }
+  await copyFile(path.join(icons, 'egg.png'), path.join(spritesDir, 'egg.png'));
+  await copyFile(path.join(icons, 'unknown.png'), path.join(spritesDir, 'unknown.png'));
+}

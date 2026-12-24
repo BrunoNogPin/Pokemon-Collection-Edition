@@ -1,28 +1,69 @@
 
- import { groupTexts, useI18n } from '../domain/i18n';
+ import { groupTexts, useI18n, type TextKey } from '../domain/i18n';
 import { orderedGroups, selectedGame, type Selection } from '../domain/catalog';
 import { gameArt } from '../domain/art';
 import { Scenery, MascotMark } from './Scenery';
 import { GameDetails } from './GameDetails';
 import { PlayAction, type PlayHandle } from './PlayAction';
-import type { Ref } from 'react';
+import { BankPanel, type PanelHandle } from './BankPanel';
+import { DexPanel } from './DexPanel';
+import { ImportSave, TrainerCard } from './TrainerCard';
+import type { TrainerCard as Card } from '../domain/bridge';
+import type { CSSProperties, Ref } from 'react';
+import { buttonName, type Device } from '../domain/input';
 import type { AppSettings } from '../domain/settings';
 
-export type LibraryView = 'games' | 'bank';
+export const VIEWS = ['games', 'bank', 'dex'] as const;
+export type LibraryView = (typeof VIEWS)[number];
 
 interface LibraryProps {
   selection: Selection;
   reducedMotion: boolean;
   view: LibraryView;
+  device: Device;
   settings: AppSettings;
   onViewChange: (view: LibraryView) => void;
   onSelectGroup: (groupId: string) => void;
   onSelectVersion: (gameId: string) => void;
   playRef: Ref<PlayHandle>;
+  panelRef: Ref<PanelHandle>;
+  resumable: string[];
+  /** null enquanto os saves são lidos. */
+  cards: Record<string, Card> | null;
+  onSettings: (settings: AppSettings) => void;
+  onSavesChanged: () => void;
+}
+
+/** Legenda dos comandos com os botões do aparelho em uso. */
+function Hints({ device, view }: { device: Device; view: LibraryView }) {
+  const { t } = useI18n();
+  const pad = device !== 'keyboard';
+  const hints: [string[], TextKey][] = view !== 'games'
+    ? [
+      [['←', '→', '↑', '↓'], 'hintMove'], [[pad ? buttonName(device, 0) : 'Enter'], 'navSelect'],
+      [pad ? [buttonName(device, 4), buttonName(device, 5)] : ['B'], 'hintView'], [[pad ? buttonName(device, 1) : 'Esc'], 'hintBack'],
+      [[pad ? buttonName(device, 9) : 'F1'], 'hintSettings'],
+    ]
+    : device === 'keyboard'
+    ? [
+      [['←', '→'], 'hintRelease'], [['↑', '↓'], 'hintVersion'], [['B'], 'hintBank'], [['Enter'], 'hintPlay'],
+      [['F1'], 'hintSettings'], [['C'], 'hintCredits'], [['F11'], 'hintFullscreen'],
+    ]
+    : [
+      [['←', '→'], 'hintRelease'], [['↑', '↓'], 'hintVersion'],
+      [[buttonName(device, 4), buttonName(device, 5)], 'hintBank'], [[buttonName(device, 0)], 'hintPlay'],
+      [[buttonName(device, 1)], 'hintBack'], [[buttonName(device, 9)], 'hintSettings'],
+    ];
+  return (
+    <p className="hints" data-testid="hints" data-device={device}>
+      {hints.map(([keys, label]) => <span key={label}>{keys.map(key => <kbd key={key}>{key}</kbd>)} {t(label)}</span>)}
+    </p>
+  );
 }
 
 export function LibraryScreen({
-  selection, reducedMotion, view, settings, onViewChange, onSelectGroup, onSelectVersion, playRef,
+  selection, reducedMotion, view, device, settings, onViewChange, onSelectGroup, onSelectVersion, playRef,
+  panelRef, cards, resumable, onSettings, onSavesChanged,
 }: LibraryProps) {
   const groups = orderedGroups();
   const groupIndex = Math.max(0, groups.findIndex(entry => entry.id === selection.groupId));
@@ -33,34 +74,22 @@ export function LibraryScreen({
   const { language, t } = useI18n();
 
 return (
-    <main className={`library ${reducedMotion ? 'no-motion' : ''}`} data-testid="library">
+    <main className={`library ${reducedMotion ? 'no-motion' : ''}`} data-testid="library" style={{ '--game': game.accent } as CSSProperties}>
       <Scenery group={group} game={game} index={gameIndex} />
       <div className="library-overlay" />
 
       <nav className="view-tabs" aria-label="Modo da biblioteca">
-        <button
-          type="button"
-          className={view === 'games' ? 'is-active' : ''}
-          aria-current={view === 'games'}
-          onClick={() => onViewChange('games')}
-        >
-          {t('games')}
-        </button>
-        <button
-          type="button"
-          className={view === 'bank' ? 'is-active' : ''}
-          aria-current={view === 'bank'}
-          onClick={() => onViewChange('bank')}
-        >
-          Bank
-        </button>
+        {VIEWS.map(entry => (
+          <button key={entry} type="button" className={view === entry ? 'is-active' : ''} aria-current={view === entry} onClick={() => onViewChange(entry)}>
+            {entry === 'games' ? t('games') : entry === 'bank' ? 'Bank' : 'Pokédex'}
+          </button>
+        ))}
       </nav>
 
       {view === 'bank' ? (
-        <section className="bank-panel" data-testid="bank">
-          <h2>Pokémon Bank</h2>
-          <p>{t('bankText')}</p>
-        </section>
+        <BankPanel ref={panelRef} settings={settings} device={device} cards={cards} gameId={game.id} onBack={() => onViewChange('games')} onSavesChanged={onSavesChanged} />
+      ) : view === 'dex' ? (
+        <DexPanel ref={panelRef} settings={settings} device={device} cards={cards} onBack={() => onViewChange('games')} />
       ) : (
         <section className="library-body">
           <GameDetails group={group} game={game} />
@@ -82,7 +111,7 @@ return (
           </ol>
 
           <div className="mascot-stage">
-            <MascotMark game={game} art={art} />
+            <MascotMark key={game.id} game={game} art={art} />
           </div>
 
           <div className="title-stage">
@@ -90,7 +119,10 @@ return (
             {art.logo
               ? <img key={game.id} className="stage-logo" src={art.logo} alt={game.title} />
               : <h2 className="stage-title" key={game.id}>{game.title}</h2>}
-            <PlayAction ref={playRef} game={game} logo={art.logo} mascot={art.mascot} settings={settings} />
+            <PlayAction ref={playRef} game={game} logo={art.logo} mascot={art.mascot} settings={settings} resumable={resumable.includes(game.id)} onSettings={onSettings} />
+            {cards?.[game.id]
+              ? <TrainerCard card={cards[game.id]} />
+              : cards && window.launcher && !group.platform.includes('Switch') && <ImportSave key={`import-${game.id}`} gameId={game.id} settings={settings} onSavesChanged={onSavesChanged} />}
           </div>
         </section>
       )}
@@ -111,6 +143,7 @@ return (
                     onClick={() => onSelectGroup(entry.id)}
                     title={`${groupTexts(language, entry).region} — ${entry.label} (${entry.year})`}
                   >
+                    <img src={gameArt(selectedGame(entry, selection).id).mascot} alt="" loading="lazy" decoding="async" />
                     <strong>{entry.year}</strong>
                   </button>
                 ))}
@@ -119,15 +152,7 @@ return (
             <span className="arrow" aria-hidden="true">›</span>
           </div>
         )}
-        <p className="hints">
-          <span><kbd>←</kbd><kbd>→</kbd> {t('hintRelease')}</span>
-          <span><kbd>↑</kbd><kbd>↓</kbd> {t('hintVersion')}</span>
-          <span><kbd>B</kbd><kbd>LB</kbd><kbd>RB</kbd> {t('hintBank')}</span>
-          <span><kbd>Enter</kbd> {t('hintPlay')}</span>
-          <span><kbd>F1</kbd> {t('hintSettings')}</span>
-          <span><kbd>C</kbd> {t('hintCredits')}</span>
-          <span><kbd>F11</kbd> {t('hintFullscreen')}</span>
-        </p>
+        <Hints device={device} view={view} />
       </footer>
     </main>
   );

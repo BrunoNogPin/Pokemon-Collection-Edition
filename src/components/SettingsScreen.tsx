@@ -1,153 +1,236 @@
-import { useCallback, useEffect, useState } from 'react';
-import type { EngineInfo } from '../domain/bridge';
+import { useCallback, useEffect, useImperativeHandle, useState, type Ref } from 'react';
+import type { EngineInfo, TrainerCard } from '../domain/bridge';
 import { catalog } from '../domain/catalog';
 import { EMULATOR_SLOTS, type AppSettings, type Language } from '../domain/settings';
+import type { Command, Device } from '../domain/input';
 import { music } from '../domain/audio';
+import { saveMessage } from '../domain/saveMessages';
 import { LANGUAGES, useI18n, type TextKey } from '../domain/i18n';
+import { MenuView, moveIndex, type MenuItem } from './MenuView';
+
+type Page = 'main' | 'games' | 'game' | 'screen' | 'sound' | 'language' | 'engines';
+
+export interface SettingsHandle { command: (command: Command) => void }
 
 interface SettingsProps {
+  ref: Ref<SettingsHandle>;
   settings: AppSettings;
+  cards: Record<string, TrainerCard> | null;
+  device: Device;
   onChange: (settings: AppSettings) => void;
   onClose: () => void;
   onCredits: () => void;
+  onSavesChanged: () => void;
 }
 
-const games = catalog.flatMap(g => g.games.map(game => ({ id: game.id, title: game.title, platform: g.platform })));
+const RESOLUTIONS = ['1280x720', '1600x900', '1920x1080', '2560x1440'];
+// Jogos de Switch ainda não abrem pelo launcher.
+const games = catalog.filter(group => !group.platform.includes('Switch'))
+  .flatMap(group => group.games.map(game => ({ id: game.id, title: game.title, platform: group.platform })));
+const PARENT_ITEM: Record<Page, string> = { main: '', games: 'games', game: '', screen: 'screen', sound: 'sound', language: 'language', engines: 'engines' };
+const HEADINGS: Record<Exclude<Page, 'game'>, TextKey> = {
+  main: 'settings', games: 'myGames', screen: 'screen', sound: 'sound', language: 'language', engines: 'engines',
+};
+const fileName = (file: string) => file.split(/[\\/]/).pop() ?? file;
 
-export function SettingsScreen({ settings, onChange, onClose, onCredits }: SettingsProps) {
+export function SettingsScreen({ ref, settings, cards, device, onChange, onClose, onCredits, onSavesChanged }: SettingsProps) {
+  const { t } = useI18n();
+  const bridge = window.launcher;
+  const [page, setPage] = useState<Page>('main');
+  const [selected, setSelected] = useState('');
+  const [gameId, setGameId] = useState('');
   const [engines, setEngines] = useState<EngineInfo[]>([]);
   const [roms, setRoms] = useState<Record<string, string>>({});
-  const [installing, setInstalling] = useState('');
-  const [message, setMessage] = useState<{ key: TextKey; engine: string } | null>(null);
-  const { t } = useI18n();
   const [tracks, setTracks] = useState(0);
-  useEffect(() => { void music.refresh().then(setTracks); }, []);
-  const setAudio = (change: Partial<AppSettings['audio']>) => set({ audio: { ...settings.audio, ...change } });
-  const bridge = window.launcher;
+  const [installing, setInstalling] = useState('');
+  const [status, setStatus] = useState('');
 
   const set = (patch: Partial<AppSettings>) => onChange({ ...settings, ...patch });
-  const setPaths = (paths: AppSettings['paths']) => set({ paths });
-  const setGraphics = (graphics: AppSettings['graphics']) => {
+  const setPaths = (patch: Partial<AppSettings['paths']>) => set({ paths: { ...settings.paths, ...patch } });
+  const setAudio = (patch: Partial<AppSettings['audio']>) => set({ audio: { ...settings.audio, ...patch } });
+  const setGraphics = (patch: Partial<AppSettings['graphics']>) => {
+    const graphics = { ...settings.graphics, ...patch };
     set({ graphics });
     void bridge?.applyWindow(graphics);
   };
 
   const refresh = useCallback(async () => {
+    void music.refresh().then(setTracks);
     const library = await bridge?.library(settings.paths);
     if (!library) return;
     setEngines(library.engines);
     setRoms(library.roms);
   }, [bridge, settings.paths]);
-  useEffect(() => { void refresh(); }, [refresh]);
+  // Voltar do Explorador de Arquivos também atualiza: o jogo recém-colocado na pasta aparece sozinho.
+  useEffect(() => {
+    const update = () => void refresh();
+    update();
+    window.addEventListener('focus', update);
+    return () => window.removeEventListener('focus', update);
+  }, [refresh]);
+
+  const open = (next: Page, item = '') => { setPage(next); setSelected(item); setStatus(''); };
+  const back = () => {
+    if (page === 'main') onClose();
+    else if (page === 'game') open('games', gameId);
+    else open('main', PARENT_ITEM[page]);
+  };
+  const backItem: MenuItem = { id: 'back', label: t('back'), confirm: back };
 
   const install = async (engine: EngineInfo) => {
-    if (!bridge) return;
+    if (!bridge || installing) return;
     setInstalling(engine.id);
-    setMessage({ key: 'downloading', engine: engine.name });
+    setStatus(t('downloading'));
     const result = await bridge.installEngine(engine.id);
-    setMessage({ key: result.ok ? 'installedNow' : 'installFailed', engine: engine.name });
+    setStatus(t(result.ok ? 'installedNow' : 'installFailed', { engine: engine.name }));
     setInstalling('');
     await refresh();
   };
-
-  const pickRom = async (gameId: string) => {
+  const pickRom = async () => {
     const file = await bridge?.chooseRom();
-    if (file) setPaths({ ...settings.paths, roms: { ...settings.paths.roms, [gameId]: file } });
+    if (!file) return;
+    setPaths({ roms: { ...settings.paths.roms, [gameId]: file } });
+    setStatus(t('gameReady'));
   };
-
-  const removeRom = (gameId: string) => {
+  const removeRom = () => {
     const chosen = { ...settings.paths.roms };
     delete chosen[gameId];
-    setPaths({ ...settings.paths, roms: chosen });
+    setPaths({ roms: chosen });
+    setSelected('rom');
+  };
+  const importSave = async () => {
+    const result = await bridge?.importSave({ paths: settings.paths, language: settings.language, gameId });
+    if (!result) return;
+    setStatus(saveMessage(result, t));
+    if (result.ok) onSavesChanged();
+  };
+  const pickFolder = async (key: 'romsDir' | 'savesDir') => {
+    const folder = await bridge?.chooseFolder();
+    if (folder) setPaths({ [key]: folder });
+  };
+  const pickEmulator = async (platform: string) => {
+    const file = await bridge?.chooseProgram();
+    if (file) setPaths({ emulators: { ...settings.paths.emulators, [platform]: file } });
   };
 
+  const onOff = (value: boolean) => t(value ? 'on' : 'off');
+  const fullscreen = settings.graphics.screenMode !== 'windowed';
+  const game = games.find(entry => entry.id === gameId);
+  const customSaves = settings.paths.savesDir !== '' && settings.paths.savesDir !== 'saves';
+
+  const pages: Record<Page, () => MenuItem[]> = {
+    main: () => [
+      { id: 'games', icon: 'games', label: t('myGames'), value: Object.keys(roms).length ? t('gamesFound', { count: Object.keys(roms).length }) : undefined, confirm: () => open('games') },
+      { id: 'screen', icon: 'screen', label: t('screen'), confirm: () => open('screen') },
+      { id: 'sound', icon: 'sound', label: t('sound'), confirm: () => open('sound') },
+      { id: 'language', icon: 'language', label: t('language'), value: LANGUAGES[settings.language], confirm: () => open('language', settings.language) },
+      { id: 'engines', icon: 'engine', label: t('engines'), confirm: () => open('engines') },
+      { id: 'credits', icon: 'credits', label: t('credits'), confirm: onCredits },
+    ],
+    games: () => [
+      { id: 'roms-folder', label: t('openRomsFolder'), disabled: !bridge, confirm: () => void bridge?.openRomsFolder() },
+      // Os que já têm jogo primeiro.
+      ...[...games].sort((a, b) => Number(!roms[a.id]) - Number(!roms[b.id])).map((entry): MenuItem => ({
+        id: entry.id, label: entry.title, value: roms[entry.id] ? `✔ ${t('ready')} · ${cards?.[entry.id] ? t('withSave', { trainer: cards[entry.id].trainer }) : t('withoutSave')}` : t('chooseFile'),
+        confirm: () => { setGameId(entry.id); open('game'); },
+      })),
+      { id: 'roms-dir', label: t('romsDir'), value: settings.paths.romsDir || t('none'), disabled: !bridge, confirm: () => void pickFolder('romsDir') },
+      ...(settings.paths.romsDir ? [{ id: 'roms-dir-clear', label: t('romsDirClear'), confirm: () => { setPaths({ romsDir: '' }); setSelected('roms-dir'); } }] : []),
+      { id: 'saves-dir', label: t('savesDir'), value: customSaves ? settings.paths.savesDir : t('savesPlaceholder'), disabled: !bridge, confirm: () => void pickFolder('savesDir') },
+      ...(customSaves ? [{ id: 'saves-dir-clear', label: t('savesDirClear'), confirm: () => { setPaths({ savesDir: 'saves' }); setSelected('saves-dir'); } }] : []),
+      backItem,
+    ],
+    game: () => [
+      { id: 'rom', label: t('chooseRom'), value: roms[gameId] ? fileName(roms[gameId]) : t('noRom'), disabled: !bridge, confirm: () => void pickRom() },
+      ...(settings.paths.roms[gameId] ? [{ id: 'remove', label: t('removeRom'), confirm: removeRom }] : []),
+      { id: 'import', label: t('importSave'), value: cards?.[gameId] ? t('withSave', { trainer: cards[gameId].trainer }) : t('withoutSave'), disabled: !bridge, confirm: () => void importSave() },
+      backItem,
+    ],
+    screen: () => [
+      { id: 'quick-resume', label: t('quickResume'), value: onOff(settings.quickResume), change: () => onChange({ ...settings, quickResume: !settings.quickResume }) },
+      { id: 'mode', label: t('fullscreen'), value: onOff(fullscreen), change: () => setGraphics({ screenMode: fullscreen ? 'windowed' : 'fullscreen' }) },
+      {
+        id: 'resolution', label: t('resolution'), value: settings.graphics.resolution, disabled: fullscreen,
+        change: step => setGraphics({ resolution: RESOLUTIONS[(RESOLUTIONS.indexOf(settings.graphics.resolution) + step + RESOLUTIONS.length) % RESOLUTIONS.length] }),
+      },
+      backItem,
+    ],
+    sound: () => [
+      { id: 'effects', label: t('effects'), value: onOff(settings.audio.effects), change: () => setAudio({ effects: !settings.audio.effects }) },
+      { id: 'music', label: t('music'), value: onOff(settings.audio.music), change: () => setAudio({ music: !settings.audio.music }) },
+      { id: 'volume', label: t('volume'), value: `${settings.audio.volume}%`, change: step => setAudio({ volume: Math.min(100, Math.max(0, settings.audio.volume + step * 5)) }) },
+      { id: 'music-folder', label: t('openMusicFolder'), disabled: !bridge, confirm: () => void bridge?.openMusicFolder() },
+      backItem,
+    ],
+    language: () => [
+      ...Object.entries(LANGUAGES).map(([code, name]): MenuItem => ({
+        id: code, label: name, value: code === settings.language ? '✔' : undefined, confirm: () => set({ language: code as Language }),
+      })),
+      backItem,
+    ],
+    engines: () => [
+      ...engines.map((engine): MenuItem => ({
+        id: engine.id, label: engine.name, value: engine.installed ? `✔ ${t('installed')}` : t('install', { size: engine.sizeMb }),
+        confirm: () => { if (!engine.installed) void install(engine); },
+      })),
+      ...EMULATOR_SLOTS.filter(slot => slot.platform !== 'switch').flatMap((slot): MenuItem[] => {
+        const custom = settings.paths.emulators[slot.platform];
+        const clear = () => {
+          const emulators = { ...settings.paths.emulators };
+          delete emulators[slot.platform];
+          setPaths({ emulators });
+        };
+        return [{
+          id: `custom-${slot.platform}`, label: t('otherEmulator', { platform: slot.label }), value: custom ? `${fileName(custom)} ✕` : t('launcherDefault'),
+          disabled: !bridge, confirm: () => (custom ? clear() : void pickEmulator(slot.platform)),
+        }];
+      }),
+      backItem,
+    ],
+  };
+  const items = pages[page]();
+  // Guarda o item, não a posição: a lista muda de ordem quando um jogo é encontrado.
+  const index = Math.max(0, items.findIndex(item => item.id === selected));
+  const activate = (item: MenuItem) => {
+    if (item.disabled) return;
+    if (item.confirm) item.confirm();
+    else item.change?.(1);
+  };
+
+  useImperativeHandle(ref, () => ({
+    command(command) {
+      const item = items[index];
+      const next = moveIndex(command, index, items.length, page === 'main');
+      if (next !== undefined) setSelected(items[next].id);
+      else if (command === 'left' && !item.disabled) item.change?.(-1);
+      else if (command === 'right' && !item.disabled) item.change?.(1);
+      else if (command === 'confirm') activate(item);
+      else if (command === 'back') back();
+    },
+  }));
+
+  const notes: Partial<Record<Page, string>> = {
+    games: t('romsNote'),
+    game: t('gameNote'),
+    sound: t('musicNote', { count: tracks }),
+    engines: t(bridge ? 'enginesNote' : 'desktopAvailable'),
+  };
   return (
-    <section className="settings" data-testid="settings" aria-label={t('settings')}>
-      <header className="settings-header">
-        <h2>{t('settings')}</h2>
-        <div className="settings-actions">
-          <button type="button" onClick={onCredits}>{t('credits')}</button>
-          <button type="button" onClick={onClose} aria-label={t('close')}>✕ <kbd>Esc</kbd></button>
-        </div>
-      </header>
-      <div className="settings-body">
-        <fieldset>
-          <legend>{t('screen')}</legend>
-          <label>{t('language')}
-            <select data-testid="language" value={settings.language} onChange={e => set({ language: e.target.value as Language })}>
-              {Object.entries(LANGUAGES).map(([code, name]) => <option key={code} value={code}>{name}</option>)}
-            </select>
-          </label>
-          <label>{t('screenMode')}
-            <select value={settings.graphics.screenMode === 'windowed' ? 'windowed' : 'fullscreen'} onChange={e => setGraphics({ ...settings.graphics, screenMode: e.target.value as AppSettings['graphics']['screenMode'] })}>
-              <option value="windowed">{t('windowed')}</option>
-              <option value="fullscreen">{t('fullscreen')}</option>
-            </select>
-          </label>
-          <label>{t('resolution')}
-            <select value={settings.graphics.resolution} onChange={e => setGraphics({ ...settings.graphics, resolution: e.target.value })}>
-              <option value="1280x720">1280x720</option>
-              <option value="1600x900">1600x900</option>
-              <option value="1920x1080">1920x1080</option>
-              <option value="2560x1440">2560x1440</option>
-            </select>
-          </label>
-        </fieldset>
-        <fieldset>
-          <legend>{t('sound')}</legend>
-          <label><span><input type="checkbox" checked={settings.audio.effects} onChange={e => setAudio({ effects: e.target.checked })} />{t('effects')}</span></label>
-          <label><span><input type="checkbox" checked={settings.audio.music} onChange={e => setAudio({ music: e.target.checked })} />{t('music')}</span></label>
-          <label>{t('volume')} ({settings.audio.volume}%)
-            <input type="range" min={0} max={100} step={5} value={settings.audio.volume} onChange={e => setAudio({ volume: Number(e.target.value) })} />
-          </label>
-          <p className="settings-note">{t('musicNote', { count: tracks })}</p>
-          {window.launcher && <button type="button" onClick={() => void window.launcher?.openMusicFolder()}>{t('openMusicFolder')}</button>}
-        </fieldset>
-        <fieldset>
-          <legend>{t('engines')}</legend>
-          {!bridge && <p className="settings-note">{t('desktopAvailable')}</p>}
-          {engines.map(engine => (
-            <div key={engine.id} className="engine-row">
-              <span>{engine.name} <small>{engine.version} · {engine.license}</small></span>
-              {engine.installed
-                ? <span className="engine-ok">{t('installed')}</span>
-                : <button type="button" disabled={installing !== ''} onClick={() => void install(engine)}>{t('install', { size: engine.sizeMb })}</button>}
-            </div>
-          ))}
-          <p className="settings-note" role="status">{message ? t(message.key, { engine: message.engine }) : t('enginesNote')}</p>
-        </fieldset>
-        <fieldset>
-          <legend>{t('folders')}</legend>
-          <label>{t('romsDir')}
-            <input type="text" spellCheck={false} value={settings.paths.romsDir} onChange={e => setPaths({ ...settings.paths, romsDir: e.target.value })} placeholder="C:\ROMs\Pokemon" />
-          </label>
-          <label>{t('savesDir')}
-            <input type="text" spellCheck={false} value={settings.paths.savesDir} onChange={e => setPaths({ ...settings.paths, savesDir: e.target.value })} placeholder={t('savesPlaceholder')} />
-          </label>
-          <p className="settings-note">{t('romsNote')}</p>
-        </fieldset>
-        <fieldset>
-          <legend>{t('otherEmulator')}</legend>
-          {EMULATOR_SLOTS.filter(slot => slot.platform !== 'switch').map(slot => (
-            <label key={slot.platform}>{slot.label}
-              <input type="text" spellCheck={false} value={settings.paths.emulators[slot.platform] ?? ''} onChange={e => setPaths({ ...settings.paths, emulators: { ...settings.paths.emulators, [slot.platform]: e.target.value } })} placeholder={t('emulatorPlaceholder')} />
-            </label>
-          ))}
-        </fieldset>
-        <fieldset className="settings-wide">
-          <legend>{t('gameRoms')}</legend>
-          <div className="rom-associations">
-            {games.map(g => (
-              <div key={g.id} className="rom-row">
-                <span className="rom-game">{g.title} <small>({g.platform})</small></span>
-                <span className="rom-path" title={roms[g.id]}>{roms[g.id] ?? t('noRom')}</span>
-                <button type="button" disabled={!bridge} onClick={() => void pickRom(g.id)}>{t('browse')}</button>
-                {settings.paths.roms[g.id] && <button type="button" aria-label={t('removeRom', { game: g.title })} onClick={() => removeRom(g.id)}>✕</button>}
-              </div>
-            ))}
-          </div>
-        </fieldset>
-      </div>
-    </section>
+    <MenuView
+      testId="settings"
+      page={page}
+      title={page === 'game' ? game?.title ?? '' : t(HEADINGS[page])}
+      aside={page === 'main' ? undefined : page === 'game' ? game?.platform : t('settings')}
+      note={notes[page]}
+      status={status}
+      items={items}
+      index={index}
+      grid={page === 'main'}
+      device={device}
+      backLabel={t(page === 'main' ? 'close' : 'back')}
+      onIndex={position => setSelected(items[position].id)}
+      onActivate={activate}
+      onBack={back}
+    />
   );
 }

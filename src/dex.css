@@ -1,0 +1,30 @@
+/* Pokédex do launcher e do menu de pausa. */
+.dex { display: flex; flex-direction: column; gap: 0.7rem; }
+.dex header { display: flex; align-items: center; gap: 1rem; }
+.dex h2 { margin: 0; font-size: 1.2rem; font-weight: 500; }
+.dex h3, .dex h4, .dex p { margin: 0; }
+.dex progress { flex: 1; min-width: 60px; height: 8px; accent-color: var(--accent); }
+.dex header button { padding: 0.35rem 0.9rem; border: 1px solid var(--line); border-radius: 99px; background: rgba(11, 27, 26, 0.85); color: inherit; font: inherit; font-size: 0.85rem; }
+.dex-body { flex: 1; min-height: 0; display: grid; grid-template-columns: 1fr 320px; gap: 1rem; }
+.dex-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); align-content: start; gap: 0.35rem; margin: 0; padding: 0.5rem; list-style: none; overflow-y: auto; scrollbar-width: thin; border: 1px solid var(--line); border-radius: 18px; background: rgba(11, 27, 26, 0.85); }
+.dex-grid button { position: relative; display: block; width: 100%; padding: 0.15rem; border: 2px solid transparent; border-radius: 10px; background: rgba(244, 241, 232, 0.08); color: inherit; }
+.dex-grid button.is-active { border-color: #fff; background: rgba(255, 255, 255, 0.28); }
+.dex-grid small { position: absolute; left: 0.35rem; bottom: 0.1rem; font-size: 0.62rem; opacity: 0.7; }
+.dex-grid button[data-state="caught"] { background: color-mix(in srgb, var(--accent) 26%, transparent); }
+.dex-grid button[data-state="seen"] img { filter: grayscale(1); opacity: 0.75; }
+.dex-grid button[data-state="none"] img { filter: brightness(0); opacity: 0.6; }
+.dex-empty { grid-column: 1 / -1; padding: 1rem; }
+.dex-entry { display: flex; flex-direction: column; gap: 0.5rem; padding: 0.9rem; overflow-y: auto; scrollbar-width: thin; border: 1px solid var(--line); border-radius: 18px; background: rgba(11, 27, 26, 0.88); font-size: 0.85rem; text-align: center; }
+.dex-entry > .pokemon-icon { width: 136px; align-self: center; flex-shrink: 0; }
+.dex-state[data-state="caught"] { color: var(--accent); }
+.dex-stats { display: grid; gap: 0.15rem; margin: 0; }
+.dex-stats div { display: grid; grid-template-columns: 2.4rem 1fr 2rem; align-items: center; gap: 0.4rem; font-size: 0.75rem; }
+.dex-stats dt { text-align: left; opacity: 0.7; }
+.dex-stats dd { margin: 0; text-align: right; }
+.dex-stats i { display: block; height: 6px; border-radius: 3px; background: var(--accent); }
+.dex-facts { text-align: left; line-height: 1.45; }
+.dex-facts h4 { margin-top: 0.3rem; font-size: 0.7rem; letter-spacing: 0.06em; text-transform: uppercase; opacity: 0.65; }
+.dex-facts ul { margin: 0 0 0.3rem; padding: 0; list-style: none; }
+.pokemon-icon { width: 100%; image-rendering: pixelated; }
+.type-row { display: flex; justify-content: center; gap: 0.3rem; }
+.type-badge { padding: 0.1rem 0.6rem; border-radius: 99px; color: #fff; font-size: 0.72rem; font-weight: 600; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.6); }

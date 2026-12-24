@@ -52,6 +52,8 @@ export interface AppSettings {
   letterbox: LetterboxSettings;
   paths: PathSettings;
   audio: AudioSettings;
+  /** Reabrir o jogo de onde parou. */
+  quickResume: boolean;
 }
 
 export const graphicsSchema = z.object({
@@ -104,6 +106,7 @@ export function defaultSettings(): AppSettings {
       aspectRatio: '16:9',
     },
     letterbox: { fill: '#0b1b1a', enabled: true },
+    quickResume: true,
     audio: { effects: true, music: true, volume: 50 },
     paths: { romsDir: '', savesDir: 'saves', emulators: {}, roms: {}, biosDir: '' },
   };
@@ -118,6 +121,7 @@ export function parseSettings(raw: unknown): AppSettings {
   const out: AppSettings = structuredClone(fallback);
   const language = languageSchema.safeParse(record.language);
   if (language.success) out.language = language.data;
+  if (typeof record.quickResume === 'boolean') out.quickResume = record.quickResume;
   const g = record.graphics as Record<string, unknown> | undefined;
   if (g && typeof g === 'object') {
     if (typeof g.resolution === 'string' && g.resolution.length <= 32) out.graphics.resolution = g.resolution;

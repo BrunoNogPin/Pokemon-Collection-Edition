@@ -22,7 +22,7 @@ export function playNavigate(volume: number) {
   }
 }
 
-const player = { audio: null as HTMLAudioElement | null, tracks: [] as string[], index: 0, enabled: true, gameRunning: false, volume: 0.5 };
+const player = { audio: null as HTMLAudioElement | null, tracks: [] as string[], index: 0, enabled: true, inLibrary: false, gameRunning: false, volume: 0.5 };
 
 async function load(index: number) {
   const bridge = window.launcher;
@@ -41,7 +41,7 @@ function sync() {
   const audio = player.audio;
   if (!audio) return;
   audio.volume = player.volume;
-  if (player.enabled && !player.gameRunning) void audio.play().catch(() => {});
+  if (player.enabled && player.inLibrary && !player.gameRunning) void audio.play().catch(() => {});
   else audio.pause();
 }
 
@@ -62,6 +62,10 @@ export const music = {
   configure(enabled: boolean, volume: number) {
     player.enabled = enabled;
     player.volume = volume / 100;
+    sync();
+  },
+  setInLibrary(inLibrary: boolean) {
+    player.inLibrary = inLibrary;
     sync();
   },
   setGameRunning(running: boolean) {

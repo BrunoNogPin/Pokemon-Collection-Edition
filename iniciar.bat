@@ -7,8 +7,11 @@ echo   Pokemon Collection Launcher
 echo ============================================
 echo.
 
-if not exist node_modules (
-  echo [1/2] Instalando dependencias pela primeira vez...
+set INSTALAR=
+if not exist node_modules\@thenick775\mgba-wasm set INSTALAR=1
+if not exist node_modules\pokesprite-images set INSTALAR=1
+if defined INSTALAR (
+  echo [1/2] Instalando dependencias ...
   call npm install
   if errorlevel 1 (
     echo.
@@ -21,6 +24,7 @@ if not exist node_modules (
 echo [2/2] Preparando e abrindo o aplicativo...
 echo (Deixe esta janela aberta enquanto usa o launcher.)
 echo.
+node scripts\build-savetool.mjs
 call npm start
 
 echo.

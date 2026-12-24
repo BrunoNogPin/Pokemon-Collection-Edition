@@ -4,8 +4,13 @@ const fs = require('node:fs');
 const { spawn } = require('node:child_process');
 const { ROM_EXTENSIONS } = require('./roms.cjs');
 const { listEngines, installEngine } = require('./engines.cjs');
-const { availableRoms, planLaunch } = require('./launch.cjs');
-const { applyPlugAndPlay, applyGbaSettings, adoptGbaSave } = require('./fulldex-config.cjs');
+const { availableRoms, planLaunch, saveFile } = require('./launch.cjs');
+const { applyPlugAndPlay, applyGbaSettings, adoptGbaSave, adoptDsSave } = require('./fulldex-config.cjs');
+const { registerPlayerScheme, servePlayer, registerPlayerChannels, openPlayer } = require('./player.cjs');
+const { readCards, readBoxes, readDex, readGuide, movePokemon, importSave } = require('./trainers.cjs');
+const n3ds = require('./n3ds.cjs');
+const { engineExecutable } = require('./engines.cjs');
+const { recordClose, canResume, listResumable } = require('./resume.cjs');
 const { musicDirectory, listMusic, readMusic } = require('./music.cjs');
 
 const root = path.join(__dirname, '..');
@@ -16,6 +21,8 @@ if (isSmoke) {
   // Modo smoke: encerra sozinho para validar que o renderer carrega (usado por npm run test:desktop).
   setTimeout(() => { if (!smokeFinished) app.exit(1); }, 20_000);
 }
+
+registerPlayerScheme();
 
 function createWindow() {
   const window = new BrowserWindow({
@@ -92,6 +99,33 @@ handle('dialog:choose-rom', async window => {
 
 handle('launcher:library', (_window, paths) => ({ engines: listEngines(root), roms: availableRoms(root, paths) }));
 
+handle('dialog:choose-folder', async window => {
+  const result = await dialog.showOpenDialog(window, { properties: ['openDirectory'] });
+  return result.filePaths[0] ?? null;
+});
+handle('dialog:choose-program', async window => {
+  const result = await dialog.showOpenDialog(window, { properties: ['openFile'], filters: [{ name: 'Emulador', extensions: ['exe'] }] });
+  return result.filePaths[0] ?? null;
+});
+handle('launcher:open-roms-folder', async () => {
+  const directory = path.join(root, 'Roms');
+  fs.mkdirSync(directory, { recursive: true });
+  return (await shell.openPath(directory)) === '';
+});
+
+// Card do treinador e Bank. Com um jogo aberto os saves não são alterados: o jogo gravaria por cima.
+handle('launcher:trainers', (_window, request) => readCards(root, request));
+handle('launcher:boxes', (_window, request) => readBoxes(root, request));
+handle('launcher:move-pokemon', (_window, request) => (running ? { ok: false, error: 'GAME_RUNNING' } : movePokemon(root, request)));
+handle('launcher:dex', (_window, request) => readDex(root, request));
+handle('launcher:guide', (_window, request) => readGuide(root, request));
+handle('launcher:import-save', async (window, request) => {
+  if (running) return { ok: false, error: 'GAME_RUNNING' };
+  const result = await dialog.showOpenDialog(window, { properties: ['openFile'] });
+  return result.filePaths[0] ? importSave(root, request, result.filePaths[0]) : null;
+});
+
+handle('launcher:resumable', (_window, paths) => listResumable(root, paths));
 handle('launcher:list-music', () => listMusic(root));
 handle('launcher:read-music', (_window, name) => readMusic(root, name));
 handle('launcher:open-music-folder', async () => {
@@ -110,33 +144,63 @@ handle('launcher:install-engine', async (_window, engineId) => {
   }
 });
 
+// Montagem única dos jogos de 3DS: demora minutos, então segue em segundo plano e avisa o andamento.
+handle('launcher:prepare-game', (window, request) => {
+  const gameId = request?.gameId;
+  const rom = gameId in n3ds.TITLES && availableRoms(root, request.paths)[gameId];
+  const fulldex = engineExecutable(root, 'fulldex');
+  if (!rom || !fulldex) return false;
+  return n3ds.prepare(fulldex, gameId, rom, progress => {
+    if (!window.isDestroyed()) window.webContents.send('launcher:prepare-progress', progress);
+  });
+});
+
 handle('launcher:launch-game', async (window, request) => {
   if (running) return { ok: false, error: { code: 'ALREADY_RUNNING', message: 'Já existe um jogo aberto.' } };
   const plan = planLaunch(root, request);
   if (!plan.ok) return plan;
   const failed = { ok: false, error: { code: 'LAUNCH_FAILED', message: `Não foi possível abrir o ${plan.engine}.` } };
+  // Quick Resume: só nos motores que guardam um estado ao fechar (o do launcher e o FullDex).
+  const keep = request.quickResume !== false && Boolean(plan.save) && !plan.n3ds && (plan.builtin || plan.engineId === 'fulldex');
+  const resume = keep && !request.fresh && canResume(plan.saves, request.gameId, plan.save);
+  const finished = (code, stateKept = true) => {
+    running = null;
+    if (plan.save) recordClose(plan.saves, request.gameId, plan.save, keep && code === 0 && stateKept);
+    if (window.isDestroyed()) return;
+    window.restore();
+    window.focus();
+    window.webContents.send('launcher:game-closed', { engine: plan.engine, code });
+  };
+  // Espera a janela do jogo surgir antes de minimizar, para a tela de carregamento aparecer.
+  const minimizeLater = game => setTimeout(() => { if (running === game && !window.isDestroyed()) window.minimize(); }, 3000);
   try {
     fs.mkdirSync(plan.saves, { recursive: true });
+    if (plan.builtin) {
+      running = plan;
+      await openPlayer(plan, { ...request, keep, resume }, finished);
+      minimizeLater(plan);
+      return { ok: true, engine: plan.engine, resumed: resume };
+    }
+    if (plan.n3ds) {
+      await n3ds.play(plan.executable, { ...request, rom: plan.rom, save: plan.save }, child => { running = child; }, finished);
+      minimizeLater(running);
+      return { ok: true, engine: plan.engine };
+    }
     if (plan.engineId === 'fulldex' && plan.gba) {
       adoptGbaSave(plan.saves, plan.rom, request.gameId);
-      applyGbaSettings(path.dirname(plan.executable), plan.saves, request.fullscreen);
+      applyGbaSettings(path.dirname(plan.executable), plan.saves, request.fullscreen, { keep, resume });
     } else if (plan.engineId === 'fulldex') {
-      applyPlugAndPlay(plan.saves);
+      applyPlugAndPlay(plan.saves, request.language, { keep, resume });
     }
+    if (plan.engineId === 'azahar') n3ds.markPlainDump(plan.rom);
+    if (plan.engineId === 'fulldex') adoptDsSave(plan.save, plan.rom);
     // Argumentos em array, sem shell: caminhos com espaços e acentos chegam inteiros.
     const child = spawn(plan.executable, plan.args, { cwd: path.dirname(plan.executable), stdio: 'ignore' });
     running = child;
     await new Promise((resolve, reject) => { child.once('spawn', resolve); child.once('error', reject); });
-    child.once('exit', code => {
-      running = null;
-      if (window.isDestroyed()) return;
-      window.restore();
-      window.focus();
-      window.webContents.send('launcher:game-closed', { engine: plan.engine, code });
-    });
-    // Espera a janela do jogo surgir antes de minimizar, para a tela de carregamento aparecer.
-    setTimeout(() => { if (running === child && !window.isDestroyed()) window.minimize(); }, 3000);
-    return { ok: true, engine: plan.engine };
+    child.once('exit', code => finished(code));
+    minimizeLater(child);
+    return { ok: true, engine: plan.engine, resumed: resume };
   } catch (error) {
     running = null;
     console.error('[launch]', error);
@@ -145,6 +209,8 @@ handle('launcher:launch-game', async (window, request) => {
 });
 
 app.whenReady().then(() => {
+  servePlayer(root);
+  registerPlayerChannels(root);
   createWindow();
   app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) createWindow(); });
 });

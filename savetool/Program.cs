@@ -1,0 +1,63 @@
+// Lê saves (card, campeões, caixas), move e adapta Pokémon, cuida das caixas do launcher e monta a Pokédex.
+// Um pedido JSON na entrada, uma resposta JSON na saída.
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using PKHeX.Core;
+
+Console.InputEncoding = Console.OutputEncoding = new UTF8Encoding(false);
+object response;
+try
+{
+    var request = JsonSerializer.Deserialize(Console.In.ReadToEnd(), Json.Default.Request)!;
+    if (Array.IndexOf(["en", "ja", "es"], request.Language) >= 0) GameInfo.CurrentLanguage = request.Language!;
+    GameInfo.Strings = GameInfo.GetStrings(GameInfo.CurrentLanguage);
+    // Primeiro o caminho dos jogos oficiais; o que eles não permitem passa pelo Adapter.
+    EntityConverter.AllowIncompatibleConversion = EntityCompatibilitySetting.DisallowIncompatible;
+    response = request.Command switch
+    {
+        "read" => (request.Files ?? []).Select(file => Reader.Read(file, request.Boxes)).ToArray(),
+        "move" => Mover.Move(request.From!, request.To!, request.DryRun),
+        "dex" => Dex.Overview(request.Files ?? [], request.Bank),
+        "guide" => Dex.Guide(request.Versions ?? [], request.Species),
+        _ => new Failure("BAD_REQUEST"),
+    };
+}
+catch (Exception error)
+{
+    Console.Error.WriteLine(error);
+    response = new Failure("UNEXPECTED");
+}
+Console.Out.Write(JsonSerializer.Serialize(response, response.GetType(), Json.Default));
+
+/** Box -1 é a equipe; Index -1, no destino, é a primeira vaga. */
+record Slot(string File, int Box, int Index, ushort Species = 0);
+record Request(string Command, string? Language, string[]? Files, bool Boxes, Slot? From, Slot? To, bool DryRun, string? Bank, string[]? Versions, ushort Species);
+record Failure(string Error, string? Detail = null) { public bool Ok => false; }
+record Mon(int Index, ushort Species, string Name, string Nickname, int Level, bool Shiny, bool Egg, string? Item, string Trainer,
+    string? Nature = null, string? Ability = null, string[]? Moves = null, int Gender = 2, int[]? Types = null);
+record BoxInfo(string Name, int Size, Mon[] Mons);
+record Champion(int? Wins, Mon[] Team);
+record Card(string File, int Generation, string Version, string Trainer, string TrainerId, string PlayTime, uint Money,
+    int? Badges, int Caught, int Seen, Mon[] Party, int Stored, int CurrentBox, Champion? Champion, BoxInfo[]? Boxes) { public bool Ok => true; }
+record BankView(BoxInfo[] Boxes, int Stored) { public bool Ok => true; }
+record Warning(string Code, string? Detail = null);
+record Moved(string Name, int Box, int Index, bool Adapted, Warning[] Warnings) { public bool Ok => true; }
+record DexName(ushort Species, string Name);
+record DexView(DexName[] Species, ushort[] Registered, Dictionary<string, ushort[]> Caught) { public bool Ok => true; }
+record Evolution(ushort Species, string Name, string Method, int Level, string? Item);
+record Place(string Location, int Min, int Max, string Method);
+record LevelMove(int Level, string Move);
+record Entry(string Version, ushort Species, string Name, int[] Types, string[] TypeNames, int[] Stats, Evolution[] Evolutions, Evolution? From, Place[] Places, LevelMove[] Moves);
+
+[JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase)]
+[JsonSerializable(typeof(Request))]
+[JsonSerializable(typeof(object[]))]
+[JsonSerializable(typeof(Failure))]
+[JsonSerializable(typeof(Card))]
+[JsonSerializable(typeof(BankView))]
+[JsonSerializable(typeof(Moved))]
+[JsonSerializable(typeof(DexView))]
+[JsonSerializable(typeof(Entry[]))]
+[JsonSerializable(typeof(BankFile))]
+partial class Json : JsonSerializerContext;

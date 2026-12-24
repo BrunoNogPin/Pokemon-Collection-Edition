@@ -1,0 +1,121 @@
+// Jogos de GB, GBC e GBA rodam numa janela do próprio launcher (núcleo mGBA em WebAssembly).
+// A página usa um protocolo próprio porque o núcleo exige isolamento de origem (COOP/COEP).
+const { BrowserWindow, ipcMain, net, protocol } = require('electron');
+const path = require('node:path');
+const fs = require('node:fs');
+const { pathToFileURL } = require('node:url');
+const { readGuide } = require('./trainers.cjs');
+const { backupSave, readSave, writeSave } = require('./saves.cjs');
+
+const SCHEME = 'player';
+const statePath = plan => plan.save.replace(/\.sav$/, '.state');
+const resumePath = plan => plan.save.replace(/\.sav$/, '.resume');
+const FLUSH_TIMEOUT_MS = 3000;
+let session = null;
+
+// Precisa ser chamado antes de app.whenReady().
+function registerPlayerScheme() {
+  protocol.registerSchemesAsPrivileged([{ scheme: SCHEME, privileges: { standard: true, secure: true, supportFetchAPI: true } }]);
+}
+
+function inside(directory, relative) {
+  const file = path.resolve(directory, relative);
+  return file.startsWith(directory + path.sep) ? file : null;
+}
+
+function servePlayer(root) {
+  const dist = path.join(root, 'dist');
+  const core = path.join(root, 'node_modules', '@thenick775', 'mgba-wasm', 'dist');
+  protocol.handle(SCHEME, async request => {
+    const pathname = decodeURIComponent(new URL(request.url).pathname).slice(1);
+    const file = pathname.startsWith('mgba/') ? inside(core, pathname.slice(5)) : inside(dist, pathname);
+    if (!file || !fs.existsSync(file)) return new Response('', { status: 404 });
+    const response = await net.fetch(pathToFileURL(file).toString());
+    const headers = new Headers(response.headers);
+    headers.set('Cross-Origin-Opener-Policy', 'same-origin');
+    headers.set('Cross-Origin-Embedder-Policy', 'require-corp');
+    return new Response(response.body, { status: response.status, headers });
+  });
+}
+
+/** Abre o jogo e resolve quando a janela aparece. onClosed recebe o código de saída. */
+async function openPlayer(plan, { gameId, language, fullscreen, keep, resume }, onClosed) {
+  backupSave(plan.save);
+  const window = new BrowserWindow({
+    width: 1280,
+    height: 800,
+    minWidth: 480,
+    minHeight: 432,
+    show: false,
+    fullscreen: Boolean(fullscreen),
+    backgroundColor: '#000000',
+    title: path.parse(plan.rom).name,
+    autoHideMenuBar: true,
+    webPreferences: {
+      preload: path.join(__dirname, 'player-preload.cjs'),
+      nodeIntegration: false,
+      contextIsolation: true,
+      sandbox: true,
+      backgroundThrottling: false,
+    },
+  });
+  // Sem menu: Alt e os atalhos do Electron não atrapalham o jogo.
+  window.removeMenu();
+  const current = { window, plan, gameId, language, keep, resume, code: 0, stateKept: false };
+  session = current;
+  window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  window.webContents.on('will-navigate', event => event.preventDefault());
+  window.webContents.on('render-process-gone', () => { current.code = 1; window.destroy(); });
+
+  // Fechar pela janela (X, Alt+F4) também grava o save antes.
+  let closing = false;
+  window.on('close', event => {
+    event.preventDefault();
+    if (closing) return;
+    closing = true;
+    window.webContents.send('player:flush');
+    setTimeout(() => { if (!window.isDestroyed()) window.destroy(); }, FLUSH_TIMEOUT_MS);
+  });
+  window.once('closed', () => {
+    if (session === current) session = null;
+    onClosed(current.code, current.stateKept);
+  });
+  try {
+    await window.loadURL(`${SCHEME}://app/player.html`);
+  } catch (error) {
+    if (!window.isDestroyed()) window.destroy();
+    throw error;
+  }
+  window.show();
+  window.focus();
+}
+
+/** Registra um canal que só a janela do jogo aberto pode usar. */
+function handle(channel, listener) {
+  ipcMain.handle(channel, (event, payload) => {
+    if (!session || event.sender !== session.window.webContents || event.senderFrame !== event.sender.mainFrame) return null;
+    return listener(session, payload);
+  });
+}
+
+function registerPlayerChannels(root) {
+  handle('player:game', ({ plan, gameId, language, window, keep, resume }) => ({
+    gameId,
+    language,
+    fullscreen: window.isFullScreen(),
+    extension: path.extname(plan.rom).toLowerCase(),
+    rom: fs.readFileSync(plan.rom),
+    save: readSave(plan.save),
+    state: readSave(statePath(plan)),
+    quickResume: keep,
+    resume: resume ? readSave(resumePath(plan)) : null,
+  }));
+  handle('player:write-save', ({ plan }, data) => writeSave(plan.save, data));
+  handle('player:write-state', ({ plan }, data) => writeSave(statePath(plan), data));
+  handle('player:write-resume', (current, data) => (current.stateKept = writeSave(resumePath(current.plan), data)));
+  handle('player:guide', ({ gameId, language }) => readGuide(root, { language, gameIds: [gameId] }));
+  handle('player:fullscreen', ({ window }, value) => { window.setFullScreen(Boolean(value)); });
+  handle('player:close', ({ window }) => { window.destroy(); });
+}
+
+module.exports = { registerPlayerScheme, servePlayer, registerPlayerChannels, openPlayer };

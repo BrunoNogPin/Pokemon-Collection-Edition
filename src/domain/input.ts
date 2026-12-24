@@ -1,9 +1,9 @@
-export type Command = 'left' | 'right' | 'up' | 'down' | 'confirm' | 'back' | 'menu' | 'fullscreen' | 'view' | 'credits';
+export type Command = 'left' | 'right' | 'up' | 'down' | 'confirm' | 'back' | 'menu' | 'fullscreen' | 'view' | 'credits' | 'restart' | 'dex';
 export function keyboardCommand(key: string): Command | undefined {
   const keys: Record<string, Command> = {
     ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'up', ArrowDown: 'down',
     Enter: 'confirm', ' ': 'confirm', Escape: 'back', F1: 'menu', F11: 'fullscreen',
-    b: 'view', B: 'view', c: 'credits', C: 'credits',
+    b: 'view', B: 'view', c: 'credits', C: 'credits', r: 'restart', R: 'restart', p: 'dex', P: 'dex',
   };
   return keys[key];
 }
@@ -13,6 +13,8 @@ export function padCommand(pad: PadSnapshot): Command | undefined {
   if (pressed(1)) return 'back';
   if (pressed(9)) return 'menu';
   if (pressed(0)) return 'confirm';
+  if (pressed(3)) return 'restart';
+  if (pressed(2)) return 'dex';
   if (pressed(4) || pressed(5)) return 'view';
   if (pressed(14) || (pad.axes[0] ?? 0) < -0.55) return 'left';
   if (pressed(15) || (pad.axes[0] ?? 0) > 0.55) return 'right';
@@ -32,5 +34,85 @@ export class PadRepeater {
       this.nextRepeat = now + 160;
       return command;
     }
+  }
+}
+
+/** Aparelho em uso: define os botões mostrados nas legendas. */
+export type PadFamily = 'xbox' | 'playstation' | 'nintendo';
+export type Device = 'keyboard' | PadFamily;
+
+export interface PadState extends PadSnapshot { index: number; id: string }
+
+export function padFamily(id: string): PadFamily {
+  if (/054c|playstation|dualshock|dualsense/i.test(id)) return 'playstation';
+  if (/057e|nintendo|joy-con|switch/i.test(id)) return 'nintendo';
+  return 'xbox';
+}
+
+const BUTTON_NAMES: Record<PadFamily, string[]> = {
+  xbox: ['A', 'B', 'X', 'Y', 'LB', 'RB', 'LT', 'RT', 'View', 'Menu', 'L3', 'R3', '↑', '↓', '←', '→', 'Xbox'],
+  playstation: ['✕', '○', '□', '△', 'L1', 'R1', 'L2', 'R2', 'Create', 'Options', 'L3', 'R3', '↑', '↓', '←', '→', 'PS'],
+  nintendo: ['B', 'A', 'Y', 'X', 'L', 'R', 'ZL', 'ZR', '−', '+', 'L3', 'R3', '↑', '↓', '←', '→', 'Home'],
+};
+export const buttonName = (family: PadFamily, index: number) => BUTTON_NAMES[family][index] ?? `#${index + 1}`;
+
+/** Controles conectados agora, em qualquer posição (a lista do navegador tem buracos). */
+export function connectedPads(): PadState[] {
+  return [...(navigator.getGamepads?.() ?? [])]
+    .filter(pad => pad !== null && pad.connected)
+    .map(pad => ({ index: pad!.index, id: pad!.id, axes: pad!.axes, buttons: pad!.buttons.map(({ pressed }) => ({ pressed })) }));
+}
+
+// O mesmo controle pode aparecer duas vezes (físico e virtual, como no Steam ou DS4Windows).
+const DUPLICATE_MS = 80;
+// Ao voltar para a janela, o botão que fechou o jogo ainda pode estar apertado.
+export const RETURN_MS = 400;
+
+/** Lê todos os controles e informa qual foi usado por último. */
+export class PadReader {
+  private pads = new Map<string, { repeater: PadRepeater; pressed: string }>();
+  private last = { command: undefined as Command | undefined, pad: '', at: -Infinity };
+  private active = { pad: '', at: -Infinity };
+  private waitingUntil = -Infinity;
+  private waiting = false;
+
+  /** A janela recuperou o foco: ignora os comandos até tudo ser solto. */
+  waitRelease(now: number) {
+    this.waiting = true;
+    this.waitingUntil = now + RETURN_MS;
+  }
+
+  update(pads: readonly PadState[], now: number): { commands: Command[]; used?: PadFamily } {
+    const commands: Command[] = [];
+    let used: PadFamily | undefined;
+    const seen = new Set<string>();
+    for (const pad of pads) {
+      const key = `${pad.index}|${pad.id}`;
+      seen.add(key);
+      const state = this.pads.get(key) ?? { repeater: new PadRepeater(), pressed: '' };
+      this.pads.set(key, state);
+
+      const command = padCommand(pad);
+      const pressed = [...pad.buttons.flatMap((button, index) => (button.pressed ? [index] : [])), command ?? ''].join();
+      const duplicate = this.active.pad !== key && now - this.active.at < DUPLICATE_MS;
+      if (pressed !== state.pressed && pressed !== '' && !duplicate) {
+        used = padFamily(pad.id);
+        this.active = { pad: key, at: now };
+      }
+      state.pressed = pressed;
+
+      const emitted = state.repeater.update(command, now);
+      if (!emitted) continue;
+      if (emitted === this.last.command && this.last.pad !== key && now - this.last.at < DUPLICATE_MS) continue;
+      this.last = { command: emitted, pad: key, at: now };
+      commands.push(emitted);
+    }
+    // Controle desconectado: esquece o estado, para não repetir comandos quando voltar.
+    for (const key of this.pads.keys()) if (!seen.has(key)) this.pads.delete(key);
+    if (this.waiting) {
+      if (now >= this.waitingUntil && pads.every(pad => padCommand(pad) === undefined)) this.waiting = false;
+      return { commands: [], used };
+    }
+    return { commands, used };
   }
 }

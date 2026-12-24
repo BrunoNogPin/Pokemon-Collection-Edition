@@ -14,39 +14,120 @@
 
 | Jogos | Motor | Save em `saves/` |
 |---|---|---|
-| Black, White, B2, W2, Platinum, HG, SS | FullDex v1.9.3 (core melonDS embutido, tela widescreen) | Sim |
-| Diamond, Pearl | melonDS 1.1 | Não (configurar no melonDS) |
-| Emerald, FireRed, LeafGreen | FullDex (`--rom`, widescreen) | Sim (`emerald.sav`, via `saves_folder`) |
-| Demais jogos das gerações 1 a 3 | mGBA 0.11.0 | Sim |
-| Gerações 6 e 7 (3DS) | Azahar 2127.1.1 | Não (pasta própria do Azahar) |
+| Diamond, Pearl, Platinum, HG, SS, Black, White, B2, W2 | FullDex v1.9.3 (core melonDS embutido, tela widescreen) | Sim |
+| Ruby, Sapphire, Emerald, FireRed, LeafGreen | FullDex (`--rom`, widescreen) | Sim (`emerald.sav`, via `saves_folder`) |
+| Gerações 1 e 2 | mGBA dentro do launcher (`@thenick775/mgba-wasm` 2.7.1) | Sim (`<nome-da-rom>.sav`) |
+| X, Y, Omega Ruby, Alpha Sapphire, Ultra Sun, Ultra Moon | FullDex (parte de 3DS) | Sim, copiado na abertura e no fechamento |
+| Sun, Moon | Azahar 2127.1.1 (o FullDex não os suporta) | Não: o Azahar usa a pasta dele |
 | Switch | sem suporte | — |
 
 Os motores são baixados dos releases oficiais para `engines/`, com versão e SHA-256 fixados em
 `electron/engines.cjs`. Nada é redistribuído com o launcher.
 
-**Validado em 24/12/2026:** o Black abriu pelo launcher (teste do autor). Os demais motores ainda não
-foram testados com um jogo. Falta confirmar o carregamento do save importado de `saves-exemplos/`
-(o anterior está em `saves/backup-black-2026-12-24/`).
+**ROMs em `Roms/` e saves (24/12/2026):**
+
+| ROM | Save |
+|---|---|
+| Yellow, Emerald, FireRed, SoulSilver, Black | Importados de `saves-exemplos/` |
+| Ultra Sun, Ultra Moon | Importados para o card e o Bank. As ROMs **não** são criptografadas (a informação antiga estava errada): só a marca do cabeçalho está trocada, e o launcher corrige esse byte ao abrir |
+| Crystal, Platinum | Não há exemplo (o de Silver só serve com a ROM de Silver) |
+
+O save de SoulSilver veio de uma versão randomizer. Os saves vazios anteriores estão em
+`saves/backups/antes-da-importacao-2026-12-24/`.
+
+**Importar um save:** botão "Usar um save que já tenho" abaixo de Jogar (jogos sem progresso) ou Configurações → Meus jogos → jogo. Aceita `.dsv` do DeSmuME,
+confere se é do jogo certo e guarda o anterior em `saves/backups/launcher/`.
+
+### Jogos de 3DS pelo FullDex
+
+`electron/n3ds.cjs` cria `engines/fulldex/pokemon-ds-wide/3ds/<título>/` por jogo (cerca de 1,2 GB) e monta o código **uma vez**
+a partir da ROM do usuário (10 a 15 minutos, com porcentagem na tela). Ultra Sun e Ultra Moon já estão montados neste PC.
+Em 24/12/2026 os dois abriram pelo launcher com cópias dos saves e chegaram ao mapa. X, Y e ORAS usam o mesmo caminho,
+mas não foram testados (sem ROM). O jogo abre em janela; F11 põe em tela cheia. Não há Quick Resume nem menu em português.
+
+### Quick Resume
+
+Ao fechar pelo menu ou pela janela, o jogo volta de onde parou, e a tela de carregamento lembra o código de reset da franquia.
+`saves/launcher-resume.json` guarda o SHA-1 do save no fechamento: se o save mudou (Bank, importação), o jogo abre do início.
+"Abrir do início" fica abaixo de Continuar. Vale para GB/GBC (nosso player) e DS/GBA (FullDex, `auto_state`/`auto_resume`).
+No GBA, um estado fechado na tela de título volta sem widescreen (limite do FullDex); dentro do mapa volta normal.
+
+## Card do treinador, Bank e Pokédex
+
+- `savetool/` (C#, PKHeX.Core 26.12.2, GPL-3.0) lê e altera os saves; `electron/trainers.cjs` o chama.
+  `scripts/build-savetool.mjs` compila para `tools/savetool/` e, se faltar, baixa o SDK do .NET 10 para `tools/dotnet/`.
+- **Card:** treinador, ID, tempo, insígnias, Pokédex, dinheiro e equipe, na seleção de jogos.
+- **Bank:** dois saves lado a lado; escolher um Pokémon o manda para a primeira casa livre do outro. Também aceita
+  mandar para jogos mais antigos: o Pokémon é adaptado (golpes, item, habilidade, apelido) e a tela avisa antes o que muda.
+  Espécie que não existe no jogo de destino é recusada. Os adaptados não são "oficiais" para uso online.
+- **Caixas do launcher:** 32 caixas em `saves/launcher-bank.json`, independentes dos jogos, no formato original de cada Pokémon.
+- **Pokédex do launcher:** soma os saves e as caixas; o registro não se perde quando o Pokémon sai. Mostra tipos, atributos, evoluções, golpes e onde encontrar.
+- **Campeão:** card dourado com a equipe do Hall da Fama quando o save registra a vitória.
+- **Segurança:** os dois saves são copiados antes para `saves/backups/launcher/`; o resultado é relido antes de gravar;
+  o destino é gravado primeiro (uma queda duplica, nunca apaga); nada muda com um jogo aberto.
+- Estados salvos antigos desfazem a troca: os nossos vão para os backups; os do FullDex ficam e a tela avisa.
+- Ícones: `pokesprite-images` (MIT), até a 8ª geração.
+
+## Usuário leigo
+
+`.claude/agents/usuario-leigo.md` é um playtester sem conhecimento técnico. Ele usa uma cópia limpa do launcher,
+aberta por `node scripts/mesa-playtest.mjs <pasta vazia>`, só pelo que aparece na tela.
+Em 24/12/2026 ele configurou três jogos com saves, trocou um Pokémon e mudou o idioma; os tropeços foram corrigidos.
+Na segunda rodada (mesmo dia) ele achou e foram corrigidos: save importado antes de escolher a ROM sumia (o arquivo com o id
+do jogo agora continua valendo); CONTINUAR abria do início (o estado era carregado antes do primeiro quadro); Pokédex 151/151
+num cartucho sem jogo salvo; aviso do Bank não clicável. **Em aberto:** com o card na tela não há atalho para trocar o save
+(só em Configurações → Meus jogos); a linha do tempo tem anos repetidos (dois "2004"), o que depende da faixa de logos.
 
 **Importar um save do DeSmuME (`.dsv`):** com o jogo fechado, gravar os primeiros 524288 bytes como
 `saves/<nome-da-rom>.sav` e afastar os `.sav.state*` antigos.
+
+## Jogos de GB, GBC e GBA dentro do launcher
+
+Red, Blue, Yellow, Gold, Silver e Crystal abrem numa janela do próprio launcher
+(`electron/player.cjs` + `src/player/`). O `mGBA.exe` não é mais usado: ele não configurava os botões
+do controle e não permite um menu nosso.
+
+- **Menu:** Start do controle ou Esc, em blocos como o do FullDex: Continuar, Salvar/Carregar estado,
+  Avançar rápido, Configurações (Controles, Vídeo e som) e Fechar jogo. O estado fica em `saves/<rom>.state`
+  e carregar um estado não troca o `.sav`.
+- **Reiniciar:** o menu aperta A + B + START + SELECT pelo usuário. **Avançar rápido:** segurar RT/R2.
+- **Pokédex e trapaças** (`src/player/memory.ts`, `cheats.ts`): lidas e escritas na memória do jogo; a lista segue a do FullDex (GPL-3.0) e os
+  endereços vêm do projeto pret. Andar pelas paredes para nas bordas do mapa (sair dele travava o jogo).
+  Conferidas no Yellow: paredes, dinheiro, insígnias e Pokédex. As demais e as da 2ª geração só têm teste automático.
+- **Laterais:** o próprio jogo desfocado.
+- **START do jogo:** X no Xbox, □ no PlayStation, Enter no teclado. Tudo remapeável, menos o Esc.
+- **Vídeo:** tela cheia, tamanho da imagem e filtros (nítido, suave, cores do console, LCD, linhas de TV).
+- **Save:** gravado no arquivo assim que o jogo salva; o da sessão anterior fica em `saves/backups/*.anterior.sav`.
+- Emulador próprio em Configurações continua valendo e, nesse caso, o menu do launcher não aparece.
+
+**Validado em 24/12/2026** com Crystal e Yellow e controles simulados; falta o teste com controle físico.
 
 ## Idiomas
 
 Interface e textos do catálogo em PT-BR, inglês, espanhol e japonês (Configurações → Idioma).
 Textos da interface em `src/domain/i18n.ts`; sinopses em `src/data/catalog.i18n.json`.
 O japonês **não foi revisado por falante nativo**. O idioma do launcher não muda o idioma do jogo (vem da ROM).
+Os menus de pausa seguem o launcher: o nosso (GB/GBC/GBA) e o do FullDex nos jogos de DS (`list_lang`).
+**Limite:** nos jogos de GBA do FullDex (Emerald, FireRed, LeafGreen) o menu fica em inglês; `list_lang` e `FULLDEX_LANG` não o mudam.
 
 ## Plug and play (FullDex)
 
 Antes de abrir, `electron/fulldex-config.cjs` grava em `saves/ssrecomp.cfg` as opções que desligam os
-extras (avisos, retomada automática) e faz o Start do controle abrir o menu (DS).
-**Em aberto:** o autor relatou Black sem widescreen e sem a tela de baixo. Os HUDs de equipe e mapa
-voltaram ao padrão como tentativa; a causa não foi confirmada. Retomada rápida: avaliar depois.
+extras (avisos) e faz o Start do controle abrir o menu (DS).
+Os HUDs de equipe e mapa ficam desligados: em widescreen cobrem os nomes na batalha.
+
+**Widescreen e segunda tela (resolvido em 24/12/2026):** aberto direto num jogo, o FullDex precisa de
+`--funcs data/funcs/<código>.txt` e `--jit` (`electron/launch.cjs`). Sem a tabela ele não reconhece as
+cenas e desliga as duas coisas. HeartGold e SoulSilver têm a tabela embutida.
+Com ela, FIGHT/POKÉMON/BAG/RUN aparecem sobre a batalha e são usados pelo controle; para o resto da
+tela de toque, o analógico direito move um cursor e o gatilho esquerdo toca.
 
 ## Som, música e carregamento
 
+- Abertura: qualquer tecla (menos F11), clique ou botão do controle passa cada tela; não há mais o botão Pular.
+- Seleção de jogos: brilho na cor da versão, Pokémon flutuando e linha do tempo com miniaturas.
 - Som ao navegar: sintetizado em `src/domain/audio.ts`.
+- A música toca só na seleção de jogos (não na abertura nem no Start) e para com um jogo aberto.
 - Música de fundo: arquivos do próprio usuário em `music/` (fora do Git; o projeto não distribui trilhas).
 - Tela de carregamento com logo e Pokémon; botão Jogar na cor da versão.
 - **Aguardando decisão do autor:** ano em destaque e faixa de logos (só prévias, não implementados).
@@ -73,24 +154,24 @@ Contém as artes de `Assets/`, então não deve ser tornado público. Saves, ROM
 
 | Pedido | Situação |
 |---|---|
-| Card de campeão | Não feito (exige ler o save) |
-| Transferir Pokémon (PKVault/PKForge) | Não feito; aba Bank é só um aviso |
+| Card de campeão | Feito |
+| Transferir Pokémon (PKVault/PKForge) | Feito na aba Bank, com PKHeX.Core |
 | Fundo para cada jogo | Parcial: um fundo por região |
 | Mapa da região e mapa-múndi por região | Não feito |
-| Licença do treinador | Não feito |
+| Licença do treinador | Feito como card do treinador |
 | Ordenar por região e cronologia | Só por lançamento (região foi removida em 14/10) |
-| Menu de pausa próprio (proporção, CRT, bilinear) | Não feito |
+| Menu de pausa próprio (proporção, CRT, bilinear) | Feito para GB/GBC/GBA no launcher; os demais usam o do motor |
 | Box art, letterbox | Adiados pelo autor em 24/12/2026 (dependem das ROMs) |
 | Pasta de keys/BIOS nas Configurações | Não feito (campo sem efeito foi retirado) |
 | Todos os saves em `saves/` | Parcial (ver tabela acima) |
-| Legenda de controles e navegação por controle | Parcial: Configurações não navegam por controle |
-| Visual de coletânea (referências em `Ideias de Menus/`) | Parcial: falta ano grande, faixa de capas e tela de carregamento |
+| Legenda de controles e navegação por controle | Feito; só as janelas de escolher arquivo pedem teclado/mouse |
+| Visual de coletânea (referências em `Ideias de Menus/`) | Parcial: faltam ano grande e faixa de capas |
 
 Também pendente: revisar datas, sinopses e créditos do catálogo (marcados como não verificados).
 
 ## Próximos passos
 
-1. Confirmar o save importado do Black e validar um jogo de GB/GBA.
-2. Saves do melonDS e do Azahar em `saves/`.
-3. Card de campeão e licença do treinador (leitura de save).
-4. Visual da seleção com as referências novas.
+1. Testar Crystal/Yellow com o controle físico.
+2. Testar em batalha as trapaças ainda sem teste no jogo, e as da 2ª geração.
+3. Quick Resume e tela cheia automática nos jogos de 3DS.
+4. Switch: Pokédex e Bank dependem de um motor próprio; hoje sem suporte.

@@ -1,4 +1,4 @@
-import type { AppSettings } from './settings';
+import type { AppSettings, Language } from './settings';
 
 export interface EngineInfo {
   id: string;
@@ -11,7 +11,49 @@ export interface EngineInfo {
 }
 
 export interface LauncherError { code?: string; message: string; engineId?: string; engine?: string; sizeMb?: number }
-export type Result = { ok: true; engine?: string } | { ok: false; error: LauncherError };
+export type Result = { ok: true; engine?: string; resumed?: boolean } | { ok: false; error: LauncherError };
+
+export interface PokemonInfo {
+  index: number; species: number; name: string; nickname: string; level: number;
+  shiny: boolean; egg: boolean; item: string | null; trainer: string;
+  // Só na leitura das caixas
+  nature?: string | null; ability?: string | null; moves?: string[] | null; gender?: number; types?: number[] | null;
+}
+export interface PokemonBox { name: string; size: number; mons: PokemonInfo[] }
+export interface TrainerCard {
+  generation: number; trainer: string; trainerId: string; playTime: string; money: number;
+  /** Alola em diante não tem insígnias legíveis. */
+  badges: number | null;
+  caught: number; seen: number; party: PokemonInfo[]; stored: number; currentBox: number;
+  /** Última entrada do Hall da Fama; equipe vazia quando o save só informa a vitória. */
+  champion?: { wins: number | null; team: PokemonInfo[] } | null;
+}
+/** No lugar do id de um jogo: as caixas do próprio launcher. */
+export const LAUNCHER_BOXES = 'launcher';
+export interface SavedBoxes { party?: PokemonInfo[]; boxes: PokemonBox[] }
+export interface MoveWarning { code: string; detail: string | null }
+/** Caixa -1 é a equipe. */
+export interface MoveRequest {
+  paths: AppSettings['paths'];
+  language: Language;
+  from: { gameId: string; box: number; index: number; species: number };
+  to: { gameId: string; box: number };
+  /** Só confere se dá e o que mudaria, sem gravar nada. */
+  dryRun: boolean;
+}
+export type SaveResult = { ok: true; name?: string; box?: number; index?: number; replaced?: boolean; adapted?: boolean; warnings?: MoveWarning[] } | { ok: false; error: string; games?: string[] };
+export interface SaveRequest { paths: AppSettings['paths']; language: Language; gameId: string }
+
+export interface DexEvolution { species: number; name: string; method: string; level: number; item: string | null }
+export interface DexEntry {
+  version: string; species: number; name: string; types: number[]; stats: number[];
+  evolutions: DexEvolution[]; from: DexEvolution | null;
+  places: { location: string; min: number; max: number; method: string }[];
+  moves: { level: number; move: string }[];
+}
+export interface DexOverview { species: { species: number; name: string }[]; registered: number[]; caught: Record<string, number[]> }
+
+export interface PrepareProgress { gameId: string; percent?: number; done?: boolean; error?: boolean }
 
 /** API exposta pelo preload; não existe quando a interface roda no navegador. */
 export interface LauncherBridge {
@@ -21,9 +63,25 @@ export interface LauncherBridge {
   toggleFullscreen: () => Promise<boolean>;
   applyWindow: (graphics: AppSettings['graphics']) => Promise<boolean>;
   chooseRom: () => Promise<string | null>;
+  chooseFolder: () => Promise<string | null>;
+  chooseProgram: () => Promise<string | null>;
+  openRomsFolder: () => Promise<boolean>;
+  trainers: (request: Omit<SaveRequest, 'gameId'>) => Promise<Record<string, TrainerCard>>;
+  boxes: (request: SaveRequest) => Promise<SavedBoxes | null>;
+  movePokemon: (request: MoveRequest) => Promise<SaveResult>;
+  dex: (request: Omit<SaveRequest, 'gameId'>) => Promise<DexOverview | null>;
+  /** Ficha de um Pokémon em cada jogo pedido, por gameId. */
+  guide: (request: { language: Language; gameIds: string[]; species: number }) => Promise<Record<string, DexEntry> | null>;
+  /** null: o usuário cancelou a escolha do arquivo. */
+  importSave: (request: SaveRequest) => Promise<SaveResult | null>;
   library: (paths: AppSettings['paths']) => Promise<{ engines: EngineInfo[]; roms: Record<string, string> }>;
   installEngine: (engineId: string) => Promise<Result>;
-  launchGame: (request: { gameId: string; paths: AppSettings['paths']; fullscreen: boolean }) => Promise<Result>;
+  launchGame: (request: { gameId: string; paths: AppSettings['paths']; language: Language; fullscreen: boolean; quickResume: boolean; fresh: boolean }) => Promise<Result>;
+  /** Jogos que voltariam de onde pararam. */
+  resumable: (paths: AppSettings['paths']) => Promise<string[]>;
+  /** Monta um jogo de 3DS (só na primeira vez); false se já há outro sendo montado. */
+  prepareGame: (request: Omit<SaveRequest, 'language'>) => Promise<boolean>;
+  onPrepareProgress: (listener: (progress: PrepareProgress) => void) => () => void;
   onGameClosed: (listener: (info: { engine: string; code: number | null }) => void) => () => void;
 }
 

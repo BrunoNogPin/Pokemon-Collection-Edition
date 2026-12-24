@@ -1,0 +1,113 @@
+using PKHeX.Core;
+
+static class Dex
+{
+    /** Registro do launcher (caixas e capturas de todos os saves) e quem está capturado em cada save. */
+    public static DexView Overview(string[] files, string? bank)
+    {
+        var strings = GameInfo.Strings;
+        var species = Enumerable.Range(1, strings.Species.Count - 1).Where(id => !string.IsNullOrEmpty(strings.Species[id]))
+            .Select(id => new DexName((ushort)id, strings.Species[id])).ToArray();
+        var caught = new Dictionary<string, ushort[]>();
+        foreach (var file in files)
+        {
+            try
+            {
+                if (Reader.Open(file) is not { } save) continue;
+                caught[file] = Enumerable.Range(1, save.MaxSpeciesID).Select(id => (ushort)id).Where(save.GetCaught).ToArray();
+            }
+            catch (Exception error) { Console.Error.WriteLine($"{file}: {error.Message}"); }
+        }
+        // Quem já foi capturado fica registrado para sempre, mesmo que o save suma.
+        if (bank is null) return new DexView(species, [], caught);
+        var content = new Bank(bank);
+        if (content.Register(caught.Values.SelectMany(list => list)))
+        {
+            File.WriteAllBytes(bank + ".tmp", content.Export());
+            File.Move(bank + ".tmp", bank, true);
+        }
+        return new DexView(species, content.Content.Dex.ToArray(), caught);
+    }
+
+    /** Tipos na numeração atual. A 1ª e a 2ª geração numeravam de outro jeito. */
+    public static int[] Types(IPersonalType info, int format)
+    {
+        int Modern(int type) => format switch
+        {
+            <= 2 when type >= 20 => type - 11,
+            <= 2 when type >= 7 => type - 1,
+            _ => type,
+        };
+        return new[] { Modern(info.Type1), Modern(info.Type2) }.Distinct().ToArray();
+    }
+
+    public static Learnset Learnset(GameVersion version, ushort species, byte form)
+    {
+        if (!version.IsValidSavedVersion()) version = version.Generation switch { 1 => GameVersion.RD, 2 => GameVersion.GD, _ => version };
+        return GameData.GetLearnSource(version).GetLearnset(species, form);
+    }
+
+    /** Fichas da Pokédex de cada jogo; species 0 traz todas. */
+    public static Entry[] Guide(string[] versions, ushort species)
+    {
+        var entries = new List<Entry>();
+        foreach (var name in versions)
+        {
+            if (!Enum.TryParse<GameVersion>(name, out var version)) continue;
+            var personal = GameData.GetPersonal(version);
+            var last = Math.Min((int)personal.MaxSpeciesID, GameInfo.Strings.Species.Count - 1);
+            for (var id = species == 0 ? 1 : species; id <= (species == 0 ? last : Math.Min(species, last)); id++)
+                if (personal.IsSpeciesInGame((ushort)id)) entries.Add(Describe(version, (ushort)id, personal[id]));
+        }
+        return entries.ToArray();
+    }
+
+    static Entry Describe(GameVersion version, ushort species, PersonalInfo info)
+    {
+        var strings = GameInfo.Strings;
+        var context = version.Context;
+        var tree = EvolutionTree.GetEvolutionTree(context);
+        var types = Types(info, version.Generation);
+        var learnset = Learnset(version, species, 0);
+        var levels = learnset.GetAllLevels().ToArray();
+        var moves = learnset.GetAllMoves().ToArray().Select((move, i) => new LevelMove(levels[i], strings.Move[move])).ToArray();
+        Evolution Step(EvolutionMethod method, ushort other) => new(other, strings.Species[other], method.Method.ToString(), method.Level > 0 ? method.Level : method.Method.ToString().StartsWith("LevelUp") ? method.Argument : 0,
+            method.Method.ToString().Contains("Item") && method.Argument > 0 ? ItemName(method.Argument, context) : null);
+        var next = tree.Forward.GetForward(species, 0).ToArray().Where(method => method.Species != 0 && method.Species <= GameData.GetPersonal(version).MaxSpeciesID)
+            .DistinctBy(method => (method.Species, method.Method)).Select(method => Step(method, method.Species)).ToArray();
+        Evolution? from = null;
+        for (ushort other = 1; other <= GameData.GetPersonal(version).MaxSpeciesID && from is null; other++)
+            foreach (var method in tree.Forward.GetForward(other, 0).Span)
+                if (method.Species == species) { from = Step(method, other); break; }
+        return new Entry(version.ToString(), species, strings.Species[species], types, types.Select(type => strings.Types[type]).ToArray(),
+            [info.HP, info.ATK, info.DEF, info.SPA, info.SPD, info.SPE], next, from, Places(version, species), moves);
+    }
+
+    static string? ItemName(int item, EntityContext context)
+    {
+        var items = GameInfo.Strings.GetItemStrings(context);
+        return item < items.Length ? items[item] : null;
+    }
+
+    static Place[] Places(GameVersion version, ushort species)
+    {
+        var pk = EntityBlank.GetBlank(version.Context);
+        pk.Species = species;
+        pk.CurrentLevel = 100;
+        pk.Version = version;
+        var found = new List<Place>();
+        foreach (var encounter in EncounterMovesetGenerator.GenerateEncounters(pk, ReadOnlyMemory<ushort>.Empty, version))
+        {
+            // Só o próprio Pokémon e neste jogo; ovos e trocas de outras versões não ajudam a achá-lo.
+            if (encounter.Species != species || encounter.IsEgg || !encounter.Version.Contains(version) || encounter is not ILocation { Location: > 0 } place) continue;
+            var location = GameInfo.GetLocationName(false, place.Location, (byte)pk.Format, encounter.Generation, version);
+            if (string.IsNullOrWhiteSpace(location) || location.StartsWith('(')) continue;
+            var type = encounter.GetType().GetProperty("Type")?.GetValue(encounter)?.ToString();
+            var method = encounter.GetType().Name.StartsWith("EncounterSlot") ? type ?? "Wild"
+                : encounter.GetType().Name.StartsWith("EncounterTrade") ? "Trade" : "Special";
+            found.Add(new Place(location, encounter.LevelMin, encounter.LevelMax, method));
+        }
+        return found.GroupBy(place => (place.Location, place.Method))
+            .Select(group => new Place(group.Key.Location, group.Min(place => place.Min), group.Max(place => place.Max), group.Key.Method)).ToArray();
+    }
+}

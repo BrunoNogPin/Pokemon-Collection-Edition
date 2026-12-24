@@ -1,16 +1,17 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { moveGroup, moveVersion, type Selection } from './domain/catalog';
 import { loadSavedState, loadSettings, saveSettings, saveState, type SavedState } from './domain/storage';
-import { keyboardCommand, padCommand, PadRepeater, type Command } from './domain/input';
-import { IntroScreens, StartScreen, type IntroStep } from './components/IntroScreens';
-import { LibraryScreen } from './components/LibraryScreen';
-import { SettingsScreen } from './components/SettingsScreen';
+import { connectedPads, keyboardCommand, PadReader, RETURN_MS, type Command, type Device } from './domain/input';
+import { IntroScreens, StartScreen, type IntroHandle, type IntroStep } from './components/IntroScreens';
+import { LibraryScreen, VIEWS, type LibraryView } from './components/LibraryScreen';
+import type { PanelHandle } from './components/BankPanel';
+import { SettingsScreen, type SettingsHandle } from './components/SettingsScreen';
 import { CreditsScreen } from './components/CreditsScreen';
 import type { PlayHandle } from './components/PlayAction';
 import type { AppSettings } from './domain/settings';
 import { LanguageContext } from './domain/i18n';
 import { music, playNavigate } from './domain/audio';
-import './domain/bridge';
+import type { TrainerCard } from './domain/bridge';
 
 type Screen = IntroStep | 'start' | 'library';
 
@@ -19,10 +20,11 @@ export default function App() {
   const [screen, setScreen] = useState<Screen>(saved.preferences.skipIntro ? 'start' : 'developer');
   const [selection, setSelection] = useState<Selection>(saved.selection);
   const [reducedMotion] = useState(saved.preferences.reducedMotion);
-  const [view, setView] = useState<'games' | 'bank'>('games');
+  const [view, setView] = useState<LibraryView>('games');
   const [settings, setSettings] = useState<AppSettings>(loadSettings);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [creditsOpen, setCreditsOpen] = useState(false);
+  const [device, setDevice] = useState<Device>('keyboard');
   const saveTimer = useRef<number>(0);
   const play = useRef<PlayHandle>(null);
 
@@ -35,6 +37,8 @@ export default function App() {
 
   useEffect(() => { music.configure(settings.audio.music, settings.audio.volume); }, [settings.audio.music, settings.audio.volume]);
   useEffect(() => { void music.refresh(); }, [settingsOpen]);
+  // A música só toca na seleção de jogos: nem na abertura, nem na tela de Start.
+  useEffect(() => { music.setInLibrary(screen === 'library'); }, [screen]);
   useEffect(() => window.launcher?.onGameClosed(() => music.setGameRunning(false)), []);
 
   // Som ao trocar de jogo, versão ou aba (não toca ao abrir a tela).
@@ -57,14 +61,32 @@ export default function App() {
     return () => window.clearTimeout(saveTimer.current);
   }, [selection, reducedMotion, screen, settings]);
 
+  const settingsMenu = useRef<SettingsHandle>(null);
+  const panel = useRef<PanelHandle>(null);
+  const root = useRef<HTMLDivElement>(null);
+
+  // Cards dos saves: relidos ao entrar, ao fechar um jogo e depois de mexer num save.
+  const [cards, setCards] = useState<Record<string, TrainerCard> | null>(null);
+  const [resumable, setResumable] = useState<string[]>([]);
+  const refreshCards = useCallback(() => {
+    void window.launcher?.resumable(settings.paths).then(next => setResumable(next ?? []), () => setResumable([]));
+    void window.launcher?.trainers({ paths: settings.paths, language: settings.language }).then(next => setCards(next ?? {}), () => setCards({}));
+  }, [settings.paths, settings.language]);
+  useEffect(() => { if (window.launcher) refreshCards(); else setCards({}); }, [refreshCards]);
+  useEffect(() => window.launcher?.onGameClosed(refreshCards), [refreshCards]);
+
+  const intro = useRef<IntroHandle>(null);
+
   const handleCommand = useCallback((command: Command) => {
-    if (screen === 'developer' || screen === 'anniversary' || screen === 'disclaimer') return; // abertura usa apenas Pular
+    if (screen === 'developer' || screen === 'anniversary' || screen === 'disclaimer') return; // na abertura, qualquer botão só passa a tela
     if (command === 'fullscreen') {
       void window.launcher?.toggleFullscreen();
       return;
     }
     if (creditsOpen) {
       if (command === 'back' || command === 'credits') setCreditsOpen(false);
+      // Tela só de leitura: cima e baixo rolam o texto.
+      if (command === 'up' || command === 'down') root.current?.querySelector('.settings-body')?.scrollBy({ top: command === 'up' ? -120 : 120 });
       return;
     }
     if (command === 'credits') {
@@ -78,7 +100,7 @@ export default function App() {
       return;
     }
     if (settingsOpen) {
-      if (command === 'back') setSettingsOpen(false);
+      settingsMenu.current?.command(command);
       return;
     }
     if (screen === 'start') {
@@ -86,51 +108,80 @@ export default function App() {
       return;
     }
     if (command === 'view') {
-      setView(current => (current === 'games' ? 'bank' : 'games'));
+      setView(current => VIEWS[(VIEWS.indexOf(current) + 1) % VIEWS.length]);
       return;
     }
+    if (command === 'dex') {
+      setView(current => (current === 'dex' ? 'games' : 'dex'));
+      return;
+    }
+    if (view !== 'games') { panel.current?.command(command); return; }
     if (command === 'back') { setScreen('start'); return; }
     if (command === 'confirm') { play.current?.play(); return; }
+    if (command === 'restart') { play.current?.restart(); return; }
     if (command === 'left') setSelection(current => moveGroup(current, -1));
     if (command === 'right') setSelection(current => moveGroup(current, 1));
     if (command === 'up') setSelection(current => moveVersion(current, -1));
     if (command === 'down') setSelection(current => moveVersion(current, 1));
-  }, [screen, settingsOpen, creditsOpen]);
+  }, [screen, view, settingsOpen, creditsOpen]);
+
+  // Voltando de um jogo: o botão que confirmou "Fechar jogo" não pode valer como Jogar.
+  const focusedAt = useRef(-Infinity);
+  useEffect(() => {
+    const focused = () => { focusedAt.current = performance.now(); reader.current.waitRelease(focusedAt.current); };
+    window.addEventListener('focus', focused);
+    return () => window.removeEventListener('focus', focused);
+  }, []);
 
   // Teclado.
   useEffect(() => {
     const handler = (event: KeyboardEvent) => {
+      setDevice('keyboard');
       const command = keyboardCommand(event.key);
+      if (intro.current && command !== 'fullscreen') {
+        event.preventDefault();
+        if (!event.repeat) intro.current.next();
+        return;
+      }
       if (!command) return;
-      // Digitando num campo: só Esc e F1 continuam sendo atalhos.
-      const typing = event.target instanceof HTMLInputElement || event.target instanceof HTMLSelectElement;
-      if (typing && command !== 'back' && command !== 'menu') return;
-      // Com um painel aberto, Enter e espaço acionam o botão focado.
-      if ((settingsOpen || creditsOpen) && command === 'confirm') return;
       event.preventDefault();
-      if (event.repeat && command === 'confirm') return;
+      if (command === 'confirm' && (event.repeat || performance.now() - focusedAt.current < RETURN_MS)) return;
       handleCommand(command);
     };
     window.addEventListener('keydown', handler);
     return () => window.removeEventListener('keydown', handler);
   }, [handleCommand, screen, settingsOpen, creditsOpen]);
 
-  // Controle (Gamepad API) com repetição para direcionais.
-  const repeater = useRef(new PadRepeater());
+  // Controles (Gamepad API): lê todos, então dá para trocar de um para outro a qualquer momento.
+  const reader = useRef(new PadReader());
   const commandRef = useRef(handleCommand);
   commandRef.current = handleCommand;
+  const atStart = useRef(false);
+  atStart.current = screen === 'start' && !settingsOpen && !creditsOpen;
   useEffect(() => {
     let frame = 0;
     const poll = () => {
       // Com o jogo aberto a janela perde o foco; o controle é só do jogo.
-      const pad = document.hasFocus() ? navigator.getGamepads?.()[0] : null;
-      const command = pad ? padCommand({ axes: pad.axes, buttons: pad.buttons.map(button => ({ pressed: button.pressed })) }) : undefined;
-      const emitted = repeater.current.update(command, performance.now());
-      if (emitted) commandRef.current(emitted);
+      const { commands, used } = reader.current.update(document.hasFocus() ? connectedPads() : [], performance.now());
+      if (used) setDevice(used);
+      if (intro.current) {
+        if (used) intro.current.next();
+        commands.length = 0;
+      }
+      for (const command of commands) {
+        // Em "Press Start", o Start do controle entra no launcher (F1 continua abrindo as Configurações).
+        commandRef.current(command === 'menu' && atStart.current ? 'confirm' : command);
+      }
       frame = window.requestAnimationFrame(poll);
     };
     frame = window.requestAnimationFrame(poll);
-    return () => window.cancelAnimationFrame(frame);
+    // Desconectou o último controle: as legendas voltam para o teclado.
+    const disconnected = () => { if (connectedPads().length === 0) setDevice('keyboard'); };
+    window.addEventListener('gamepaddisconnected', disconnected);
+    return () => {
+      window.cancelAnimationFrame(frame);
+      window.removeEventListener('gamepaddisconnected', disconnected);
+    };
   }, []);
 
   const finishIntro = useCallback(() => setScreen('start'), []);
@@ -141,17 +192,23 @@ export default function App() {
 
   return (
     <LanguageContext.Provider value={settings.language}>
-    <div className="app" data-screen={screen}>
+    <div className="app" data-screen={screen} ref={root}>
       {screen === 'start' && <StartScreen reducedMotion={reducedMotion} onStart={() => setScreen('library')} />}
       {(screen === 'developer' || screen === 'anniversary' || screen === 'disclaimer') && (
-        <IntroScreens initial={screen} reducedMotion={reducedMotion} onFinish={finishIntro} />
+        <IntroScreens ref={intro} initial={screen} reducedMotion={reducedMotion} onFinish={finishIntro} />
       )}
       {screen === 'library' && (
         <LibraryScreen
           selection={selection}
           reducedMotion={reducedMotion}
           view={view}
+          device={device}
           settings={settings}
+          cards={cards}
+          resumable={settings.quickResume ? resumable : []}
+          panelRef={panel}
+          onSettings={setSettings}
+          onSavesChanged={refreshCards}
           onViewChange={setView}
           onSelectGroup={selectGroup}
           onSelectVersion={selectVersion}
@@ -160,13 +217,17 @@ export default function App() {
       )}
       {settingsOpen && (screen === 'start' || screen === 'library') && (
         <SettingsScreen
+          ref={settingsMenu}
+          cards={cards}
+          onSavesChanged={refreshCards}
           settings={settings}
+          device={device}
           onChange={setSettings}
           onClose={() => setSettingsOpen(false)}
           onCredits={() => { setSettingsOpen(false); setCreditsOpen(true); }}
         />
       )}
-      {creditsOpen && <CreditsScreen onClose={() => setCreditsOpen(false)} />}
+      {creditsOpen && <CreditsScreen device={device} onClose={() => setCreditsOpen(false)} />}
     </div>
     </LanguageContext.Provider>
   );

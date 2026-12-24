@@ -23,13 +23,11 @@ const ENGINES = {
   mgba: {
     name: 'mGBA',
     repo: 'mgba-emu/mgba',
-    tag: '0.11.0',
-    asset: 'mGBA-0.11.0-win64.7z',
-    sha256: 'a8843824ae7bb27ad91f34319e4b7eda1968d3ced6b5ab00d744c20644db033a',
-    exe: 'mGBA.exe',
+    tag: 'WebAssembly 2.7.1',
     license: 'MPL-2.0',
-    sizeMb: 15,
-    marker: 'portable.ini',
+    sizeMb: 2,
+    // Vem com o launcher (dependência do npm): o jogo roda na janela dele, ver player.cjs.
+    builtin: 'node_modules/@thenick775/mgba-wasm/dist/mgba.wrapper.js',
   },
   melonds: {
     name: 'melonDS',
@@ -74,6 +72,10 @@ function findFile(dir, predicate, depth = 3) {
 function engineExecutable(root, id) {
   const engine = ENGINES[id];
   if (!engine) return null;
+  if (engine.builtin) {
+    const file = path.join(root, engine.builtin);
+    return fs.existsSync(file) ? file : null;
+  }
   const dir = engineDir(root, id);
   // .installed só existe depois de baixar, conferir e extrair sem erro.
   if (!fs.existsSync(path.join(dir, '.installed'))) return null;
@@ -96,6 +98,7 @@ const pending = new Map();
 
 async function download(root, id) {
   const engine = ENGINES[id];
+  if (engine.builtin) throw new Error('Este motor vem com o launcher: rode "npm install".');
   const url = `https://github.com/${engine.repo}/releases/download/${engine.tag}/${engine.asset}`;
   const response = await fetch(url);
   if (!response.ok) throw new Error(`Download falhou (HTTP ${response.status}).`);

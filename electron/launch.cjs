@@ -3,11 +3,12 @@ const path = require('node:path');
 const fs = require('node:fs');
 const { groups: catalog } = require('../src/data/catalog.json');
 const { ENGINES, engineExecutable } = require('./engines.cjs');
-const { ROM_EXTENSIONS, scanRoms } = require('./roms.cjs');
+const { TITLES: FULLDEX_3DS_GAMES, dumpState, isPrepared } = require('./n3ds.cjs');
+const { ROM_EXTENSIONS, readGameCode, scanRoms } = require('./roms.cjs');
 
 // Jogos que o FullDex v1.9.3 (versão fixada) lista no README do pacote.
-const FULLDEX_GAMES = new Set(['platinum', 'heartgold', 'soulsilver', 'black', 'white', 'black-2', 'white-2']);
-const FULLDEX_GBA_GAMES = new Set(['emerald', 'firered', 'leafgreen']);
+const FULLDEX_GAMES = new Set(['diamond', 'pearl', 'platinum', 'heartgold', 'soulsilver', 'black', 'white', 'black2', 'white2']);
+const FULLDEX_GBA_GAMES = new Set(['ruby', 'sapphire', 'emerald', 'firered', 'leafgreen']);
 
 function platformOf(gameId) {
   const group = catalog.find(entry => entry.games.some(game => game.id === gameId));
@@ -26,7 +27,8 @@ function engineFor(gameId) {
   if (FULLDEX_GBA_GAMES.has(gameId)) return 'fulldex';
   if (platform === 'gb' || platform === 'gbc' || platform === 'gba') return 'mgba';
   if (platform === 'nds') return FULLDEX_GAMES.has(gameId) ? 'fulldex' : 'melonds';
-  if (platform === '3ds') return 'azahar';
+  // Sun e Moon ainda não existem no FullDex.
+  if (platform === '3ds') return gameId in FULLDEX_3DS_GAMES ? 'fulldex' : 'azahar';
   return null;
 }
 
@@ -52,14 +54,39 @@ function savesDirectory(root, paths) {
   return custom && path.isAbsolute(custom) ? custom : path.join(root, 'saves');
 }
 
-function engineArgs(engineId, { rom, gameId, saves, fullscreen }) {
+/**
+ * Arquivo de save de cada jogo. GB/GBC/GBA do launcher usam o nome da ROM; os demais, o id do jogo.
+ * O melonDS grava ao lado da ROM.
+ */
+function saveFile(root, paths, gameId, rom) {
+  const saves = savesDirectory(root, paths);
+  const byId = path.join(saves, `${gameId}.sav`);
+  if (!rom) return byId;
+  const engine = engineFor(gameId);
+  if (engine === 'mgba') {
+    // Save importado antes de o jogo ser escolhido fica com o id: continua valendo se não há um com o nome da ROM.
+    const byRom = path.join(saves, `${path.parse(rom).name}.sav`);
+    return !isFile(byRom) && isFile(byId) ? byId : byRom;
+  }
+  if (engine === 'melonds') return path.join(path.dirname(rom), `${path.parse(rom).name}.sav`);
+  return byId;
+}
+
+/**
+ * Aberto direto num jogo, o FullDex só liga o widescreen e a segunda tela integrada se receber a tabela
+ * de funções dele (data/funcs/<código>.txt). HeartGold e SoulSilver não têm arquivo: já vêm no programa.
+ */
+function fulldexTables(executable, rom) {
+  const table = path.join(path.dirname(executable), 'data', 'funcs', `${readGameCode(rom)}.txt`);
+  return ['--jit', ...(isFile(table) ? ['--funcs', table] : [])];
+}
+
+function engineArgs(engineId, { rom, gameId, save, fullscreen, executable }) {
   switch (engineId) {
     case 'fulldex':
       // GBA: o FullDex só abre direto com exatamente estes dois argumentos.
       if (FULLDEX_GBA_GAMES.has(gameId)) return ['--rom', rom];
-      return [rom, '--save', path.join(saves, `${gameId}.sav`), ...(fullscreen ? ['--fullscreen'] : [])];
-    case 'mgba':
-      return ['-C', `savegamePath=${saves}`, ...(fullscreen ? ['-f'] : []), rom];
+      return [rom, '--save', save, ...fulldexTables(executable, rom), ...(fullscreen ? ['--fullscreen'] : [])];
     default: // melonDS, Azahar
       return [...(fullscreen ? ['-f'] : []), rom];
   }
@@ -77,6 +104,7 @@ function planLaunch(root, request) {
   if (!rom) return fail('ROM_MISSING', 'ROM não encontrada. Coloque-a na pasta Roms ou escolha o arquivo nas Configurações (F1).');
 
   const saves = savesDirectory(root, paths);
+  const save = saveFile(root, paths, gameId, rom);
   // Emulador escolhido pelo usuário substitui o motor do launcher (GB, GBC e GBA usam o mesmo campo).
   const slot = platform === 'gb' || platform === 'gbc' ? 'gba' : platform;
   const custom = text(paths?.emulators?.[slot]).trim();
@@ -87,13 +115,22 @@ function planLaunch(root, request) {
     return { ok: true, engine: path.basename(custom, '.exe'), executable: custom, args: [rom], rom, saves };
   }
 
+  if (platform === '3ds' && dumpState(rom).state === 'encrypted') return fail('ROM_ENCRYPTED', 'Este arquivo de 3DS está criptografado.');
+
   const engineId = engineFor(gameId);
   const executable = engineExecutable(root, engineId);
   const engine = ENGINES[engineId];
   if (!executable) {
     return fail('ENGINE_MISSING', `Falta instalar o ${engine.name} (${engine.sizeMb} MB).`, { engineId, engine: engine.name, sizeMb: engine.sizeMb });
   }
-  return { ok: true, engineId, gba: FULLDEX_GBA_GAMES.has(gameId), engine: engine.name, executable, args: engineArgs(engineId, { rom, gameId, saves, fullscreen }), rom, saves };
+  if (engine.builtin) {
+    return { ok: true, engineId, builtin: true, engine: engine.name, rom, saves, save };
+  }
+  if (platform === '3ds' && engineId === 'fulldex') {
+    if (!isPrepared(executable, gameId)) return fail('NEEDS_PREPARE', 'O jogo precisa ser preparado uma vez.', { engine: engine.name });
+    return { ok: true, engineId, n3ds: true, engine: engine.name, executable, rom, saves, save };
+  }
+  return { ok: true, engineId, gba: FULLDEX_GBA_GAMES.has(gameId), engine: engine.name, executable, args: engineArgs(engineId, { rom, gameId, save, fullscreen, executable }), rom, saves, save };
 }
 
-module.exports = { platformOf, engineFor, availableRoms, planLaunch };
+module.exports = { savesDirectory, platformOf, engineFor, availableRoms, saveFile, planLaunch, gameIds: catalog.flatMap(group => group.games.map(game => game.id)) };

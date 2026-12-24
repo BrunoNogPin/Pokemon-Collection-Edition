@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useImperativeHandle, useState, type Ref } from 'react';
 import { useI18n } from '../domain/i18n';
 import { nextStarterIndex, STARTER_ROTATION_MS, starterTrainers } from '../domain/trainers';
 
@@ -9,11 +9,16 @@ const nextStep: Record<IntroStep, IntroStep | 'start'> = {
   disclaimer: 'start',
 };
 
+export interface IntroHandle { next: () => void }
+
 export function IntroScreens({
+  ref,
   initial,
   reducedMotion,
   onFinish,
 }: {
+  /** Qualquer tecla, botão ou clique passa para a próxima tela. */
+  ref: Ref<IntroHandle>;
   initial: IntroStep;
   reducedMotion: boolean;
   onFinish: (step: 'start', skipped: boolean) => void;
@@ -29,17 +34,16 @@ export function IntroScreens({
     }
     setLeaving(false);
     const duration = reducedMotion ? 450 : 2600;
-    const timer = window.setTimeout(() => {
-      setLeaving(true);
-      window.setTimeout(() => setStep(nextStep[step]), reducedMotion ? 60 : 420);
-    }, duration);
-    return () => window.clearTimeout(timer);
+    const fade = window.setTimeout(() => setLeaving(true), duration);
+    const timer = window.setTimeout(() => setStep(nextStep[step]), duration + (reducedMotion ? 60 : 420));
+    return () => { window.clearTimeout(fade); window.clearTimeout(timer); };
   }, [step, reducedMotion, initial, onFinish]);
 
-  const skip = () => setStep('start');
+  const next = () => setStep(current => (current === 'start' ? current : nextStep[current]));
+  useImperativeHandle(ref, () => ({ next }));
   const asset = step === 'developer' ? 'developer.png' : step === 'anniversary' ? 'anniversary.png' : 'pokemon-logo.png';
   return (
-    <section className={`intro intro-${step} ${leaving ? 'is-leaving' : ''}`} aria-live="polite" data-testid="intro">
+    <section className={`intro intro-${step} ${leaving ? 'is-leaving' : ''}`} aria-live="polite" data-testid="intro" onClick={next}>
       <img className="intro-asset" src={`assets/${asset}`} alt="" />
       {step === 'developer' && <p className="intro-caption">{t('presents')}</p>}
       {step === 'anniversary' && <p className="intro-caption">{t('anniversary')}</p>}
@@ -51,7 +55,6 @@ export function IntroScreens({
           <p>{t('fanText3')}</p>
         </div>
       )}
-      <button className="skip" onClick={skip} type="button">{t('skip')} <kbd>Esc</kbd></button>
     </section>
   );
 }

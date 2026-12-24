@@ -1,0 +1,22 @@
+@import '../menu.css';
+@import '../dex.css';
+:root {
+  color-scheme: dark; font-family: "Segoe UI", system-ui, sans-serif;
+  --ink: #0b1b1a; --paper: #f4f1e8; --accent: #f2c14e; --line: rgba(244, 241, 232, 0.35);
+}
+* { box-sizing: border-box; }
+html, body, #root { margin: 0; height: 100%; background: #000; overflow: hidden; user-select: none; }
+.player { height: 100%; display: grid; place-items: center; color: var(--paper); }
+.player canvas { display: block; outline: none; }
+.player-tip, .player-error {
+  position: fixed; left: 50%; bottom: 4vh; transform: translateX(-50%); margin: 0; padding: 0.6rem 1.2rem;
+  max-width: 90vw; border-radius: 999px; background: rgba(11, 27, 26, 0.88); border: 1px solid var(--line); font-size: 0.95rem; text-align: center;
+}
+.player-tip { z-index: 3; }
+.player-error { z-index: 4; border-color: var(--accent); }
+.player-tip strong { display: block; }
+.player-fast { position: fixed; top: 1rem; right: 1.2rem; margin: 0; padding: 0.2rem 0.7rem; border-radius: 99px; background: rgba(11, 27, 26, 0.7); color: #fff; font-size: 0.9rem; }
+.game-backdrop { position: absolute; inset: -12%; width: 124%; height: 124%; filter: blur(36px) saturate(1.25) brightness(0.55); }
+.player > canvas[data-testid="game"] { position: relative; box-shadow: 0 0 60px rgba(0, 0, 0, 0.65); }
+.player-dex { position: fixed; inset: 0; z-index: 2; display: flex; background: #000; }
+.player-dex .dex { position: relative; flex: 1; min-width: 0; padding: 1.2rem 1.6rem; }

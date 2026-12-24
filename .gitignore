@@ -3,6 +3,7 @@ dist/
 # As artes (Assets/) vão para o repositório PRIVADO, por decisão do autor em 24/12/2026.
 # Não tornar o repositório público com elas. public/assets é gerado a partir de Assets/.
 public/assets/
+public/sprites/
 # Acervo pessoal (saves, ROMs) nunca sobe.
 saves/
 saves-exemplos/
@@ -32,3 +33,8 @@ engines/
 
 # Capturas de referência (material de terceiros)
 Ideias de Menus/
+# SDK do .NET baixado por scripts/build-savetool.mjs e saída do compilador
+tools/dotnet/
+tools/savetool/
+savetool/bin/
+savetool/obj/
