@@ -142,4 +142,4 @@ async function play(fulldex, { gameId, rom, save, language, fullscreen, keep, re
   return shim && Boolean(resume) && fs.existsSync(state);
 }
 
-module.exports = { TITLES, gameFolder, dumpState, markPlainDump, isPrepared, prepare, play, syncSave };
+module.exports = { TITLES, gameFolder, dumpState, markPlainDump, isPrepared, prepare, play };

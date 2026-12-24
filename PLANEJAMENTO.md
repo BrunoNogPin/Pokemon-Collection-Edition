@@ -201,8 +201,7 @@ Contém as artes de `Assets/`, então não deve ser tornado público. Saves, ROM
 - `electron/`: `main.cjs` (janela e IPC), `preload.cjs` (ponte), `launch.cjs` (escolha do motor),
   `roms.cjs` (reconhecimento), `engines.cjs` (instalação).
 - `src/`: interface React. Catálogo em `src/data/catalog.json`.
-- Artes: [`ASSETS_GUIDE.md`](ASSETS_GUIDE.md) e [`ASSETS_MAP.md`](ASSETS_MAP.md). Hoje os originais estão em
-  `Assets/_standard/` (no repositório privado).
+- Artes: [`ASSETS_GUIDE.md`](ASSETS_GUIDE.md). Os originais estão em `Assets/_standard/` (no repositório privado).
 
 ## Pedidos ainda não atendidos (do `Ideia.txt`)
 

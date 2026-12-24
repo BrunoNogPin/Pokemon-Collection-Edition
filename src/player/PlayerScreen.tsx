@@ -1,10 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { buttonName, connectedPads, keyboardCommand, PadReader, type Device } from '../domain/input';
-import { LanguageContext, translate } from '../domain/i18n';
+import { LanguageContext, translate, type TextKey } from '../domain/i18n';
 import { catalog } from '../domain/catalog';
 import type { CompanionData } from '../domain/bridge';
 import type { Language } from '../domain/settings';
-import type { TextKey } from '../domain/i18n';
 import './bridge';
 import { FAST_KEY, GAME_BUTTONS, heldActions, keyName, loadConfig, pictureSize, saveConfig, type GameButton, type PadAction, type PlayerConfig } from './config';
 import { cheatsFor, loadCheats, saveCheats, type Cheat } from './cheats';

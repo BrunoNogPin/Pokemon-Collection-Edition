@@ -10,7 +10,6 @@
     "savetool:build": "node scripts/build-savetool.mjs",
     "catalog:generate": "node scripts/generate-catalog.mjs",
     "assets:sync": "node scripts/sync-assets.mjs",
-    "assets:audit": "node scripts/audit-assets.mjs",
     "assets:enhance": "python scripts/enhance-assets.py",
     "assets:standardize": "node scripts/standardize-assets.mjs",
     "assets:process": "npm run assets:enhance && npm run assets:standardize && npm run assets:sync",

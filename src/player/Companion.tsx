@@ -1,5 +1,6 @@
 import { useEffect, useImperativeHandle, useMemo, useRef, useState, type Ref } from 'react';
 import type { CompanionData, DexEntry, PokemonInfo } from '../domain/bridge';
+import { placeKey } from '../domain/dex';
 import { isTextKey, useI18n } from '../domain/i18n';
 import { buttonName, type Command, type Device } from '../domain/input';
 import { PokemonIcon, SpeciesIcon } from '../components/PokemonIcon';
@@ -134,7 +135,7 @@ export function Companion({ ref, title, data, guide, located, device, onBack }: 
                 <h4>{data.location}</h4>
                 <ul>
                   {found.places.map(place => {
-                    const key = `place_${place.method.replace(/^(Old|Good|Super)_Rod$/, 'Rod')}`;
+                    const key = placeKey(place.method);
                     return <li key={place.method}>{isTextKey(key) ? t(key) : t('compWalking')} · {t('level')} {place.min === place.max ? place.min : `${place.min}–${place.max}`}</li>;
                   })}
                 </ul>

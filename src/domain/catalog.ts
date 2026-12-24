@@ -24,10 +24,6 @@ export interface ReleaseGroup {
   games: Game[];
 }
 export const catalog: ReleaseGroup[] = data.groups;
-export const gameCount = catalog.reduce((total, group) => total + group.games.length, 0);
-export const kindLabels: Record<string, string> = {
-  original: 'Aventura original', enhanced: 'Versão aprimorada', remake: 'Remake', sequel: 'Sequência', legends: 'Pokémon Legends',
-};
 /** Ordenação fixa por ano de lançamento; a ordenação por região foi removida por decisão do autor. */
 export function orderedGroups(): ReleaseGroup[] {
   return [...catalog].sort((a, b) => a.year - b.year || a.order - b.order);

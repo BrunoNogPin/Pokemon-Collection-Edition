@@ -133,4 +133,4 @@ function planLaunch(root, request) {
   return { ok: true, engineId, gba: FULLDEX_GBA_GAMES.has(gameId), engine: engine.name, executable, args: engineArgs(engineId, { rom, gameId, save, fullscreen, executable }), rom, saves, save };
 }
 
-module.exports = { savesDirectory, platformOf, engineFor, availableRoms, saveFile, planLaunch, gameIds: catalog.flatMap(group => group.games.map(game => game.id)) };
+module.exports = { savesDirectory, engineFor, availableRoms, saveFile, planLaunch, gameIds: catalog.flatMap(group => group.games.map(game => game.id)) };

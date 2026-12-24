@@ -21,7 +21,7 @@ export function IntroScreens({
   ref: Ref<IntroHandle>;
   initial: IntroStep;
   reducedMotion: boolean;
-  onFinish: (step: 'start', skipped: boolean) => void;
+  onFinish: () => void;
 }) {
   const [step, setStep] = useState<IntroStep | 'start'>(initial);
   const [leaving, setLeaving] = useState(false);
@@ -29,7 +29,7 @@ export function IntroScreens({
 
   useEffect(() => {
     if (step === 'start') {
-      onFinish('start', initial !== 'developer');
+      onFinish();
       return;
     }
     setLeaving(false);
@@ -37,7 +37,7 @@ export function IntroScreens({
     const fade = window.setTimeout(() => setLeaving(true), duration);
     const timer = window.setTimeout(() => setStep(nextStep[step]), duration + (reducedMotion ? 60 : 420));
     return () => { window.clearTimeout(fade); window.clearTimeout(timer); };
-  }, [step, reducedMotion, initial, onFinish]);
+  }, [step, reducedMotion, onFinish]);
 
   const next = () => setStep(current => (current === 'start' ? current : nextStep[current]));
   useImperativeHandle(ref, () => ({ next }));
@@ -63,17 +63,6 @@ export function StartScreen({ reducedMotion, onStart }: { reducedMotion: boolean
   const [trainerIndex, setTrainerIndex] = useState(0);
   const [leaving, setLeaving] = useState(false);
   const trainer = starterTrainers[trainerIndex] ?? starterTrainers[0];
-
-  useEffect(() => {
-    const handler = (event: KeyboardEvent) => {
-      if (event.key === 'Enter' || event.key === ' ') {
-        event.preventDefault();
-        onStart();
-      }
-    };
-    window.addEventListener('keydown', handler);
-    return () => window.removeEventListener('keydown', handler);
-  }, [onStart]);
 
   // Carrossel de protagonistas: a cada 5s sai pela esquerda e o próximo entra pela direita.
   useEffect(() => {

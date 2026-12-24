@@ -1,6 +1,6 @@
 import { useEffect, useImperativeHandle, useMemo, useRef, useState, type ReactNode, type Ref } from 'react';
 import type { DexEntry, DexEvolution } from '../domain/bridge';
-import { filterDex, initial, NO_FILTERS, ORDERS, STATUSES, type DexArea, type DexFilters, type DexSpecies } from '../domain/dex';
+import { filterDex, initial, NO_FILTERS, ORDERS, placeKey, STATUSES, type DexArea, type DexFilters, type DexSpecies } from '../domain/dex';
 import { isTextKey, useI18n } from '../domain/i18n';
 import { buttonName, type Command, type Device } from '../domain/input';
 import { SpeciesIcon } from './PokemonIcon';
@@ -221,7 +221,7 @@ export function DexPlaces({ entry, limit }: { entry: DexEntry; limit: number }) 
   return (
     <ul>
       {places.slice(0, limit).map(place => {
-        const key = `place_${place.method.replace(/^(Old|Good|Super)_Rod$/, 'Rod')}`;
+        const key = placeKey(place.method);
         const how = isTextKey(key) ? ` · ${t(key)}` : '';
         return <li key={`${place.location}-${place.method}`}>{place.location}{how} · {t('level')} {place.min === place.max ? place.min : `${place.min}–${place.max}`}</li>;
       })}

@@ -36,10 +36,10 @@ describe('artes por jogo', () => {
     expect(gameArt('legends-za').background).toBe('assets/bg-kalos-za.jpg');
   });
 
-  it('todos os jogos do catálogo recebem fundo de tela', () => {
+  it('todos os jogos do catálogo têm logo, Pokémon de capa e fundo', () => {
     for (const group of catalog) {
       for (const game of group.games) {
-        expect(gameArt(game.id).background, game.id).toBeTruthy();
+        expect(gameArt(game.id), game.id).toEqual({ logo: expect.any(String), mascot: expect.any(String), background: expect.any(String) });
       }
     }
   });

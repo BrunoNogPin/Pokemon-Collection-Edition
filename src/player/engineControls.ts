@@ -1,7 +1,7 @@
 import { buttonName, type Device } from '../domain/input';
 import type { EngineId } from './bridge';
 
-type Row = [label: string, keyboard: string, pad: number | string | null];
+type Row = [label: string, keyboard: string, pad: number | null];
 
 const FACE: Row[] = [['A', 'X', 0], ['B', 'Z', 1]];
 const ROWS: Record<EngineId, Row[]> = {
@@ -14,6 +14,6 @@ const ROWS: Record<EngineId, Row[]> = {
 export function engineControls(engine: EngineId, device: Device): { label: string; value: string }[] {
   return ROWS[engine].map(([label, key, pad]) => ({
     label,
-    value: device === 'keyboard' ? key : pad === null ? '—' : typeof pad === 'string' ? pad : buttonName(device, pad),
+    value: device === 'keyboard' ? key : pad === null ? '—' : buttonName(device, pad),
   }));
 }

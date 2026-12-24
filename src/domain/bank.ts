@@ -8,7 +8,6 @@ export type Side = 0 | 1;
 export type Row = 'game' | 'box' | 'grid' | 'party';
 export interface Cursor { side: Side; row: Row; index: number }
 export const otherSide = (side: Side): Side => (side === 0 ? 1 : 0);
-export const wrap = (value: number, length: number) => ((value % length) + length) % length;
 
 /** Anda pelas duas caixas e pelas equipes. sizes: casas de cada caixa; parties: se o lado tem equipe. */
 export function stepCursor(cursor: Cursor, command: 'left' | 'right' | 'up' | 'down', sizes: readonly [number, number], parties: readonly [boolean, boolean]): Cursor {

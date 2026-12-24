@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type Ref } from 'react';
 import { LAUNCHER_BOXES, type MoveRequest, type MoveWarning, type PokemonBox, type PokemonInfo, type SavedBoxes, type TrainerCard } from '../domain/bridge';
-import { occupiedBetween, otherSide, PARTY, PARTY_SIZE, stepCursor, wrap, type Cursor, type Side } from '../domain/bank';
-import { catalog } from '../domain/catalog';
+import { occupiedBetween, otherSide, PARTY, PARTY_SIZE, stepCursor, type Cursor, type Side } from '../domain/bank';
+import { catalog, wrap } from '../domain/catalog';
 import { moveWarning, saveMessage } from '../domain/saveMessages';
 import { useI18n } from '../domain/i18n';
 import type { Command } from '../domain/input';

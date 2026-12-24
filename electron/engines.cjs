@@ -141,4 +141,4 @@ function installEngine(root, id) {
   return pending.get(id);
 }
 
-module.exports = { ENGINES, engineDir, engineExecutable, listEngines, installEngine };
+module.exports = { ENGINES, engineExecutable, listEngines, installEngine };

@@ -165,3 +165,13 @@ test('qualquer tecla ou botão passa cada tela da abertura', async ({ page }) =>
   await expect(page.getByTestId('start-screen')).toBeVisible();
   await press(false);
 });
+
+test('Enter nas Configurações da tela de Start não entra na biblioteca por trás', async ({ page }) => {
+  await expect(page.getByTestId('intro')).toBeVisible();
+  for (let step = 0; step < 3; step++) await page.keyboard.press('Escape');
+  await expect(page.getByTestId('start-screen')).toBeVisible();
+  await page.keyboard.press('F1');
+  await expect(page.getByTestId('settings')).toBeVisible();
+  await page.keyboard.press('Enter');
+  await expect(page.getByTestId('start-screen')).toBeVisible();
+});

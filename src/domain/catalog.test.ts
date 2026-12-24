@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { catalog, gameCount, moveGroup, moveVersion, orderedGroups, selectedGame, wrap } from './catalog';
+import { catalog, moveGroup, moveVersion, orderedGroups, selectedGame, wrap } from './catalog';
 
 describe('catálogo', () => {
   it('contém 22 grupos e 39 versões com identificadores únicos', () => {
     expect(catalog).toHaveLength(22);
-    expect(gameCount).toBe(39);
     const groupIds = catalog.map(group => group.id);
     const gameIds = catalog.flatMap(group => group.games.map(game => game.id));
+    expect(gameIds).toHaveLength(39);
     expect(new Set(groupIds).size).toBe(groupIds.length);
     expect(new Set(gameIds).size).toBe(gameIds.length);
   });

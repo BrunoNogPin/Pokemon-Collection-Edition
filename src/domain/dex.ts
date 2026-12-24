@@ -47,6 +47,9 @@ export function launcherAreas(last: number): DexArea[] {
   ];
 }
 
+/** Texto de como o Pokémon aparece no lugar; as três varas de pesca usam o mesmo. */
+export const placeKey = (method: string) => `place_${method.replace(/^(Old|Good|Super)_Rod$/, 'Rod')}`;
+
 /** Compara sem acento: "Éevee" fica na letra E. */
 export const initial = (name: string) => name.normalize('NFD').charAt(0).toUpperCase();
 

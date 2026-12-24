@@ -1,18 +1,9 @@
-import { z, type infer as Infer } from './validation';
+/** Configurações do launcher, guardadas em JSON com versão. */
 
-/**
- * Configurações do launcher (etapa 3): idioma, gráficos, letterbox,
- * caminhos de ROMs/emuladores. Persistido em JSON versionado.
- */
-
-export const languageSchema = z.enum(['pt-BR', 'en', 'es', 'ja'] as const);
-export type Language = Infer<typeof languageSchema>;
-
-export const screenModeSchema = z.enum(['windowed', 'fullscreen', 'borderless'] as const);
-export type ScreenMode = Infer<typeof screenModeSchema>;
-
-export const boxArtSchema = z.enum(['american', 'japanese'] as const);
-export type BoxArtRegion = Infer<typeof boxArtSchema>;
+const LANGUAGE_CODES = ['pt-BR', 'en', 'es', 'ja'] as const;
+export type Language = (typeof LANGUAGE_CODES)[number];
+export type ScreenMode = 'windowed' | 'fullscreen' | 'borderless';
+export type BoxArtRegion = 'american' | 'japanese';
 
 export interface GraphicsSettings {
   resolution: string;
@@ -63,36 +54,6 @@ export const UI_SCALE = { min: 60, max: 160, step: 10 };
 export const nextScale = (scale: number, step: number) =>
   (step === 0 ? 100 : Math.min(UI_SCALE.max, Math.max(UI_SCALE.min, scale + step * UI_SCALE.step)));
 
-export const graphicsSchema = z.object({
-  resolution: z.string().min(1).max(32),
-  screenMode: screenModeSchema,
-  boxArt: boxArtSchema,
-  crtFilter: z.boolean(),
-  bilinearFiltering: z.boolean(),
-  aspectRatio: z.string().min(1).max(16),
-});
-
-export const letterboxSchema = z.object({
-  fill: z.string().min(1).max(64),
-  enabled: z.boolean(),
-});
-
-export const pathsSchema = z.object({
-  romsDir: z.string().min(1).max(1024),
-  savesDir: z.string().min(1).max(1024),
-  emulators: z.object({}),
-  roms: z.object({}),
-  biosDir: z.string().min(1).max(1024),
-});
-
-export const appSettingsSchema = z.object({
-  schemaVersion: z.literal(1),
-  language: languageSchema,
-  graphics: graphicsSchema,
-  letterbox: letterboxSchema,
-  paths: pathsSchema,
-});
-
 export const EMULATOR_SLOTS = [
   { platform: 'gba', label: 'Game Boy / GBC / GBA', suggestion: 'mGBA' },
   { platform: 'nds', label: 'Nintendo DS', suggestion: 'melonDS' },
@@ -127,8 +88,7 @@ export function parseSettings(raw: unknown): AppSettings {
   if (record.schemaVersion !== 1) return fallback;
   // Validação tolerante por seção: seção inválida volta ao padrão, sem zerar o resto.
   const out: AppSettings = structuredClone(fallback);
-  const language = languageSchema.safeParse(record.language);
-  if (language.success) out.language = language.data;
+  out.language = LANGUAGE_CODES.find(code => code === record.language) ?? fallback.language;
   if (typeof record.quickResume === 'boolean') out.quickResume = record.quickResume;
   if (typeof record.uiScale === 'number' && record.uiScale % UI_SCALE.step === 0) {
     out.uiScale = Math.min(UI_SCALE.max, Math.max(UI_SCALE.min, record.uiScale));
