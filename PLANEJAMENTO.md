@@ -16,7 +16,8 @@
 |---|---|---|
 | Black, White, B2, W2, Platinum, HG, SS | FullDex v1.9.3 (core melonDS embutido, tela widescreen) | Sim |
 | Diamond, Pearl | melonDS 1.1 | Não (configurar no melonDS) |
-| Gerações 1 a 3 | mGBA 0.11.0 | Sim |
+| Emerald, FireRed, LeafGreen | FullDex (`--rom`, widescreen) | Sim (`emerald.sav`, via `saves_folder`) |
+| Demais jogos das gerações 1 a 3 | mGBA 0.11.0 | Sim |
 | Gerações 6 e 7 (3DS) | Azahar 2127.1.1 | Não (pasta própria do Azahar) |
 | Switch | sem suporte | — |
 
@@ -39,8 +40,9 @@ O japonês **não foi revisado por falante nativo**. O idioma do launcher não m
 ## Plug and play (FullDex)
 
 Antes de abrir, `electron/fulldex-config.cjs` grava em `saves/ssrecomp.cfg` as opções que desligam os
-extras (HUD de equipe e mapa, avisos, retomada automática). O menu de pausa (Esc ou Start) continua.
-**Pendente:** o autor confirmar o resultado no jogo. Retomada rápida: avaliar depois.
+extras (avisos, retomada automática) e faz o Start do controle abrir o menu (DS).
+**Em aberto:** o autor relatou Black sem widescreen e sem a tela de baixo. Os HUDs de equipe e mapa
+voltaram ao padrão como tentativa; a causa não foi confirmada. Retomada rápida: avaliar depois.
 
 ## Som, música e carregamento
 

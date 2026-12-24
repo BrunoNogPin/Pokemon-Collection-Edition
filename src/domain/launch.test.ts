@@ -72,10 +72,21 @@ describe('abertura de jogos', () => {
     expect(plan.executable).toBe(exe);
   });
 
+  it('abre Emerald, FireRed e LeafGreen direto no FullDex', () => {
+    expect(engineFor('emerald')).toBe('fulldex');
+    expect(engineFor('ruby')).toBe('mgba');
+    fakeEngine('fulldex', 'Pokemon Fulldex.exe');
+    const rom = path.join(root, 'Roms', 'esmeralda.gba');
+    writeFileSync(rom, header(0xac, 'BPEE'));
+    const plan = planLaunch(root, { gameId: 'emerald', paths: {}, fullscreen: true });
+    expect(plan.args).toEqual(['--rom', rom]);
+  });
+
   it('desliga os extras do FullDex sem perder as outras opções', () => {
     const merged = mergeConfig('volume=80\nparty_hud=1\nextra=0\nextra=0\n');
     expect(merged).toContain('volume=80\n');
-    expect(merged).toContain('party_hud=0\n');
+    expect(merged).toContain('party_hud=1\n');
+    expect(merged).toContain('start_button=menu\n');
     expect(merged.match(/^extra=/gm)).toHaveLength(1);
   });
 

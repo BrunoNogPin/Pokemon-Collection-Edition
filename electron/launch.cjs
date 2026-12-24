@@ -7,6 +7,7 @@ const { ROM_EXTENSIONS, scanRoms } = require('./roms.cjs');
 
 // Jogos que o FullDex v1.9.3 (versão fixada) lista no README do pacote.
 const FULLDEX_GAMES = new Set(['platinum', 'heartgold', 'soulsilver', 'black', 'white', 'black-2', 'white-2']);
+const FULLDEX_GBA_GAMES = new Set(['emerald', 'firered', 'leafgreen']);
 
 function platformOf(gameId) {
   const group = catalog.find(entry => entry.games.some(game => game.id === gameId));
@@ -22,6 +23,7 @@ function platformOf(gameId) {
 
 function engineFor(gameId) {
   const platform = platformOf(gameId);
+  if (FULLDEX_GBA_GAMES.has(gameId)) return 'fulldex';
   if (platform === 'gb' || platform === 'gbc' || platform === 'gba') return 'mgba';
   if (platform === 'nds') return FULLDEX_GAMES.has(gameId) ? 'fulldex' : 'melonds';
   if (platform === '3ds') return 'azahar';
@@ -53,6 +55,8 @@ function savesDirectory(root, paths) {
 function engineArgs(engineId, { rom, gameId, saves, fullscreen }) {
   switch (engineId) {
     case 'fulldex':
+      // GBA: o FullDex só abre direto com exatamente estes dois argumentos.
+      if (FULLDEX_GBA_GAMES.has(gameId)) return ['--rom', rom];
       return [rom, '--save', path.join(saves, `${gameId}.sav`), ...(fullscreen ? ['--fullscreen'] : [])];
     case 'mgba':
       return ['-C', `savegamePath=${saves}`, ...(fullscreen ? ['-f'] : []), rom];
@@ -89,7 +93,7 @@ function planLaunch(root, request) {
   if (!executable) {
     return fail('ENGINE_MISSING', `Falta instalar o ${engine.name} (${engine.sizeMb} MB).`, { engineId, engine: engine.name, sizeMb: engine.sizeMb });
   }
-  return { ok: true, engineId, engine: engine.name, executable, args: engineArgs(engineId, { rom, gameId, saves, fullscreen }), rom, saves };
+  return { ok: true, engineId, gba: FULLDEX_GBA_GAMES.has(gameId), engine: engine.name, executable, args: engineArgs(engineId, { rom, gameId, saves, fullscreen }), rom, saves };
 }
 
 module.exports = { platformOf, engineFor, availableRoms, planLaunch };

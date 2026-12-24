@@ -5,7 +5,7 @@ const { spawn } = require('node:child_process');
 const { ROM_EXTENSIONS } = require('./roms.cjs');
 const { listEngines, installEngine } = require('./engines.cjs');
 const { availableRoms, planLaunch } = require('./launch.cjs');
-const { applyPlugAndPlay } = require('./fulldex-config.cjs');
+const { applyPlugAndPlay, applyGbaSettings, adoptGbaSave } = require('./fulldex-config.cjs');
 const { musicDirectory, listMusic, readMusic } = require('./music.cjs');
 
 const root = path.join(__dirname, '..');
@@ -117,7 +117,12 @@ handle('launcher:launch-game', async (window, request) => {
   const failed = { ok: false, error: { code: 'LAUNCH_FAILED', message: `Não foi possível abrir o ${plan.engine}.` } };
   try {
     fs.mkdirSync(plan.saves, { recursive: true });
-    if (plan.engineId === 'fulldex') applyPlugAndPlay(plan.saves);
+    if (plan.engineId === 'fulldex' && plan.gba) {
+      adoptGbaSave(plan.saves, plan.rom, request.gameId);
+      applyGbaSettings(path.dirname(plan.executable), plan.saves, request.fullscreen);
+    } else if (plan.engineId === 'fulldex') {
+      applyPlugAndPlay(plan.saves);
+    }
     // Argumentos em array, sem shell: caminhos com espaços e acentos chegam inteiros.
     const child = spawn(plan.executable, plan.args, { cwd: path.dirname(plan.executable), stdio: 'ignore' });
     running = child;
