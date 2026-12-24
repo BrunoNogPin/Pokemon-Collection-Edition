@@ -51,7 +51,8 @@ extras (HUD de equipe e mapa, avisos, retomada automática). O menu de pausa (Es
 
 ## GitHub
 
-O projeto ainda **não** está no GitHub: repositório Git apenas local, sem remoto e sem conta conectada.
+Repositório **privado** `BrunoNogPin/Pokemon-Collection-Launcher` (remoto `origin`, branch `main`).
+Contém as artes de `Assets/`, então não deve ser tornado público. Saves, ROMs, motores e músicas não sobem.
 
 ## Artes de personagens
 
@@ -64,7 +65,7 @@ O projeto ainda **não** está no GitHub: repositório Git apenas local, sem rem
   `roms.cjs` (reconhecimento), `engines.cjs` (instalação).
 - `src/`: interface React. Catálogo em `src/data/catalog.json`.
 - Artes: [`ASSETS_GUIDE.md`](ASSETS_GUIDE.md) e [`ASSETS_MAP.md`](ASSETS_MAP.md). Hoje os originais estão em
-  `Assets/_standard/` (fora do Git: manter cópia de segurança).
+  `Assets/_standard/` (no repositório privado).
 
 ## Pedidos ainda não atendidos (do `Ideia.txt`)
 

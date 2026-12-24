@@ -1,9 +1,9 @@
 node_modules/
 dist/
-# Artes oficiais e acervo pessoal nunca sobem para o Git (evita takedown por
-# direitos autorais — Nintendo/TPCi derrubaram Yuzu/Citra em 2024).
-Assets/
+# As artes (Assets/) vão para o repositório PRIVADO, por decisão do autor em 24/12/2026.
+# Não tornar o repositório público com elas. public/assets é gerado a partir de Assets/.
 public/assets/
+# Acervo pessoal (saves, ROMs) nunca sobe.
 saves/
 saves-exemplos/
 tools/realesrgan/

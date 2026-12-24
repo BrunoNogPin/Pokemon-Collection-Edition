@@ -1,0 +1,608 @@
+{
+  "brendan.webp": {
+    "sha256": "2aed8e87802bd8e7779f865db2ccff04554d64610f179dd855f61af5c92549ac",
+    "version": 2,
+    "actions": [
+      "esrgan-x4"
+    ],
+    "before": "360px",
+    "after": "700x700",
+    "seconds": 5.5
+  },
+  "charizard firered.png": {
+    "sha256": "b6d5b8ee9fb05dc6f53294b2cae660dec770b92762cdb19d16bcbd679e1ba43a",
+    "version": 2,
+    "actions": [
+      "esrgan-x4"
+    ],
+    "before": "475px",
+    "after": "800x800",
+    "seconds": 4.2
+  },
+  "dialga BD.png": {
+    "sha256": "c5d1c56030fb1850c18e08408bfbabd96d429fa4c37881cd5a3857c9f1a3a1bc",
+    "version": 2,
+    "actions": [],
+    "note": "já no padrão"
+  },
+  "Dialga3.png": {
+    "sha256": "34d234eef4714349ead88d0df85adcdb97195198f556a09e35dd7aac02d7918d",
+    "version": 2,
+    "actions": [
+      "esrgan-x4"
+    ],
+    "before": "475px",
+    "after": "800x800",
+    "seconds": 4.1
+  },
+  "elio .webp": {
+    "sha256": "df6b1fdbe16e8bbaea1aae9ac45a4314442b09a5985a3cb3d97fd2006c207769",
+    "version": 2,
+    "actions": [],
+    "note": "já no padrão"
+  },
+  "Florian_Scarlet.webp": {
+    "sha256": "22af71ba71093caced643d82243f1eeaf70210009730303097dda2fdbaed6a26",
+    "version": 2,
+    "actions": [],
+    "note": "já no padrão"
+  },
+  "giratina.png": {
+    "sha256": "fd2dac1e00611c84765542b6357ae3018da8529568ae9473bc07e4f4342361b0",
+    "version": 2,
+    "actions": [
+      "esrgan-x4"
+    ],
+    "before": "752px",
+    "after": "782x800",
+    "seconds": 7.7
+  },
+  "gold.png": {
+    "sha256": "8ba1dd2ce6e609454673425cd1fa36a49ec72a7559001fd2b87776154baf2570",
+    "version": 2,
+    "actions": [
+      "esrgan-x4"
+    ],
+    "before": "447px",
+    "after": "700x700",
+    "seconds": 3.7
+  },
+  "groudon.png": {
+    "sha256": "95f81b1918768e2d70820b68836ca954f04768a8b87aa33048f52a971993c03c",
+    "version": 2,
+    "actions": [],
+    "note": "já no padrão"
+  },
+  "Groudon_Primal.webp": {
+    "sha256": "1c1181f49b54be4573bf993862c1c4815fc92c0334a450ca7eba167b70450c10",
+    "version": 2,
+    "actions": [
+      "esrgan-x4"
+    ],
+    "before": "400px",
+    "after": "1200x800",
+    "seconds": 4.2
+  },
+  "Hgss_logo_ss_us.webp": {
+    "sha256": "5b0299dccb8c7938d92aabf8dc1f8dfed6a766a2fbf0944341429d46281039b5",
+    "version": 2,
+    "actions": [],
+    "note": "já no padrão"
+  },
+  "hilbert.png": {
+    "sha256": "74ace2386d4f4f78029be4e93257ed6120812e1a4554913d8d8f5d9a9de0edd1",
+    "version": 2,
+    "actions": [
+      "esrgan-x4"
+    ],
+    "before": "313px",
+    "after": "360x700",
+    "seconds": 2.7
+  },
+  "Ho Oh HG.webp": {
+    "sha256": "3ebedb4fde80ea6a1d9e35db42f328ddb26d0070dbfe3207d8e5a5b1c5c5085b",
+    "version": 2,
+    "actions": [
+      "esrgan-x4"
+    ],
+    "before": "400px",
+    "after": "800x800",
+    "seconds": 3.5
+  },
+  "ho oh.png": {
+    "sha256": "d9d8e73578a162d13a9b89c6c43928f05d3d99e1b78048d15228c19f26fcfc66",
+    "version": 2,
+    "actions": [],
+    "note": "já no padrão"
+  },
+  "Koraidon.webp": {
+    "sha256": "c3faabb9a359490cc8c185391fa7a7affdbf11ffd4dc2e8d78e576f128b409a8",
+    "version": 2,
+    "actions": [],
+    "note": "já no padrão"
+  },
+  "kyogre.png": {
+    "sha256": "f876936b7756f7cc35644b50bc177fcb9fa15555a02f74c15d067adfdc07ffb3",
+    "version": 2,
+    "actions": [],
+    "note": "já no padrão"
+  },
+  "Kyogre_Primal.webp": {
+    "sha256": "4cd21d01c1c906332a2af6e63478ecf830e91070717ca5ab0a1c349d053de460",
+    "version": 2,
+    "actions": [
+      "esrgan-x4"
+    ],
+    "before": "464px",
+    "after": "1034x800",
+    "seconds": 4.4
+  },
+  "kyurem black.png": {
+    "sha256": "2dac8d225b89208d87e808af6181f460bb203b437e7f732ad29bd82e56b3d0d4",
+    "version": 2,
+    "actions": [
+      "esrgan-x4"
+    ],
+    "before": "694px",
+    "after": "953x800",
+    "seconds": 6.5
+  },
+  "kyurem white.png": {
+    "sha256": "c91d935bf18c5285e79ab86373c5c95ad0d0ae136bb9e482961ad427f4bd7b82",
+    "version": 2,
+    "actions": [
+      "esrgan-x4"
+    ],
+    "before": "614px",
+    "after": "1076x800",
+    "seconds": 6.3
+  },
+  "lucas.png": {
+    "sha256": "fd4eaf558d9045e2c3ef4c6bf4641b7de7b0497ab8f5aa2160aed36eb2f64eb2",
+    "version": 2,
+    "actions": [
+      "esrgan-x4"
+    ],
+    "before": "600px",
+    "after": "700x700",
+    "seconds": 4.7
+  },
+  "Lugia SS.webp": {
+    "sha256": "27ea441360e3fa2105439d7781b7e9be073298aea697e0f1978eaf745566c54a",
+    "version": 2,
+    "actions": [
+      "esrgan-x4"
+    ],
+    "before": "600px",
+    "after": "800x800",
+    "seconds": 4.9
+  },
+  "lugia.png": {
+    "sha256": "064229d49ffe65ebf85191c578c82ef9fc2490c8846d6ab9c635656e3522c666",
+    "version": 2,
+    "actions": [
+      "esrgan-x4"
+    ],
+    "before": "477px",
+    "after": "703x800",
+    "seconds": 3.8
+  },
+  "lunala.png": {
+    "sha256": "717cdd8c57ec70dee65bf4fd1aebb2aca35bf228f698c6291f5de9e8b942e9fa",
+    "version": 2,
+    "actions": [
+      "esrgan-x4"
+    ],
+    "before": "475px",
+    "after": "800x800",
+    "seconds": 4
+  },
+  "miraidon.png": {
+    "sha256": "a512ae131b68bd7f91d285daa360e65c980bc9ec8edbd690d6f7f2c1fe510683",
+    "version": 2,
+    "actions": [],
+    "note": "já no padrão"
+  },
+  "necrozma sun.png": {
+    "sha256": "5e99f7ee6482ab64d54eda69ad303b4e5f3fbb1c31dfe4204bcdb2faa7f025f2",
+    "version": 2,
+    "actions": [],
+    "note": "já no padrão"
+  },
+  "necrozma-moon.png": {
+    "sha256": "18b9c14cecc0829a4e5a3f7e6f84812b70627d4ceaf8a4043b87e84542a56166",
+    "version": 2,
+    "actions": [
+      "esrgan-x4"
+    ],
+    "before": "676px",
+    "after": "1065x800",
+    "seconds": 6.8
+  },
+  "palkia sp.png": {
+    "sha256": "452d0edbdfed3287b815bd5c887158e00c4ec00f4dfd980e6731b714225f4de9",
+    "version": 2,
+    "actions": [
+      "esrgan-x4"
+    ],
+    "before": "440px",
+    "after": "744x800",
+    "seconds": 3.8
+  },
+  "palkia.png": {
+    "sha256": "2c7827e8ecdf18194761404141b27ee6e50c6805b34d3cce2cabc9449e4b48e2",
+    "version": 2,
+    "actions": [
+      "esrgan-x4"
+    ],
+    "before": "475px",
+    "after": "800x800",
+    "seconds": 4
+  },
+  "pikachu.png": {
+    "sha256": "0536315b5abc856b484565980e52c506b883ffcd37d94d0d470d3e7e69ca5e3a",
+    "version": 2,
+    "actions": [
+      "esrgan-x4"
+    ],
+    "before": "606px",
+    "after": "631x800",
+    "seconds": 4.6
+  },
+  "Pok%3FmonEmerald.webp": {
+    "sha256": "cb6f0038b27a0362415854a305bbd57a827c9ccf9c1b141f41ca78fa712dbf5a",
+    "version": 2,
+    "actions": [
+      "esrgan-x4"
+    ],
+    "before": "537px",
+    "after": "1490x800",
+    "seconds": 6.5
+  },
+  "Pokemon-heart-gold-logo.webp": {
+    "sha256": "ac24b23cf2c70bcf7181c8df4f489d8d244915b016a344d858cf0ec5b1219649",
+    "version": 2,
+    "actions": [],
+    "note": "já no padrão"
+  },
+  "Pokemon_-_Crystal_Version_logo.webp": {
+    "sha256": "e102d572d5b8442d7473887ba325e9e02036160433315c87274c50a6351c78e5",
+    "version": 2,
+    "actions": [],
+    "note": "já no padrão"
+  },
+  "Pokemon_-_Sapphire_Version_logo.webp": {
+    "sha256": "010d69368129e473b5638885b399f87632bf9d469fa46c9fbe2a11e18927b2e3",
+    "version": 2,
+    "actions": [],
+    "note": "já no padrão"
+  },
+  "Pokemon_Alpha_Sapphire.webp": {
+    "sha256": "b7ff81562e0d64b8e124b0c2ea37186037c9cda5d6ff9079ca05d79616f881be",
+    "version": 2,
+    "actions": [],
+    "note": "já no padrão"
+  },
+  "pokemon_arceus.png": {
+    "sha256": "7432127444e6a99161c757cc611da2298cf530f1eeed0ee1b37f47ebe69819ab",
+    "version": 2,
+    "actions": [
+      "esrgan-x4"
+    ],
+    "before": "752px",
+    "after": "1000x1059",
+    "seconds": 6.4
+  },
+  "Pokemon_firered.webp": {
+    "sha256": "c51556f928d2d009718db8340585c6ab991d7bbc65fae2da421d7a5bcb779068",
+    "version": 2,
+    "actions": [],
+    "note": "já no padrão"
+  },
+  "Pokemon_LeafGreen.webp": {
+    "sha256": "9e286ce751b00b116815cb52e1385fd194983d8057d025e12209f6764c6d4703",
+    "version": 2,
+    "actions": [],
+    "note": "já no padrão"
+  },
+  "Pokemon_Legends_Z-A.webp": {
+    "sha256": "d71d7c5ef19ca8da1964bd327c8d545d8fc155b323f5d948582c90b4f50ec11b",
+    "version": 2,
+    "actions": [],
+    "note": "já no padrão"
+  },
+  "Pokemon_Omega_Ruby.webp": {
+    "sha256": "803adbea065317cb8324fae0ae7da10395f03ee43f9134c7849f3ca43b7854fe",
+    "version": 2,
+    "actions": [
+      "esrgan-x4"
+    ],
+    "before": "928px",
+    "after": "1000x630",
+    "seconds": 6.4
+  },
+  "Pokemon_Platinum.webp": {
+    "sha256": "b3ebf481cc7e8ac304b3ba64de1459c43348b4780fc08c927bd2f82a8bae1d93",
+    "version": 2,
+    "actions": [
+      "esrgan-x4"
+    ],
+    "before": "800px",
+    "after": "1000x545",
+    "seconds": 5
+  },
+  "Pokemon_Ruby.webp": {
+    "sha256": "67912a32abb7a3142cda94519401b56741ba75cff5aba91ba6cea1bb5dd02c45",
+    "version": 2,
+    "actions": [],
+    "note": "já no padrão"
+  },
+  "PokemonGoldLogo.webp": {
+    "sha256": "96de0cdaebe29faf879e7a63509c5a86ec9f06a1f118405d6f8850a7ee7fb065",
+    "version": 2,
+    "actions": [],
+    "note": "já no padrão"
+  },
+  "Pokémon_Legends_Arceus_Logo.png": {
+    "sha256": "d3e103c993bdd003418977b99483a0f79b5aa6b472f6dde48954075cabed5ba9",
+    "version": 2,
+    "actions": [
+      "esrgan-x4"
+    ],
+    "before": "330px",
+    "after": "1000x739",
+    "seconds": 3.2
+  },
+  "Rayquaza.webp": {
+    "sha256": "3e158f36fe9fd547131b66aa5f6d31033f4db169e3f92283bf26d4e6555ed11c",
+    "version": 2,
+    "actions": [
+      "esrgan-x4"
+    ],
+    "before": "600px",
+    "after": "800x800",
+    "seconds": 5
+  },
+  "reshiram.png": {
+    "sha256": "a420e47a41e5b2b65f1ccd528cfc01e47d1c05eeef5bea7d06a7da26cd09f6fe",
+    "version": 2,
+    "actions": [
+      "esrgan-x4"
+    ],
+    "before": "475px",
+    "after": "800x800",
+    "seconds": 4.2
+  },
+  "SilverLogo.webp": {
+    "sha256": "c64f5d6fad3cf7c18ab4f008af24053007775a1f8df038d358a9e26d6047fca2",
+    "version": 2,
+    "actions": [],
+    "note": "já no padrão"
+  },
+  "solgaleo.png": {
+    "sha256": "c91563dd72cde89fbe89c4308f99d61921107360e6f465a97f71c3e3e7198a0e",
+    "version": 2,
+    "actions": [
+      "esrgan-x4"
+    ],
+    "before": "475px",
+    "after": "800x800",
+    "seconds": 4
+  },
+  "suicune.png": {
+    "sha256": "176c164e2324f7b1552dc4ff37feab449a089581281049b67006d3f50f917c68",
+    "version": 2,
+    "actions": [
+      "rembg",
+      "esrgan-x4"
+    ],
+    "before": "348px",
+    "after": "800x800"
+  },
+  "sword.webp": {
+    "sha256": "77272d763cbecbae229d1586435dd50a988c56db3f318e9cfd400ee05d274651",
+    "version": 2,
+    "actions": [],
+    "note": "já no padrão"
+  },
+  "venusaur leafgreen.png": {
+    "sha256": "106d0040aa775f95871706c30ddd4abaef2c962215f5e8bd4141e0caef0ef8e4",
+    "version": 2,
+    "actions": [
+      "esrgan-x4"
+    ],
+    "before": "475px",
+    "after": "800x800",
+    "seconds": 4.2
+  },
+  "x trainer.webp": {
+    "sha256": "36bd9db59f9866732ddc144165928752cbf8ecee3d00cc3a9af82e9735c93275",
+    "version": 2,
+    "actions": [],
+    "note": "já no padrão"
+  },
+  "xerneas.png": {
+    "sha256": "a5d68ad804772e284ec0e32fb084383dd229af458c4fc2f86e2d5fb03e343553",
+    "version": 2,
+    "actions": [
+      "esrgan-x4"
+    ],
+    "before": "475px",
+    "after": "800x800",
+    "seconds": 4
+  },
+  "yveltal.png": {
+    "sha256": "da87bb19271e82242bc33ec836c59b466de8a6734f4bc6eb4b8b1ec766a49793",
+    "version": 2,
+    "actions": [
+      "esrgan-x4"
+    ],
+    "before": "475px",
+    "after": "800x800",
+    "seconds": 4
+  },
+  "Zacian.png": {
+    "sha256": "bcb0099f194b588753a6ccbcc861aaf64701de4767104dd73bdfede38f9bb25f",
+    "version": 2,
+    "actions": [],
+    "note": "já no padrão"
+  },
+  "zamazenta.png": {
+    "sha256": "d387b0b0fe45f76a633ca55552f211c5cd2b2573fd0eaff72ed550f46dd1584e",
+    "version": 2,
+    "actions": [],
+    "note": "já no padrão"
+  },
+  "zekrom.png": {
+    "sha256": "de9c3fa59c8bd6a7903598b4737fecb410c78d0ee59617b4bf454dbeebd3dfe4",
+    "version": 2,
+    "actions": [
+      "esrgan-x4"
+    ],
+    "before": "475px",
+    "after": "800x800",
+    "seconds": 4
+  },
+  "zygarde.png": {
+    "sha256": "bb3777715b3830c0a354fc4f3e3859c4596a495f4c21c706cd359593b0fdd759",
+    "version": 2,
+    "actions": [
+      "esrgan-x4"
+    ],
+    "before": "475px",
+    "after": "800x800",
+    "seconds": 4.2
+  },
+  "Charizard.png": {
+    "sha256": "0e3d4fe84ac77b768371c84db75e5d18eb9bec0d71103170df695d9fa58d93ec",
+    "version": 2,
+    "actions": [],
+    "note": "já no padrão"
+  },
+  "dialga.png": {
+    "sha256": "34d234eef4714349ead88d0df85adcdb97195198f556a09e35dd7aac02d7918d",
+    "version": 2,
+    "actions": [
+      "esrgan-x4"
+    ],
+    "before": "475px",
+    "after": "800x800",
+    "seconds": 4.6
+  },
+  "Pikachu.png": {
+    "sha256": "06d0cf3dd531bfe206ef4f782f166e8ff706d4e084ab1cdc019adc83c0465fb7",
+    "version": 2,
+    "actions": [
+      "esrgan-x4"
+    ],
+    "before": "692px",
+    "after": "851x800",
+    "seconds": 6.2
+  },
+  "Pokemon_Ultra_Moon.webp": {
+    "sha256": "533d9210586e8e8b498e95db945c729a1573f43056a6650dbc429b72de317416",
+    "version": 2,
+    "actions": [
+      "esrgan-x4"
+    ],
+    "before": "960px",
+    "after": "1000x468",
+    "seconds": 5.5
+  },
+  "Pokemon_Ultra_Sun.webp": {
+    "sha256": "c5b5570031607ea9703eca37a6dca3a9b658fccbbabcedccbc7e95360f3d9951",
+    "version": 2,
+    "actions": [
+      "esrgan-x4"
+    ],
+    "before": "950px",
+    "after": "1000x515",
+    "seconds": 5.7
+  },
+  "Venusaur.png": {
+    "sha256": "11d5884762535882bd10b89a13ff19c8eaa75263a4000013d68a1260c5f65979",
+    "version": 2,
+    "actions": [
+      "esrgan-x4"
+    ],
+    "before": "680px",
+    "after": "1012x800",
+    "seconds": 6.6
+  },
+  "eevee.png": {
+    "sha256": "b271b68cb766bc9860865ad9dc7b62a46f12794dccfd6170f33ff722dc15710a",
+    "version": 2,
+    "skip": true,
+    "note": "fornecido pelo autor — sem enhance"
+  },
+  "Green Version.png": {
+    "sha256": "6ef9fe195c1d747629e701a91742f5a51b1359dc2e269f2bfe94a4e5d7258fb5",
+    "version": 2,
+    "actions": [
+      "esrgan-x4"
+    ],
+    "before": "300px",
+    "after": "1000x503",
+    "seconds": 2.7
+  },
+  "pikachu-letsgo.png": {
+    "sha256": "0536315b5abc856b484565980e52c506b883ffcd37d94d0d470d3e7e69ca5e3a",
+    "version": 2,
+    "skip": true,
+    "note": "fornecido pelo autor — sem enhance"
+  },
+  "dialga-bd.png": {
+    "sha256": "71a65caa476cf3cee9ccfe3df32f483e914c98490c9a4718a91a440ab554b40f",
+    "version": 2,
+    "actions": [],
+    "note": "já no padrão"
+  },
+  "ho-oh.png": {
+    "sha256": "bd6a14d8403ba5a173e4fdd3a34233278c8ec8acfaa1fb2635f7eaed7b289607",
+    "version": 2,
+    "actions": [],
+    "note": "já no padrão"
+  },
+  "palkia-sp.png": {
+    "sha256": "ce84f7f2e5a69aa25666d453fe840129d04181162a483d4b5de6f09a49d1babc",
+    "version": 2,
+    "actions": [],
+    "note": "já no padrão"
+  },
+  "pokemon-arceus-logo.png": {
+    "sha256": "1fddcf560451e43b2542e966a54bdbb7b1116ab8077307b9735670c5b20cbfde",
+    "version": 2,
+    "actions": [],
+    "note": "já no padrão"
+  },
+  "zacian.png": {
+    "sha256": "03684b17ce9f247c3f5d81577f1f93ff006c1e206e302a3670bed551bb8b2684",
+    "version": 2,
+    "actions": [],
+    "note": "já no padrão"
+  },
+  "kyurem-black.png": {
+    "sha256": "f51c154c474894fd525ae28de18841ca3a6ae2bde7ecc0191de3bd804b31468b",
+    "version": 2,
+    "actions": [],
+    "note": "já no padrão"
+  },
+  "kyurem-white.png": {
+    "sha256": "e2f15fac0d5e22befede8c4560635bbfce1cc17ba08ceb4c7e305745b84b0f5d",
+    "version": 2,
+    "actions": [],
+    "note": "já no padrão"
+  },
+  "charizard.png": {
+    "sha256": "66f3894c789b2bab6ae661944462d52c2dd14bc642d6a4d35bdf44c816fe611c",
+    "version": 2,
+    "actions": [],
+    "note": "já no padrão"
+  },
+  "venusaur.png": {
+    "sha256": "c5de1a1719c16bdeb35d18849f27ea89530400af96c2992e5402efdc780e2ab2",
+    "version": 2,
+    "actions": [],
+    "note": "já no padrão"
+  }
+}
