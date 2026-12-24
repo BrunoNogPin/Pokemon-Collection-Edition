@@ -7,26 +7,57 @@ static class Dex
     {
         var strings = GameInfo.Strings;
         var species = Enumerable.Range(1, strings.Species.Count - 1).Where(id => !string.IsNullOrEmpty(strings.Species[id]))
-            .Select(id => new DexName((ushort)id, strings.Species[id])).ToArray();
+            .Select(id => Summary((ushort)id, strings.Species[id])).ToArray();
         var caught = new Dictionary<string, ushort[]>();
+        var seen = new Dictionary<string, ushort[]>();
         foreach (var file in files)
         {
             try
             {
                 if (Reader.Open(file) is not { } save) continue;
                 caught[file] = Enumerable.Range(1, save.MaxSpeciesID).Select(id => (ushort)id).Where(save.GetCaught).ToArray();
+                seen[file] = Enumerable.Range(1, save.MaxSpeciesID).Select(id => (ushort)id).Where(save.GetSeen).ToArray();
             }
             catch (Exception error) { Console.Error.WriteLine($"{file}: {error.Message}"); }
         }
         // Quem já foi capturado fica registrado para sempre, mesmo que o save suma.
-        if (bank is null) return new DexView(species, [], caught);
+        var old = OldTypes(species);
+        if (bank is null) return new DexView(species, [], caught, seen, old);
         var content = new Bank(bank);
         if (content.Register(caught.Values.SelectMany(list => list)))
         {
             File.WriteAllBytes(bank + ".tmp", content.Export());
             File.Move(bank + ".tmp", bank, true);
         }
-        return new DexView(species, content.Content.Dex.ToArray(), caught);
+        return new DexView(species, content.Content.Dex.ToArray(), caught, seen, old);
+    }
+
+    static readonly GameVersion[] Newest = [GameVersion.SL, GameVersion.SW, GameVersion.PLA, GameVersion.ZA, GameVersion.US];
+
+    /** Tipos, altura (cm) e peso (100 g) atuais. */
+    static DexName Summary(ushort species, string name)
+    {
+        foreach (var version in Newest)
+        {
+            var personal = GameData.GetPersonal(version);
+            if (species > personal.MaxSpeciesID || !personal.IsSpeciesInGame(species)) continue;
+            var info = personal[species];
+            return new DexName(species, name, Types(info, 9), info.Height, info.Weight);
+        }
+        return new DexName(species, name, [], 0, 0);
+    }
+
+    static Dictionary<int, Dictionary<ushort, int[]>> OldTypes(DexName[] species)
+    {
+        var result = new Dictionary<int, Dictionary<ushort, int[]>>();
+        foreach (var version in new[] { GameVersion.RD, GameVersion.C, GameVersion.E, GameVersion.Pt, GameVersion.B2, GameVersion.OR, GameVersion.US })
+        {
+            var personal = GameData.GetPersonal(version);
+            result[version.Generation] = species.Where(entry => entry.Species <= personal.MaxSpeciesID && personal.IsSpeciesInGame(entry.Species))
+                .Select(entry => (entry.Species, entry.Types, Then: Types(personal[entry.Species], version.Generation)))
+                .Where(entry => !entry.Types.SequenceEqual(entry.Then)).ToDictionary(entry => entry.Species, entry => entry.Then);
+        }
+        return result;
     }
 
     /** Tipos na numeração atual. A 1ª e a 2ª geração numeravam de outro jeito. */

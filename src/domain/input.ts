@@ -1,11 +1,19 @@
-export type Command = 'left' | 'right' | 'up' | 'down' | 'confirm' | 'back' | 'menu' | 'fullscreen' | 'view' | 'credits' | 'restart' | 'dex';
+export type Command = 'left' | 'right' | 'up' | 'down' | 'confirm' | 'back' | 'menu' | 'fullscreen' | 'view' | 'viewBack' | 'credits' | 'restart' | 'dex' | 'select' | 'boxPrevious' | 'boxNext';
 export function keyboardCommand(key: string): Command | undefined {
   const keys: Record<string, Command> = {
     ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'up', ArrowDown: 'down',
     Enter: 'confirm', ' ': 'confirm', Escape: 'back', F1: 'menu', F11: 'fullscreen',
-    b: 'view', B: 'view', c: 'credits', C: 'credits', r: 'restart', R: 'restart', p: 'dex', P: 'dex',
+    b: 'view', B: 'view', c: 'credits', C: 'credits', r: 'restart', R: 'restart', p: 'dex', P: 'dex', s: 'select', S: 'select',
+    q: 'boxPrevious', Q: 'boxPrevious', e: 'boxNext', E: 'boxNext',
   };
   return keys[key];
+}
+/** Ctrl + / Ctrl − / Ctrl 0, como nos navegadores: passo do tamanho da interface (0 volta ao normal). */
+export function scaleShortcut(event: { ctrlKey: boolean; metaKey: boolean; altKey: boolean; key: string }): 1 | -1 | 0 | undefined {
+  if (!(event.ctrlKey || event.metaKey) || event.altKey) return undefined;
+  if (event.key === '+' || event.key === '=') return 1;
+  if (event.key === '-' || event.key === '_') return -1;
+  if (event.key === '0') return 0;
 }
 export interface PadSnapshot { axes: readonly number[]; buttons: readonly { pressed: boolean }[] }
 export function padCommand(pad: PadSnapshot): Command | undefined {
@@ -15,7 +23,10 @@ export function padCommand(pad: PadSnapshot): Command | undefined {
   if (pressed(0)) return 'confirm';
   if (pressed(3)) return 'restart';
   if (pressed(2)) return 'dex';
-  if (pressed(4) || pressed(5)) return 'view';
+  if (pressed(4)) return 'viewBack';
+  if (pressed(5)) return 'view';
+  if (pressed(6)) return 'boxPrevious';
+  if (pressed(7)) return 'boxNext';
   if (pressed(14) || (pad.axes[0] ?? 0) < -0.55) return 'left';
   if (pressed(15) || (pad.axes[0] ?? 0) > 0.55) return 'right';
   if (pressed(12) || (pad.axes[1] ?? 0) < -0.55) return 'up';

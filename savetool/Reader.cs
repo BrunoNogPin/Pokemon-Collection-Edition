@@ -102,7 +102,9 @@ static class Reader
                 case SAV5 s:
                 {
                     var wins = s.Records.GetRecord16(71 - Record5.Record32);
-                    return wins > 0 ? new Champion(wins, []) : null;
+                    if (wins > 0) return new Champion(wins, []);
+                    // Unova só libera a Pokédex Nacional depois da batalha final (N e Ghetsis) e dos créditos.
+                    return s.Zukan.IsNationalDexUnlocked ? new Champion(null, [], s is SAV5BW) : null;
                 }
                 case SAV6 { SecondsToFame: > 0 }: return new Champion(null, []);
                 case SAV7 s:

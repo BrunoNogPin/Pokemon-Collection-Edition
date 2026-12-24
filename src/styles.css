@@ -180,7 +180,7 @@ kbd {
 .bank { position: relative; z-index: 1; flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.8rem; padding: 3.4rem 2.4rem 0.6rem; }
 .bank h2 { margin: 0; }
 .bank-empty { max-width: 560px; margin: 0; padding: 1rem 1.4rem; border-radius: 14px; background: rgba(11, 27, 26, 0.85); line-height: 1.6; text-align: center; }
-.bank-sides { display: grid; grid-template-columns: 1fr minmax(190px, 250px) 1fr; gap: 1rem; width: min(1280px, 100%, 172vh); }
+.bank-sides { display: grid; grid-template-columns: 1fr minmax(190px, 250px) 1fr; gap: 1rem; width: min(1600px, 100%, 146vh); }
 .bank-side { display: flex; flex-direction: column; gap: 0.5rem; padding: 0.9rem; border: 1px solid var(--line); border-radius: 18px; background: rgba(11, 27, 26, 0.85); }
 .bank-picker { display: flex; align-items: center; justify-content: space-between; border: 2px solid transparent; border-radius: 10px; }
 .bank-picker.is-active { border-color: #fff; background: rgba(255, 255, 255, 0.18); }
@@ -217,6 +217,8 @@ kbd {
 .release-track button:hover { opacity: 0.85; }
 .release-track button.is-active { opacity: 1; color: var(--accent); transform: scale(1.25); }
 .release-track strong { font-size: 1rem; letter-spacing: 0.08em; }
+.hints button { padding: 0; border: none; background: none; color: inherit; font: inherit; cursor: pointer; }
+.hints button:hover { color: var(--accent); }
 .hints { display: flex; flex-wrap: wrap; gap: 0.4rem 1.3rem; margin: 0.8rem 0 0; font-size: 0.82rem; justify-content: center; }
 
 @media (max-width: 980px) {
@@ -302,7 +304,31 @@ kbd {
 .bank-mon dd { display: inline; margin: 0; font-weight: 600; }
 .bank-mon ul { display: grid; grid-template-columns: 1fr 1fr; gap: 0.25rem; width: 100%; margin: 0; padding: 0; list-style: none; }
 .bank-mon li { padding: 0.2rem 0.3rem; border-radius: 8px; background: rgba(11, 27, 26, 0.8); font-size: 0.78rem; }
-.bank-arrow { font-size: 2rem; line-height: 1; color: var(--accent); }
+.bank { user-select: none; }
+.bank-picker .bank-box-name { flex: 1; padding: 0.15rem; font-size: 1rem; font-weight: 700; }
+.bank-picker .bank-box-name:hover { text-decoration: underline; }
+.bank-party { min-height: 4.6rem; padding-top: 0.45rem; border-top: 1px solid var(--line); }
+.bank-party h3 { margin: 0 0 0.3rem; font-size: 0.8rem; }
+.bank-party h3 small { font-weight: 400; opacity: 0.65; }
+.bank-party p { margin: 0.6rem 0; font-size: 0.8rem; text-align: center; opacity: 0.7; }
+.bank-party > div { display: grid; grid-template-columns: repeat(6, 1fr); gap: 0.35rem; }
+.bank-party button { display: grid; place-items: center; aspect-ratio: 68 / 56; padding: 0; border: 2px solid transparent; border-radius: 10px; background: color-mix(in srgb, var(--accent) 16%, transparent); }
+.bank-party button:hover { background: rgba(244, 241, 232, 0.2); }
+.bank-party button.is-active { border-color: #fff; background: rgba(255, 255, 255, 0.28); }
+.bank-grid button, .bank-party button { position: relative; touch-action: none; }
+.bank :is(.bank-grid, .bank-party) button.is-selected { background: rgba(63, 181, 106, 0.45); border-color: #7ee2a0; }
+.bank :is(.bank-grid, .bank-party) button.is-selected.is-active { border-color: #fff; }
+.bank :is(.bank-grid, .bank-party) button.is-lifted > .pokemon-icon { opacity: 0.25; }
+.bank.is-holding { cursor: grabbing; }
+.bank-hand { position: absolute; inset: -34% 0 auto; z-index: 3; pointer-events: none; filter: drop-shadow(0 12px 6px rgba(0, 0, 0, 0.55)); }
+.bank-hand b { position: absolute; right: 2px; top: 2px; min-width: 1.5em; padding: 0.1em 0.3em; border-radius: 99px; background: var(--accent); color: #0b1b1a; font-size: 0.8rem; }
+.bank-ghost { position: fixed; z-index: 20; width: 76px; height: 62px; margin: -31px 0 0 -38px; pointer-events: none; }
+.bank-ghost .bank-hand { inset: 0; }
+.bank-menu-cover { position: fixed; inset: 0; z-index: 4; }
+.bank-menu { position: fixed; display: grid; gap: 0.25rem; min-width: 220px; padding: 0.6rem; border: 1px solid var(--line); border-radius: 14px; background: #14282a; box-shadow: 0 14px 34px rgba(0, 0, 0, 0.55); }
+.bank-menu strong { padding: 0.1rem 0.6rem 0.3rem; }
+.bank-menu button { padding: 0.45rem 0.7rem; border: 2px solid transparent; border-radius: 9px; background: none; color: inherit; font: inherit; text-align: left; }
+.bank-menu button.is-active { border-color: #fff; background: rgba(255, 255, 255, 0.2); }
 .bank-ask ul { margin: 0.6rem 0; padding-left: 1.2rem; text-align: left; color: var(--accent); }
 .bank-ask p { margin: 0.6rem 0; }
 .bank-note { font-size: 0.82rem; opacity: 0.75; }
@@ -310,3 +336,24 @@ kbd {
 .champion { margin-top: 0.4rem; padding-top: 0.4rem; border-top: 1px solid rgba(242, 193, 78, 0.5); }
 .champion > strong { color: #f2c14e; font-size: 0.82rem; }
 .app .dex { position: relative; z-index: 1; flex: 1; min-height: 0; padding: 3.6rem 2.4rem 0.6rem; }
+
+/* Launcher parado enquanto um jogo está aberto (a tela de carregamento fica por cima). */
+.game-open {
+  position: fixed; inset: 0; z-index: 40; display: grid; place-content: center; gap: 10px;
+  padding: 24px; text-align: center; background: rgb(5 16 18 / 78%); backdrop-filter: blur(14px);
+}
+.game-open strong { font-size: 28px; }
+.game-open span { color: var(--muted, #cfdedb); }
+
+/* Janela baixa ou interface ampliada: a linha do tempo encolhe e as laterais rolam, sem uma cobrir a outra. */
+@media (max-height: 680px) and (min-width: 981px) {
+  .library-body { padding: 3.2rem 1.6rem 0.4rem; }
+  .library-body > .details { max-height: 100%; }
+  .title-stage { max-height: 100%; overflow-y: auto; scrollbar-width: thin; }
+  .title-stage .stage-kind { margin: 0; }
+  .title-stage .stage-logo { max-height: 5.5rem; }
+  .release-viewport, .release-track button { height: 2.6rem; }
+  .release-track img { display: none; }
+  .hints { margin-top: 0.3rem; }
+  .library-footer { padding-bottom: 0.7rem; }
+}

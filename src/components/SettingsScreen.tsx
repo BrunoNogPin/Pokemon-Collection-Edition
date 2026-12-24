@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useImperativeHandle, useState, type Ref } from 'react';
 import type { EngineInfo, TrainerCard } from '../domain/bridge';
 import { catalog } from '../domain/catalog';
-import { EMULATOR_SLOTS, type AppSettings, type Language } from '../domain/settings';
+import { EMULATOR_SLOTS, nextScale, type AppSettings, type Language } from '../domain/settings';
 import type { Command, Device } from '../domain/input';
 import { music } from '../domain/audio';
 import { saveMessage } from '../domain/saveMessages';
@@ -148,6 +148,7 @@ export function SettingsScreen({ ref, settings, cards, device, onChange, onClose
     ],
     screen: () => [
       { id: 'quick-resume', label: t('quickResume'), value: onOff(settings.quickResume), change: () => onChange({ ...settings, quickResume: !settings.quickResume }) },
+      { id: 'ui-scale', label: t('uiScale'), value: `${settings.uiScale}%`, change: step => onChange({ ...settings, uiScale: nextScale(settings.uiScale, step) }) },
       { id: 'mode', label: t('fullscreen'), value: onOff(fullscreen), change: () => setGraphics({ screenMode: fullscreen ? 'windowed' : 'fullscreen' }) },
       {
         id: 'resolution', label: t('resolution'), value: settings.graphics.resolution, disabled: fullscreen,

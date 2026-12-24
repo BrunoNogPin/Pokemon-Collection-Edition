@@ -161,7 +161,7 @@ handle('launcher:launch-game', async (window, request) => {
   if (!plan.ok) return plan;
   const failed = { ok: false, error: { code: 'LAUNCH_FAILED', message: `Não foi possível abrir o ${plan.engine}.` } };
   // Quick Resume: só nos motores que guardam um estado ao fechar (o do launcher e o FullDex).
-  const keep = request.quickResume !== false && Boolean(plan.save) && !plan.n3ds && (plan.builtin || plan.engineId === 'fulldex');
+  const keep = request.quickResume !== false && Boolean(plan.save) && (plan.n3ds || plan.builtin || plan.engineId === 'fulldex');
   const resume = keep && !request.fresh && canResume(plan.saves, request.gameId, plan.save);
   const finished = (code, stateKept = true) => {
     running = null;
@@ -182,9 +182,9 @@ handle('launcher:launch-game', async (window, request) => {
       return { ok: true, engine: plan.engine, resumed: resume };
     }
     if (plan.n3ds) {
-      await n3ds.play(plan.executable, { ...request, rom: plan.rom, save: plan.save }, child => { running = child; }, finished);
+      const resumed = await n3ds.play(plan.executable, { ...request, rom: plan.rom, save: plan.save, keep, resume }, child => { running = child; }, finished);
       minimizeLater(running);
-      return { ok: true, engine: plan.engine };
+      return { ok: true, engine: plan.engine, resumed };
     }
     if (plan.engineId === 'fulldex' && plan.gba) {
       adoptGbaSave(plan.saves, plan.rom, request.gameId);

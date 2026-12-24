@@ -21,8 +21,8 @@ function accentStyle(accent: string) {
 }
 
 /** Botão Jogar: abre o jogo e, se faltar o motor, oferece instalar. */
-export const PlayAction = forwardRef<PlayHandle, { game: Game; logo?: string; mascot?: string; settings: AppSettings; resumable: boolean; onSettings: (settings: AppSettings) => void }>(
-  function PlayAction({ game, logo, mascot, settings, resumable, onSettings }, ref) {
+export const PlayAction = forwardRef<PlayHandle, { game: Game; logo?: string; mascot?: string; settings: AppSettings; resumable: boolean; onSettings: (settings: AppSettings) => void; onPlaying: (title: string | null) => void }>(
+  function PlayAction({ game, logo, mascot, settings, resumable, onSettings, onPlaying }, ref) {
     const gameId = game.id;
     const [loading, setLoading] = useState<{ game: Game; logo?: string; mascot?: string; resuming: boolean } | null>(null);
     const [busy, setBusy] = useState(false);
@@ -62,6 +62,7 @@ export const PlayAction = forwardRef<PlayHandle, { game: Game; logo?: string; ma
         setStatus({ key: 'opening' });
         setLoading({ game, logo, mascot, resuming: resumable && !fresh });
         music.setGameRunning(true);
+        onPlaying(game.title);
         const result = await bridge.launchGame({
           gameId,
           paths: settings.paths,
@@ -77,6 +78,7 @@ export const PlayAction = forwardRef<PlayHandle, { game: Game; logo?: string; ma
           return;
         }
         music.setGameRunning(false);
+        onPlaying(null);
         if (result.error.code === 'NEEDS_PREPARE') {
           setStatus(await bridge.prepareGame({ gameId, paths: settings.paths }) ? null : { key: 'prepareBusy' });
           return;
@@ -86,6 +88,7 @@ export const PlayAction = forwardRef<PlayHandle, { game: Game; logo?: string; ma
         setMissing(result.error.code === 'ENGINE_MISSING' || result.error.code === 'ROM_MISSING' ? result.error : null);
       } catch {
         music.setGameRunning(false);
+        onPlaying(null);
         setStatus({ key: 'unexpected' });
       } finally {
         setBusy(false);

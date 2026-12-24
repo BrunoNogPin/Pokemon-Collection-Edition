@@ -1,6 +1,7 @@
 // Card do treinador, Bank e importação de saves, usando o tools/savetool (código em savetool/).
 const path = require('node:path');
 const fs = require('node:fs');
+const { createHash } = require('node:crypto');
 const { spawn } = require('node:child_process');
 const { availableRoms, saveFile, savesDirectory, gameIds } = require('./launch.cjs');
 const { archiveSave, writeSave } = require('./saves.cjs');
@@ -70,26 +71,41 @@ async function readBoxes(root, request) {
   return card?.ok ? card : null;
 }
 
+// Várias trocas seguidas guardam uma cópia só: a de antes da primeira (ou uma nova a cada alguns minutos).
+const ARCHIVE_EVERY_MS = 5 * 60_000;
+const lastMove = new Map();
+const digest = file => (fs.existsSync(file) ? createHash('sha1').update(fs.readFileSync(file)).digest('hex') : '');
+function archiveOnce(file) {
+  const last = lastMove.get(file);
+  if (last && last.hash === digest(file) && Date.now() - last.at < ARCHIVE_EVERY_MS) return;
+  archiveSave(file);
+  lastMove.set(file, { at: Date.now(), hash: '' });
+}
+
+const isSlot = slot => [slot?.box, slot?.index, slot?.species].every(Number.isInteger);
+
+/** Move um ou vários Pokémon de um jogo (ou das caixas do launcher) para outro lugar, no mesmo jogo ou em outro. */
 async function movePokemon(root, request) {
-  const from = locate(root, request?.paths, request?.from?.gameId);
-  const to = locate(root, request?.paths, request?.to?.gameId);
-  const numbers = [request?.from?.box, request?.from?.index, request?.from?.species, request?.to?.box];
-  if (!from || !to || !numbers.every(Number.isInteger)) return { ok: false, error: 'UNEXPECTED' };
-  const { box, index, species } = request.from;
-  const move = dryRun => runTool(root, {
-    command: 'move', language: request.language, dryRun,
-    from: { file: from, box, index, species }, to: { file: to, box: request.to.box, index: -1 },
+  const { from, to, paths, language, confirmed } = request ?? {};
+  const source = locate(root, paths, from?.gameId);
+  const target = locate(root, paths, to?.gameId);
+  const slots = Array.isArray(from?.slots) ? from.slots : [];
+  if (!source || !target || slots.length === 0 || !slots.every(isSlot) || ![to.box, to.index].every(Number.isInteger)) return { ok: false, error: 'UNEXPECTED' };
+  const files = [...new Set([source, target])];
+  for (const file of files) archiveOnce(file);
+  const result = await runTool(root, {
+    command: 'move', language, confirmed: confirmed === true,
+    from: slots.map(({ box, index, species }) => ({ file: source, box, index, species })), to: { file: target, box: to.box, index: to.index },
   });
-  // Ensaio primeiro: só guarda cópias dos saves quando a troca vai mesmo acontecer.
-  const check = await move(true);
-  if (request.dryRun || !check?.ok) return check ?? { ok: false, error: 'UNEXPECTED' };
-  archiveSave(from);
-  archiveSave(to);
-  const result = await move(false);
   if (!result) return { ok: false, error: 'UNEXPECTED' };
+  if (!result.ok || result.asking) return result;
+  for (const file of files) lastMove.get(file).hash = digest(file);
   // Um estado salvo antes da troca a desfaria: vai para os backups.
-  if (result.ok) for (const file of [from, to].filter(name => name.endsWith('.sav'))) archiveSave(file.replace(/\.sav$/, '.state'), true);
-  return result;
+  for (const file of files.filter(name => name.endsWith('.sav'))) archiveSave(file.replace(/\.sav$/, '.state'), true);
+  const { cards, bank, ...rest } = result;
+  const boxes = Object.fromEntries((cards ?? []).map(card => [card.file === source ? from.gameId : to.gameId, card]));
+  if (bank) boxes[LAUNCHER_BOXES] = bank;
+  return { ...rest, boxes };
 }
 
 /** Registro do launcher e capturas de cada save, por gameId. */
@@ -100,7 +116,8 @@ async function readDex(root, request) {
   fs.mkdirSync(path.dirname(bank), { recursive: true });
   const dex = await runTool(root, { command: 'dex', language: request?.language, files: games.map(([, file]) => file), bank });
   if (!dex?.ok) return null;
-  return { species: dex.species, registered: dex.registered, caught: Object.fromEntries(games.map(([id, file]) => [id, dex.caught[file] ?? []])) };
+  const perGame = lists => Object.fromEntries(games.map(([id, file]) => [id, lists[file] ?? []]));
+  return { species: dex.species, registered: dex.registered, oldTypes: dex.oldTypes, caught: perGame(dex.caught), seen: perGame(dex.seen) };
 }
 
 // Nome de cada jogo na PKHeX.

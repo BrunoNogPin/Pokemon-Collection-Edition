@@ -16,6 +16,7 @@ A mesa já está aberta em http://127.0.0.1:8765. Mande uma ou mais ações, uma
 
 - `tecla <nome>`: ArrowUp, ArrowDown, ArrowLeft, ArrowRight, Enter, Escape, F1, b...
 - `clique X Y`: clica nesse ponto da última tela
+- `arrasta X Y X2 Y2`: segura o botão do mouse no primeiro ponto e solta no segundo
 - `espera <segundos>` (no máximo 8)
 - `arquivo <nome>`: diz, ANTES de apertar o botão, qual dos seus documentos você vai escolher na próxima
   janela de arquivos. Sem isso, é como se você fechasse a janela.

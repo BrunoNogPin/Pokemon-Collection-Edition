@@ -26,22 +26,28 @@ export interface TrainerCard {
   badges: number | null;
   caught: number; seen: number; party: PokemonInfo[]; stored: number; currentBox: number;
   /** Última entrada do Hall da Fama; equipe vazia quando o save só informa a vitória. */
-  champion?: { wins: number | null; team: PokemonInfo[] } | null;
+  champion?: { wins: number | null; team: PokemonInfo[]; story?: boolean } | null;
 }
 /** No lugar do id de um jogo: as caixas do próprio launcher. */
 export const LAUNCHER_BOXES = 'launcher';
 export interface SavedBoxes { party?: PokemonInfo[]; boxes: PokemonBox[] }
-export interface MoveWarning { code: string; detail: string | null }
-/** Caixa -1 é a equipe. */
+export interface MoveWarning { code: string; detail: string | null; pokemon?: string | null }
+/** Caixa -1 é a equipe. Vários de uma vez saem sempre do mesmo jogo. */
 export interface MoveRequest {
   paths: AppSettings['paths'];
   language: Language;
-  from: { gameId: string; box: number; index: number; species: number };
-  to: { gameId: string; box: number };
-  /** Só confere se dá e o que mudaria, sem gravar nada. */
-  dryRun: boolean;
+  from: { gameId: string; slots: { box: number; index: number; species: number }[] };
+  /** index -1: a primeira vaga. Num lugar ocupado do mesmo jogo, os dois trocam. */
+  to: { gameId: string; box: number; index: number };
+  /** Sem isto, uma troca que muda o Pokémon volta com asking e nada é gravado. */
+  confirmed: boolean;
 }
-export type SaveResult = { ok: true; name?: string; box?: number; index?: number; replaced?: boolean; adapted?: boolean; warnings?: MoveWarning[] } | { ok: false; error: string; games?: string[] };
+export type SaveResult = {
+  ok: true; replaced?: boolean;
+  placed?: { name: string; box: number; index: number }[]; swapped?: string | null; adapted?: boolean; warnings?: MoveWarning[]; asking?: boolean;
+  /** Caixas já atualizadas, por gameId. */
+  boxes?: Record<string, SavedBoxes>;
+} | { ok: false; error: string; detail?: string | null; games?: string[] };
 export interface SaveRequest { paths: AppSettings['paths']; language: Language; gameId: string }
 
 export interface DexEvolution { species: number; name: string; method: string; level: number; item: string | null }
@@ -51,7 +57,13 @@ export interface DexEntry {
   places: { location: string; min: number; max: number; method: string }[];
   moves: { level: number; move: string }[];
 }
-export interface DexOverview { species: { species: number; name: string }[]; registered: number[]; caught: Record<string, number[]> }
+export interface DexOverview {
+  /** Tipos, altura (cm) e peso (100 g) atuais. */
+  species: { species: number; name: string; types: number[]; height: number; weight: number }[];
+  registered: number[]; caught: Record<string, number[]>; seen: Record<string, number[]>;
+  /** Por geração, só quem tinha outros tipos nela. */
+  oldTypes: Record<string, Record<string, number[]>>;
+}
 
 export interface PrepareProgress { gameId: string; percent?: number; done?: boolean; error?: boolean }
 
@@ -60,6 +72,7 @@ export interface LauncherBridge {
   listMusic: () => Promise<string[]>;
   readMusic: (name: string) => Promise<Uint8Array<ArrayBuffer> | null>;
   openMusicFolder: () => Promise<boolean>;
+  setScale: (percent: number) => void;
   toggleFullscreen: () => Promise<boolean>;
   applyWindow: (graphics: AppSettings['graphics']) => Promise<boolean>;
   chooseRom: () => Promise<string | null>;

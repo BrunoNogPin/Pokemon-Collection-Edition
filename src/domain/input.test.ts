@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { PadReader, padFamily, type PadState } from './input';
+import { PadReader, padFamily, type PadState, padCommand, scaleShortcut } from './input';
 
 const XBOX = 'Xbox 360 Controller (XInput STANDARD GAMEPAD)';
 const SONY = 'DualSense Wireless Controller (STANDARD GAMEPAD Vendor: 054c Product: 0ce6)';
@@ -34,5 +34,17 @@ describe('troca de controle', () => {
     const reader = new PadReader();
     const result = reader.update([pad(0, XBOX, 0), pad(1, SONY, 0)], 1000);
     expect(result).toEqual({ commands: ['confirm'], used: 'xbox' });
+  });
+});
+
+describe('abas e tamanho', () => {
+  const pad = (button: number) => ({ axes: [0, 0], buttons: Array.from({ length: 17 }, (_, index) => ({ pressed: index === button })) });
+  it('LB volta uma aba e RB avança', () => {
+    expect(padCommand(pad(4))).toBe('viewBack');
+    expect(padCommand(pad(5))).toBe('view');
+  });
+  it('Ctrl + e Ctrl − mudam o tamanho, sem Ctrl não', () => {
+    const key = (name: string, ctrlKey = true) => scaleShortcut({ key: name, ctrlKey, metaKey: false, altKey: false });
+    expect([key('+'), key('='), key('-'), key('0'), key('a'), key('+', false)]).toEqual([1, 1, -1, 0, undefined, undefined]);
   });
 });

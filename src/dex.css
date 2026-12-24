@@ -5,6 +5,19 @@
 .dex h3, .dex h4, .dex p { margin: 0; }
 .dex progress { flex: 1; min-width: 60px; height: 8px; accent-color: var(--accent); }
 .dex header button { padding: 0.35rem 0.9rem; border: 1px solid var(--line); border-radius: 99px; background: rgba(11, 27, 26, 0.85); color: inherit; font: inherit; font-size: 0.85rem; }
+.dex-filters { position: relative; z-index: 2; display: flex; flex-wrap: wrap; gap: 0.4rem; }
+.dex-filters > div { position: relative; }
+.dex-filters button { padding: 0.3rem 0.8rem; border: 1px solid var(--line); border-radius: 10px; background: rgba(11, 27, 26, 0.85); color: inherit; font: inherit; font-size: 0.85rem; white-space: nowrap; }
+.dex-filters button small { margin-right: 0.25rem; opacity: 0.6; }
+.dex-filters button.is-on { border-color: var(--accent); }
+.dex-filters button.is-active { border-color: #fff; background: rgba(255, 255, 255, 0.28); }
+.dex-options { position: absolute; top: calc(100% + 0.3rem); left: 0; display: grid; gap: 0.25rem; max-height: min(420px, 60vh); padding: 0.5rem; overflow-y: auto; scrollbar-width: thin; border: 1px solid var(--line); border-radius: 14px; background: #14282a; box-shadow: 0 14px 34px rgba(0, 0, 0, 0.5); }
+.dex-options[data-count="many"] { grid-template-columns: repeat(3, auto); }
+.dex-options button { border-color: transparent; background: rgba(244, 241, 232, 0.08); text-align: left; }
+.dex-options button[aria-selected="true"] { border-color: var(--accent); }
+.dex-seen { font-size: 0.85rem; opacity: 0.75; }
+.dex-note { padding: 0.4rem 0.9rem; border-radius: 10px; background: rgba(11, 27, 26, 0.85); font-size: 0.85rem; }
+.dex-size { font-size: 0.8rem; opacity: 0.75; }
 .dex-body { flex: 1; min-height: 0; display: grid; grid-template-columns: 1fr 320px; gap: 1rem; }
 .dex-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); align-content: start; gap: 0.35rem; margin: 0; padding: 0.5rem; list-style: none; overflow-y: auto; scrollbar-width: thin; border: 1px solid var(--line); border-radius: 18px; background: rgba(11, 27, 26, 0.85); }
 .dex-grid button { position: relative; display: block; width: 100%; padding: 0.15rem; border: 2px solid transparent; border-radius: 10px; background: rgba(244, 241, 232, 0.08); color: inherit; }

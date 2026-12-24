@@ -1,0 +1,62 @@
+import regional from './regionalDex.json';
+import type { TextKey } from './i18n';
+
+export type DexState = 'caught' | 'seen' | 'none';
+export interface DexSpecies { species: number; name: string; state: DexState; types?: number[]; height?: number; weight?: number }
+/** Uma lista da Pokédex (Kanto, Costa de Kalos, Nacional...); first é o número do primeiro. */
+export interface DexArea { id: string; label: TextKey; species: number[]; first: number }
+
+export const STATUSES = ['all', 'caught', 'seen', 'missing', 'unseen'] as const;
+export const ORDERS = ['number', 'name', 'heavy', 'light', 'tall', 'short'] as const;
+export interface DexFilters { status: (typeof STATUSES)[number]; type: number | null; letter: string | null; order: (typeof ORDERS)[number] }
+export const NO_FILTERS: DexFilters = { status: 'all', type: null, letter: null, order: 'number' };
+
+type RegionalId = keyof typeof regional;
+const REGIONAL: [string[], RegionalId[]][] = [
+  [['red', 'green', 'blue', 'yellow', 'firered', 'leafgreen'], ['kanto']],
+  [['gold', 'silver', 'crystal'], ['johto']], [['ruby', 'sapphire', 'emerald'], ['hoenn']],
+  [['diamond', 'pearl'], ['sinnoh']], [['platinum'], ['sinnohPlatinum']], [['heartgold', 'soulsilver'], ['johtoRemake']],
+  [['black', 'white'], ['unova']], [['black2', 'white2'], ['unova2']],
+  [['x', 'y'], ['kalosCentral', 'kalosCoastal', 'kalosMountain']], [['omega-ruby', 'alpha-sapphire'], ['hoennRemake']],
+  [['sun', 'moon'], ['alola']], [['ultra-sun', 'ultra-moon'], ['alolaUltra']],
+];
+const LABELS: Record<RegionalId, TextKey> = {
+  kanto: 'areaKanto', johto: 'areaJohto', johtoRemake: 'areaJohto', hoenn: 'areaHoenn', hoennRemake: 'areaHoenn', sinnoh: 'areaSinnoh', sinnohPlatinum: 'areaSinnoh',
+  unova: 'areaUnova', unova2: 'areaUnova', kalosCentral: 'areaKalosCentral', kalosCoastal: 'areaKalosCoastal', kalosMountain: 'areaKalosMountain', alola: 'areaAlola', alolaUltra: 'areaAlola',
+};
+const NATIONAL_LAST = [0, 151, 251, 386, 493, 649, 721, 807];
+/** Primeiro número nacional de cada região. */
+const REGIONS: [TextKey, number][] = [
+  ['areaKanto', 1], ['areaJohto', 152], ['areaHoenn', 252], ['areaSinnoh', 387], ['areaUnova', 494], ['areaKalos', 650], ['areaAlola', 722], ['areaGalar', 810], ['areaPaldea', 906],
+];
+const range = (from: number, to: number) => Array.from({ length: Math.max(0, to - from + 1) }, (_, index) => from + index);
+
+/** Listas de um jogo, a regional primeiro, como ele mostra. */
+export function gameAreas(gameId: string, generation: number): DexArea[] {
+  const regionalAreas = (REGIONAL.find(([games]) => games.includes(gameId))?.[1] ?? []).map(id => ({ id, label: LABELS[id], ...regional[id] }));
+  // Em Kanto e na Johto original a lista regional já é tudo o que existe no jogo.
+  if (generation <= 2) return regionalAreas;
+  return [...regionalAreas, { id: 'national', label: 'areaNational', species: range(1, NATIONAL_LAST[generation]), first: 1 }];
+}
+
+/** Listas da Pokédex do launcher: tudo, ou uma região por vez. */
+export function launcherAreas(last: number): DexArea[] {
+  return [
+    { id: 'national', label: 'areaAll', species: range(1, last), first: 1 },
+    ...REGIONS.map(([label, first], index) => ({ id: label, label, first, species: range(first, Math.min(last, (REGIONS[index + 1]?.[1] ?? Infinity) - 1)) })).filter(area => area.species.length > 0),
+  ];
+}
+
+/** Compara sem acento: "Éevee" fica na letra E. */
+export const initial = (name: string) => name.normalize('NFD').charAt(0).toUpperCase();
+
+export function filterDex<T extends DexSpecies>(list: T[], { status, type, letter, order }: DexFilters): T[] {
+  const matches = (item: T) => (status === 'all' || (status === 'missing' ? item.state !== 'caught' : status === 'unseen' ? item.state === 'none' : item.state === status))
+    && (type === null || item.types?.includes(type) === true)
+    && (letter === null || initial(item.name) === letter);
+  const shown = list.filter(matches);
+  if (order === 'number') return shown;
+  if (order === 'name') return shown.sort((a, b) => a.name.localeCompare(b.name));
+  const [field, sign] = ({ heavy: ['weight', -1], light: ['weight', 1], tall: ['height', -1], short: ['height', 1] } as const)[order];
+  return shown.sort((a, b) => ((a[field] ?? 0) - (b[field] ?? 0)) * sign);
+}

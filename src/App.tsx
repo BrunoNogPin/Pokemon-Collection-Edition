@@ -1,14 +1,15 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { moveGroup, moveVersion, type Selection } from './domain/catalog';
 import { loadSavedState, loadSettings, saveSettings, saveState, type SavedState } from './domain/storage';
-import { connectedPads, keyboardCommand, PadReader, RETURN_MS, type Command, type Device } from './domain/input';
+import { connectedPads, keyboardCommand, PadReader, scaleShortcut, RETURN_MS, type Command, type Device } from './domain/input';
 import { IntroScreens, StartScreen, type IntroHandle, type IntroStep } from './components/IntroScreens';
 import { LibraryScreen, VIEWS, type LibraryView } from './components/LibraryScreen';
 import type { PanelHandle } from './components/BankPanel';
 import { SettingsScreen, type SettingsHandle } from './components/SettingsScreen';
 import { CreditsScreen } from './components/CreditsScreen';
 import type { PlayHandle } from './components/PlayAction';
-import type { AppSettings } from './domain/settings';
+import { nextScale, type AppSettings } from './domain/settings';
+import { GameOpen } from './components/GameOpen';
 import { LanguageContext } from './domain/i18n';
 import { music, playNavigate } from './domain/audio';
 import type { TrainerCard } from './domain/bridge';
@@ -32,6 +33,12 @@ export default function App() {
   useEffect(() => {
     if (settings.graphics.screenMode !== 'windowed') void window.launcher?.applyWindow(settings.graphics);
   }, []);
+
+  useEffect(() => window.launcher?.setScale(settings.uiScale), [settings.uiScale]);
+
+  // Com um jogo aberto o launcher fica parado em segundo plano: nada aqui reage a teclado, mouse ou controle.
+  const [playing, setPlaying] = useState<string | null>(null);
+  useEffect(() => window.launcher?.onGameClosed(() => setPlaying(null)), []);
 
   useEffect(() => { document.documentElement.lang = settings.language; }, [settings.language]);
 
@@ -78,6 +85,7 @@ export default function App() {
   const intro = useRef<IntroHandle>(null);
 
   const handleCommand = useCallback((command: Command) => {
+    if (playing) return;
     if (screen === 'developer' || screen === 'anniversary' || screen === 'disclaimer') return; // na abertura, qualquer botão só passa a tela
     if (command === 'fullscreen') {
       void window.launcher?.toggleFullscreen();
@@ -107,8 +115,9 @@ export default function App() {
       if (command === 'confirm' || command === 'back') setScreen('library');
       return;
     }
-    if (command === 'view') {
-      setView(current => VIEWS[(VIEWS.indexOf(current) + 1) % VIEWS.length]);
+    if (command === 'view' || command === 'viewBack') {
+      const step = command === 'view' ? 1 : VIEWS.length - 1;
+      setView(current => VIEWS[(VIEWS.indexOf(current) + step) % VIEWS.length]);
       return;
     }
     if (command === 'dex') {
@@ -123,7 +132,7 @@ export default function App() {
     if (command === 'right') setSelection(current => moveGroup(current, 1));
     if (command === 'up') setSelection(current => moveVersion(current, -1));
     if (command === 'down') setSelection(current => moveVersion(current, 1));
-  }, [screen, view, settingsOpen, creditsOpen]);
+  }, [screen, view, settingsOpen, creditsOpen, playing]);
 
   // Voltando de um jogo: o botão que confirmou "Fechar jogo" não pode valer como Jogar.
   const focusedAt = useRef(-Infinity);
@@ -137,6 +146,13 @@ export default function App() {
   useEffect(() => {
     const handler = (event: KeyboardEvent) => {
       setDevice('keyboard');
+      const scale = scaleShortcut(event);
+      if (scale !== undefined) {
+        event.preventDefault();
+        setSettings(current => ({ ...current, uiScale: nextScale(current.uiScale, scale) }));
+        return;
+      }
+      if (event.ctrlKey || event.metaKey || event.altKey) return;
       const command = keyboardCommand(event.key);
       if (intro.current && command !== 'fullscreen') {
         event.preventDefault();
@@ -156,6 +172,8 @@ export default function App() {
   const reader = useRef(new PadReader());
   const commandRef = useRef(handleCommand);
   commandRef.current = handleCommand;
+  const inBank = useRef(false);
+  inBank.current = screen === 'library' && view === 'bank' && !settingsOpen && !creditsOpen;
   const atStart = useRef(false);
   atStart.current = screen === 'start' && !settingsOpen && !creditsOpen;
   useEffect(() => {
@@ -170,7 +188,8 @@ export default function App() {
       }
       for (const command of commands) {
         // Em "Press Start", o Start do controle entra no launcher (F1 continua abrindo as Configurações).
-        commandRef.current(command === 'menu' && atStart.current ? 'confirm' : command);
+        // No Bank, o botão da Pokédex marca vários, como nos jogos.
+        commandRef.current(command === 'menu' && atStart.current ? 'confirm' : command === 'dex' && inBank.current ? 'select' : command);
       }
       frame = window.requestAnimationFrame(poll);
     };
@@ -213,6 +232,8 @@ export default function App() {
           onSelectGroup={selectGroup}
           onSelectVersion={selectVersion}
           playRef={play}
+          onPlaying={setPlaying}
+          onCommand={handleCommand}
         />
       )}
       {settingsOpen && (screen === 'start' || screen === 'library') && (
@@ -227,6 +248,7 @@ export default function App() {
           onCredits={() => { setSettingsOpen(false); setCreditsOpen(true); }}
         />
       )}
+      {playing && <GameOpen title={playing} />}
       {creditsOpen && <CreditsScreen device={device} onClose={() => setCreditsOpen(false)} />}
     </div>
     </LanguageContext.Provider>

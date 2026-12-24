@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useImperativeHandle, useState, type Ref } from 'react';
-import { LAUNCHER_BOXES, type MoveWarning, type PokemonBox, type PokemonInfo, type SavedBoxes, type TrainerCard } from '../domain/bridge';
+import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type Ref } from 'react';
+import { LAUNCHER_BOXES, type MoveRequest, type MoveWarning, type PokemonBox, type PokemonInfo, type SavedBoxes, type TrainerCard } from '../domain/bridge';
+import { occupiedBetween, otherSide, PARTY, PARTY_SIZE, stepCursor, wrap, type Cursor, type Side } from '../domain/bank';
 import { catalog } from '../domain/catalog';
 import { moveWarning, saveMessage } from '../domain/saveMessages';
 import { useI18n } from '../domain/i18n';
-import { buttonName, type Command, type Device } from '../domain/input';
+import type { Command } from '../domain/input';
 import type { AppSettings } from '../domain/settings';
 import { PokemonIcon } from './PokemonIcon';
 import { TypeBadge } from './TypeBadge';
@@ -13,7 +14,6 @@ export interface PanelHandle { command: (command: Command) => void }
 interface BankProps {
   ref: Ref<PanelHandle>;
   settings: AppSettings;
-  device: Device;
   cards: Record<string, TrainerCard> | null;
   /** Jogo escolhido na biblioteca: é o primeiro a aparecer. */
   gameId: string;
@@ -21,61 +21,136 @@ interface BankProps {
   onSavesChanged: () => void;
 }
 
-const COLUMNS = 6;
-const PARTY_SIZE = 6;
-const PARTY = -1;
 const GENDERS = ['♂', '♀', ''];
-type Side = 0 | 1;
-/** Linha escolhida: jogo, caixa ou uma casa da grade. */
-type Row = 'game' | 'box' | 'grid';
+const DRAG_DISTANCE = 6;
+const FLIP_MS = 650; // segurando em cima de uma seta, a caixa vira
 interface Panel { gameId: string; box: number }
-interface Cursor { side: Side; row: Row; index: number }
-interface Question { yes: boolean; adapted: boolean; warnings: MoveWarning[] }
+interface Entry { box: number; pokemon: PokemonInfo }
+/** Um ou mais Pokémon de um mesmo lugar: os selecionados ou os que estão na mão. */
+interface Group { gameId: string; entries: Entry[] }
+interface Target { gameId: string; box: number; index: number }
+interface Question { yes: boolean; from: Group; to: Target; adapted: boolean; warnings: MoveWarning[] }
+interface MenuItem { id: string; label: string; run: () => void }
+interface Menu { title: string; items: MenuItem[]; index: number; anchor: string }
 
 const games = catalog.flatMap(group => group.games);
-const wrap = (value: number, length: number) => ((value % length) + length) % length;
-// As caixas do launcher não têm equipe.
-const firstBox = (gameId: string) => (gameId === LAUNCHER_BOXES ? 0 : PARTY);
+const slotId = ({ side, row, index }: Cursor) => `${side}:${row}:${index}`;
+const holds = (group: Group | null, gameId: string, box: number, index: number) =>
+  group?.gameId === gameId && group.entries.some(entry => entry.box === box && entry.pokemon.index === index);
+/** O que há na tela sob o mouse, enquanto se arrasta. */
+const under = (x: number, y: number, attribute: string) => document.elementFromPoint(x, y)?.closest<HTMLElement>(`[data-${attribute}]`)?.dataset[attribute];
+const parseSlot = (id: string): Cursor => { const [side, row, index] = id.split(':'); return { side: Number(side) as Side, row: row as Cursor['row'], index: Number(index) }; };
 
-export function BankPanel({ ref, settings, device, cards, gameId, onBack, onSavesChanged }: BankProps) {
+export function BankPanel({ ref, settings, cards, gameId, onBack, onSavesChanged }: BankProps) {
   const { t } = useI18n();
   const available = games.filter(game => cards?.[game.id]).map(game => game.id);
   const places = [LAUNCHER_BOXES, ...available];
   const [panels, setPanels] = useState<[Panel, Panel] | null>(null);
-  const [boxes, setBoxes] = useState<Record<string, SavedBoxes>>({});
+  const [saves, setSaves] = useState<Record<string, SavedBoxes>>({});
   const [cursor, setCursor] = useState<Cursor>({ side: 0, row: 'grid', index: 0 });
+  const [selected, setSelected] = useState<Group | null>(null);
+  const [held, setHeld] = useState<Group | null>(null);
+  const [pointer, setPointer] = useState<{ x: number; y: number } | null>(null);
+  const [menu, setMenu] = useState<Menu | null>(null);
   const [asking, setAsking] = useState<Question | null>(null);
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState('');
   const { paths, language } = settings;
 
+  // Os cards dos jogos só precisam ser relidos quando o Bank fecha: relê-los a cada troca deixaria a próxima esperando.
+  const changed = useRef(false);
+  const notify = useRef(onSavesChanged);
+  notify.current = onSavesChanged;
+  useEffect(() => () => { if (changed.current) notify.current(); }, []);
+
   useEffect(() => {
     if (panels || available.length === 0) return;
-    setPanels([{ gameId: available.includes(gameId) ? gameId : available[0], box: PARTY }, { gameId: LAUNCHER_BOXES, box: 0 }]);
-  }, [panels, available, gameId]);
+    const first = available.includes(gameId) ? gameId : available[0];
+    setPanels([{ gameId: first, box: cards?.[first]?.currentBox ?? 0 }, { gameId: LAUNCHER_BOXES, box: 0 }]);
+  }, [panels, available, gameId, cards]);
 
   const load = useCallback(async (id: string) => {
     const data = await window.launcher?.boxes({ paths, language, gameId: id });
-    if (data) setBoxes(current => ({ ...current, [id]: data }));
+    if (data) setSaves(current => ({ ...current, [id]: data }));
   }, [paths, language]);
   const [left, right] = [panels?.[0].gameId, panels?.[1].gameId];
   useEffect(() => { if (left) void load(left); }, [left, load]);
   useEffect(() => { if (right) void load(right); }, [right, load]);
 
+  // Arrastar com o mouse. Os ouvintes ficam na janela, para o Pokémon seguir o ponteiro fora da caixa.
+  const press = useRef<{ x: number; y: number; from: Cursor; dragging: boolean } | null>(null);
+  const flip = useRef<{ key: string; timer: number }>({ key: '', timer: 0 });
+  const drag = useRef({ start: (_from: Cursor): boolean => false, drop: (_at: Cursor) => {}, flip: (_key: string) => {}, cancel: () => {} });
+  useEffect(() => {
+    const stopFlip = () => { window.clearTimeout(flip.current.timer); flip.current = { key: '', timer: 0 }; };
+    const move = (event: PointerEvent) => {
+      const current = press.current;
+      if (!current) return;
+      if (!current.dragging) {
+        if (Math.hypot(event.clientX - current.x, event.clientY - current.y) < DRAG_DISTANCE) return;
+        if (!drag.current.start(current.from)) { press.current = null; return; }
+        current.dragging = true;
+      }
+      setPointer({ x: event.clientX, y: event.clientY });
+      const over = under(event.clientX, event.clientY, 'slot');
+      if (over) setCursor(parseSlot(over));
+      const key = under(event.clientX, event.clientY, 'flip') ?? '';
+      if (key !== flip.current.key) {
+        stopFlip();
+        if (key) {
+          const again = () => { drag.current.flip(key); flip.current.timer = window.setTimeout(again, FLIP_MS); };
+          flip.current = { key, timer: window.setTimeout(again, FLIP_MS) };
+        }
+      }
+    };
+    const up = (event: PointerEvent) => {
+      const current = press.current;
+      press.current = null;
+      stopFlip();
+      if (!current?.dragging) return;
+      setPointer(null);
+      const over = under(event.clientX, event.clientY, 'slot');
+      if (over) drag.current.drop(parseSlot(over));
+      else drag.current.cancel();
+      // O navegador ainda dispara um clique ao soltar; ele não deve abrir o menu.
+      const swallow = (click: MouseEvent) => { click.stopPropagation(); click.preventDefault(); };
+      window.addEventListener('click', swallow, { capture: true, once: true });
+      window.setTimeout(() => window.removeEventListener('click', swallow, { capture: true }), 0);
+    };
+    const abort = () => { if (press.current?.dragging) { setPointer(null); drag.current.cancel(); } press.current = null; stopFlip(); };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', up);
+    window.addEventListener('pointercancel', abort);
+    window.addEventListener('blur', abort);
+    return () => {
+      stopFlip();
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', up);
+      window.removeEventListener('pointercancel', abort);
+      window.removeEventListener('blur', abort);
+    };
+  }, []);
+
   if (!cards || (panels === null && available.length > 0)) return <section className="bank" data-testid="bank"><p className="bank-empty">{t('bankLoading')}</p><PanelKeys ref={ref} onBack={onBack} /></section>;
   if (!panels) return <section className="bank" data-testid="bank"><h2>Pokémon Bank</h2><p className="bank-empty">{t('bankNeedsSaves')}</p><PanelKeys ref={ref} onBack={onBack} /></section>;
 
-  const contents = (panel: Panel): PokemonBox => {
-    const save = boxes[panel.gameId];
-    if (panel.box === PARTY) return { name: t('party'), size: PARTY_SIZE, mons: save?.party ?? [] };
-    const box = save?.boxes[panel.box] ?? { name: '…', size: 30, mons: [] };
+  const boxOf = (panel: Panel): PokemonBox => {
+    const box = saves[panel.gameId]?.boxes[panel.box] ?? { name: '…', size: 30, mons: [] };
     return panel.gameId === LAUNCHER_BOXES ? { ...box, name: t('launcherBox', { number: String(panel.box + 1) }) } : box;
   };
-  const view = panels.map(contents) as [PokemonBox, PokemonBox];
-  const other = (side: Side): Side => (side === 0 ? 1 : 0);
-  const titleOf = (side: Side) => (panels[side].gameId === LAUNCHER_BOXES ? t('launcherBoxes') : games.find(game => game.id === panels[side].gameId)?.title ?? '');
-  const chosen = cursor.row === 'grid' ? view[cursor.side].mons.find(pokemon => pokemon.index === cursor.index) : undefined;
-  const destination = titleOf(other(cursor.side));
+  const partyOf = (panel: Panel) => (panel.gameId === LAUNCHER_BOXES ? null : saves[panel.gameId]?.party ?? []);
+  const view = panels.map(boxOf) as [PokemonBox, PokemonBox];
+  const sizes = [view[0].size, view[1].size] as const;
+  const parties = [partyOf(panels[0]) !== null, partyOf(panels[1]) !== null] as const;
+  const placeName = (id: string) => (id === LAUNCHER_BOXES ? t('launcherBoxes') : games.find(game => game.id === id)?.title ?? '');
+  const at = ({ side, row, index }: Cursor): Entry | undefined => {
+    const list = row === 'party' ? partyOf(panels[side]) : row === 'grid' ? view[side].mons : [];
+    const pokemon = list?.find(entry => entry.index === index);
+    return pokemon && { box: row === 'party' ? PARTY : panels[side].box, pokemon };
+  };
+  const chosen = at(cursor);
+  const shown = held?.entries[0]?.pokemon ?? chosen?.pokemon;
+  const isSelected = (side: Side, entry: Entry) => holds(selected, panels[side].gameId, entry.box, entry.pokemon.index);
 
   const setPanel = (side: Side, patch: Partial<Panel>) => {
     setPanels(current => current && (current.map((panel, index) => (index === side ? { ...panel, ...patch } : panel)) as [Panel, Panel]));
@@ -83,37 +158,45 @@ export function BankPanel({ ref, settings, device, cards, gameId, onBack, onSave
   };
   const changeGame = (side: Side, step: number) => {
     // Pula o jogo que já está do outro lado.
-    const choices = places.filter(id => id !== panels[other(side)].gameId);
+    const choices = places.filter(id => id !== panels[otherSide(side)].gameId);
     const next = choices[wrap(choices.indexOf(panels[side].gameId) + step, choices.length)];
-    if (next !== panels[side].gameId) setPanel(side, { gameId: next, box: firstBox(next) });
+    if (next !== panels[side].gameId) setPanel(side, { gameId: next, box: next === LAUNCHER_BOXES ? 0 : cards[next]?.currentBox ?? 0 });
   };
   const changeBox = (side: Side, step: number) => {
-    const first = firstBox(panels[side].gameId);
-    const count = (boxes[panels[side].gameId]?.boxes.length ?? 0) - first;
-    if (count > 0) setPanel(side, { box: wrap(panels[side].box - first + step, count) + first });
+    const count = saves[panels[side].gameId]?.boxes.length ?? 0;
+    if (count > 0) setPanel(side, { box: wrap(panels[side].box + step, count) });
   };
 
-  const send = async (pokemon: PokemonInfo, side: Side, dryRun: boolean) => {
-    if (busy) return;
-    setBusy(true);
+  const move = async (from: Group, to: Target, confirmed = false) => {
+    const bridge = window.launcher;
+    if (busy || !bridge) return;
+    setHeld(null);
     setAsking(null);
+    setMenu(null);
+    const [only] = from.entries;
+    if (from.entries.length === 1 && from.gameId === to.gameId && only.box === to.box && only.pokemon.index === to.index) return;
+    setBusy(true);
     setStatus('');
-    const from = panels[side];
-    const to = panels[other(side)];
     try {
-      const result = await window.launcher?.movePokemon({
-        paths, language, dryRun,
-        from: { gameId: from.gameId, box: from.box, index: pokemon.index, species: pokemon.species },
-        to: { gameId: to.gameId, box: Math.max(0, to.box) },
-      });
-      if (!result?.ok) setStatus(saveMessage(result, t));
-      else if (dryRun) setAsking({ yes: true, adapted: result.adapted === true, warnings: result.warnings ?? [] });
-      else {
-        await Promise.all([load(from.gameId), load(to.gameId)]);
-        setPanel(other(side), { box: result.box ?? 0 });
-        setStatus(t('bankMoved', { pokemon: pokemon.nickname, game: titleOf(other(side)) }));
-        onSavesChanged();
+      const request: MoveRequest = {
+        paths, language, confirmed, to,
+        from: { gameId: from.gameId, slots: from.entries.map(({ box, pokemon }) => ({ box, index: pokemon.index, species: pokemon.species })) },
+      };
+      const result = await bridge.movePokemon(request);
+      if (!result?.ok) { setStatus(saveMessage(result, t)); return; }
+      if (result.asking) { setAsking({ yes: true, from, to, adapted: result.adapted === true, warnings: result.warnings ?? [] }); return; }
+      changed.current = true;
+      setSelected(null);
+      if (result.boxes) setSaves(current => ({ ...current, ...result.boxes }));
+      const [first] = result.placed ?? [];
+      // Mostra onde ele foi parar, se a caixa escolhida estava cheia.
+      if (first && first.box !== PARTY) {
+        setPanels(current => current && (current.map(panel => (panel.gameId === to.gameId ? { ...panel, box: first.box } : panel)) as [Panel, Panel]));
       }
+      const pokemon = only.pokemon.nickname;
+      const place = first?.box === PARTY ? `${t('party')} · ${placeName(to.gameId)}` : placeName(to.gameId);
+      setStatus(result.swapped ? t('bankSwapped', { pokemon, other: result.swapped })
+        : from.entries.length > 1 ? t('bankMovedMany', { count: String(from.entries.length), game: place }) : t('bankMoved', { pokemon, game: place }));
     } catch {
       setStatus(t('save_UNEXPECTED'));
     } finally {
@@ -121,27 +204,80 @@ export function BankPanel({ ref, settings, device, cards, gameId, onBack, onSave
     }
   };
 
-  const moveCursor = (command: Command) => {
-    const { side, row, index } = cursor;
-    const size = view[side].size;
+  const groupAt = (point: Cursor): Group | null => {
+    const entry = at(point);
+    if (!entry) return null;
+    return isSelected(point.side, entry) && selected ? selected : { gameId: panels[point.side].gameId, entries: [entry] };
+  };
+  const pickUp = (point: Cursor) => {
+    const group = groupAt(point);
+    if (!group || busy) return false;
+    setHeld(group);
+    setMenu(null);
     setStatus('');
-    if (row !== 'grid') {
-      if (command === 'left' || command === 'right') (row === 'game' ? changeGame : changeBox)(side, command === 'left' ? -1 : 1);
-      if (command === 'up') setCursor({ side, row: 'game', index: 0 });
-      if (command === 'down') setCursor({ side, row: row === 'game' ? 'box' : 'grid', index: 0 });
+    return true;
+  };
+  const drop = (point: Cursor, group = held) => {
+    if (!group) return;
+    const { gameId: target, box } = panels[point.side];
+    // Em cima do nome da caixa ou do jogo: a primeira vaga.
+    const slot = point.row === 'grid' || point.row === 'party';
+    void move(group, { gameId: target, box: point.row === 'party' ? PARTY : box, index: slot ? point.index : -1 });
+  };
+  drag.current = {
+    start: pickUp,
+    drop: point => drop(point),
+    flip: key => { const [side, step] = key.split(':').map(Number); changeBox(side as Side, step); },
+    cancel: () => setHeld(null),
+  };
+
+  const toggle = (point: Cursor) => {
+    const entry = at(point);
+    if (!entry) return;
+    const { gameId: owner } = panels[point.side];
+    const current = selected?.gameId === owner ? selected.entries : [];
+    const rest = current.filter(item => item.box !== entry.box || item.pokemon.index !== entry.pokemon.index);
+    const entries = rest.length < current.length ? rest : [...current, entry];
+    setSelected(entries.length > 0 ? { gameId: owner, entries } : null);
+    setStatus('');
+  };
+  const selectRange = (side: Side, from: number, to: number) => {
+    const { gameId: owner, box } = panels[side];
+    const range = occupiedBetween(view[side], from, to);
+    const kept = selected?.gameId === owner ? selected.entries.filter(entry => entry.box !== box || !range.includes(entry.pokemon.index)) : [];
+    const entries = [...kept, ...view[side].mons.filter(pokemon => range.includes(pokemon.index)).map(pokemon => ({ box, pokemon }))];
+    setSelected(entries.length > 0 ? { gameId: owner, entries } : null);
+  };
+
+  const openMenu = (point: Cursor) => {
+    const close = (run: () => void) => () => { setMenu(null); run(); };
+    const anchor = slotId(point);
+    const other = panels[otherSide(point.side)];
+    const clear: MenuItem = { id: 'clear', label: t('bankClear'), run: close(() => setSelected(null)) };
+    const cancel: MenuItem = { id: 'cancel', label: t('cancel'), run: close(() => {}) };
+    if (point.row === 'box') {
+      const all: MenuItem = { id: 'all', label: t('bankSelectBox'), run: close(() => selectRange(point.side, 0, view[point.side].size)) };
+      setMenu({ title: view[point.side].name, index: 0, anchor, items: [...(view[point.side].mons.length > 0 ? [all] : []), ...(selected ? [clear] : []), cancel] });
       return;
     }
-    const column = index % COLUMNS;
-    if (command === 'up') setCursor(index < COLUMNS ? { side, row: 'box', index: 0 } : { side, row, index: index - COLUMNS });
-    if (command === 'down' && index + COLUMNS < size) setCursor({ side, row, index: index + COLUMNS });
-    // Passar da borda leva ao outro jogo.
-    const crossing = (command === 'right' && side === 0 && (column === COLUMNS - 1 || index === size - 1)) || (command === 'left' && side === 1 && column === 0);
-    if (crossing) {
-      const next = other(side);
-      const target = Math.floor(index / COLUMNS) * COLUMNS + (next === 1 ? 0 : COLUMNS - 1);
-      setCursor({ side: next, row, index: target < view[next].size ? target : next === 1 ? 0 : Math.min(COLUMNS, view[next].size) - 1 });
-    } else if (command === 'left' && column > 0) setCursor({ side, row, index: index - 1 });
-    else if (command === 'right' && column < COLUMNS - 1 && index + 1 < size) setCursor({ side, row, index: index + 1 });
+    const entry = at(point);
+    const group = groupAt(point);
+    if (!entry || !group) return;
+    const many = group.entries.length > 1;
+    const { gameId: owner, box } = panels[point.side];
+    const items: MenuItem[] = [
+      { id: 'move', label: t('bankPickUp'), run: () => { pickUp(point); } },
+      { id: 'send', label: t('bankMoveTo', { game: placeName(other.gameId) }), run: () => void move(group, { gameId: other.gameId, box: other.box, index: -1 }) },
+    ];
+    if (parties[point.side]) {
+      items.push(point.row === 'party'
+        ? { id: 'store', label: t('bankToBox', { box: view[point.side].name }), run: () => void move(group, { gameId: owner, box, index: -1 }) }
+        : { id: 'party', label: t('bankToParty'), run: () => void move(group, { gameId: owner, box: PARTY, index: -1 }) });
+    }
+    items.push({ id: 'select', label: t(isSelected(point.side, entry) ? 'bankUnselect' : 'bankSelect'), run: close(() => toggle(point)) });
+    if (selected) items.push(clear);
+    items.push(cancel);
+    setMenu({ title: many ? t('bankCount', { count: String(group.entries.length) }) : entry.pokemon.nickname, items, index: 0, anchor });
   };
 
   const command = (value: Command) => {
@@ -149,84 +285,192 @@ export function BankPanel({ ref, settings, device, cards, gameId, onBack, onSave
     if (asking) {
       if (value === 'back') setAsking(null);
       else if (value === 'left' || value === 'right') setAsking({ ...asking, yes: !asking.yes });
-      else if (value === 'confirm') { if (asking.yes && chosen) void send(chosen, cursor.side, false); else setAsking(null); }
+      else if (value === 'confirm') { if (asking.yes) void move(asking.from, asking.to, true); else setAsking(null); }
       return;
     }
-    if (value === 'back') onBack();
-    else if (value === 'confirm') {
-      if (chosen) void send(chosen, cursor.side, true);
-      else if (cursor.row !== 'grid') setCursor({ side: other(cursor.side), row: cursor.row, index: 0 });
-    } else moveCursor(value);
+    if (menu) {
+      if (value === 'back') setMenu(null);
+      else if (value === 'up' || value === 'down') setMenu({ ...menu, index: wrap(menu.index + (value === 'up' ? -1 : 1), menu.items.length) });
+      else if (value === 'confirm') menu.items[menu.index].run();
+      return;
+    }
+    const slot = cursor.row === 'grid' || cursor.row === 'party';
+    if (!held && !at(cursor) && (value === 'restart' || value === 'select' || (value === 'confirm' && slot))) { setStatus(t('bankChooseFirst')); return; }
+    switch (value) {
+      case 'back':
+        if (held) setHeld(null);
+        else if (selected) setSelected(null);
+        else onBack();
+        return;
+      case 'boxPrevious': case 'boxNext': changeBox(cursor.side, value === 'boxNext' ? 1 : -1); return;
+      case 'confirm':
+        if (held) drop(cursor);
+        else if (cursor.row === 'game') setCursor({ side: otherSide(cursor.side), row: 'game', index: 0 });
+        else openMenu(cursor);
+        return;
+      case 'restart': if (held) drop(cursor); else if (slot) pickUp(cursor); return;
+      case 'select': if (!held && slot) toggle(cursor); return;
+      case 'left': case 'right': case 'up': case 'down':
+        setStatus('');
+        if (!slot && (value === 'left' || value === 'right')) (cursor.row === 'game' ? changeGame : changeBox)(cursor.side, value === 'left' ? -1 : 1);
+        else setCursor(stepCursor(cursor, value, sizes, parties));
+    }
   };
-  const confirmName = device === 'keyboard' ? 'Enter' : buttonName(device, 0);
 
-  const side = (side: Side) => (
-    <div className={`bank-side ${cursor.side === side ? 'is-current' : ''}`} data-testid={`bank-${side}`}>
-      {(['game', 'box'] as const).map(row => {
-        const change = row === 'game' ? changeGame : changeBox;
-        const active = cursor.side === side && cursor.row === row;
-        return (
-          <div key={row} className={`bank-picker ${active ? 'is-active' : ''}`} data-row={row}>
-            <button type="button" tabIndex={-1} aria-label={t('previous')} onClick={() => { setCursor({ side, row, index: 0 }); change(side, -1); }}>‹</button>
-            <strong>{row === 'game' ? titleOf(side) : view[side].name}{row === 'box' && <small> {view[side].mons.length}/{view[side].size}</small>}</strong>
-            <button type="button" tabIndex={-1} aria-label={t('next')} onClick={() => { setCursor({ side, row, index: 0 }); change(side, 1); }}>›</button>
-          </div>
-        );
-      })}
-      <div className="bank-grid">
-        {Array.from({ length: view[side].size }, (_, index) => {
-          const pokemon = view[side].mons.find(entry => entry.index === index);
-          const active = cursor.side === side && cursor.row === 'grid' && cursor.index === index;
+  const clickSlot = (point: Cursor, event: { ctrlKey: boolean; metaKey: boolean; shiftKey: boolean; menu?: boolean }) => {
+    if (busy) return;
+    const previous = cursor;
+    const entry = at(point);
+    setCursor(point);
+    setStatus('');
+    if (held) drop(point);
+    else if (event.shiftKey && point.row === 'grid' && previous.row === 'grid' && previous.side === point.side) selectRange(point.side, previous.index, point.index);
+    else if (event.ctrlKey || event.metaKey) toggle(point);
+    // Já marcando: clicar em outro do mesmo lugar marca também; clicar num marcado abre as opções do grupo.
+    else if (!event.menu && entry && selected?.gameId === panels[point.side].gameId && !isSelected(point.side, entry)) toggle(point);
+    else openMenu(point);
+  };
+
+  const cell = (point: Cursor, pokemon: PokemonInfo | undefined) => {
+    const active = slotId(cursor) === slotId(point);
+    const { gameId: owner } = panels[point.side];
+    const box = point.row === 'party' ? PARTY : panels[point.side].box;
+    const lifted = holds(held, owner, box, point.index);
+    const marked = pokemon && isSelected(point.side, { box, pokemon });
+    return (
+      <button
+        key={point.index}
+        type="button"
+        tabIndex={-1}
+        data-slot={slotId(point)}
+        className={`${active ? 'is-active' : ''} ${marked ? 'is-selected' : ''} ${lifted ? 'is-lifted' : ''}`}
+        aria-pressed={marked}
+        aria-label={pokemon ? `${pokemon.name} ${pokemon.level}` : t('emptySlot')}
+        onPointerDown={(event: ReactPointerEvent) => {
+          if (event.button !== 0 || !pokemon || held || busy || menu) return;
+          press.current = { x: event.clientX, y: event.clientY, from: point, dragging: false };
+        }}
+        onDragStart={event => event.preventDefault()}
+        onMouseEnter={() => { if (held && !pointer) setCursor(point); }}
+        onContextMenu={event => { event.preventDefault(); if (held) setHeld(null); else clickSlot(point, { ctrlKey: false, metaKey: false, shiftKey: false, menu: true }); }}
+        onClick={event => clickSlot(point, event)}
+      >
+        {pokemon && <PokemonIcon pokemon={pokemon} />}
+        {active && held && !pointer && <Hand group={held} />}
+      </button>
+    );
+  };
+
+  const side = (side: Side) => {
+    const party = partyOf(panels[side]);
+    return (
+      <div className={`bank-side ${cursor.side === side ? 'is-current' : ''}`} data-testid={`bank-${side}`}>
+        {(['game', 'box'] as const).map(row => {
+          const change = row === 'game' ? changeGame : changeBox;
+          const point: Cursor = { side, row, index: 0 };
+          const active = cursor.side === side && cursor.row === row;
           return (
-            <button
-              key={index}
-              type="button"
-              tabIndex={-1}
-              className={active ? 'is-active' : ''}
-              aria-label={pokemon ? `${pokemon.name} ${pokemon.level}` : t('emptySlot')}
-              onClick={() => { if (busy) return; setCursor({ side, row: 'grid', index }); setStatus(''); if (pokemon) void send(pokemon, side, true); }}
-            >
-              {pokemon && <PokemonIcon pokemon={pokemon} />}
-            </button>
+            <div key={row} className={`bank-picker ${active ? 'is-active' : ''}`} data-row={row} data-slot={slotId(point)}>
+              <button type="button" tabIndex={-1} data-flip={row === 'box' ? `${side}:-1` : undefined} aria-label={t('previous')} onClick={() => { setCursor(point); change(side, -1); }}>‹</button>
+              {row === 'game' ? <strong>{placeName(panels[side].gameId)}</strong> : (
+                <button type="button" tabIndex={-1} className="bank-box-name" onClick={() => { setCursor(point); if (held) drop(point); else openMenu(point); }}>
+                  {view[side].name} <small>{view[side].mons.length}/{view[side].size}</small>
+                </button>
+              )}
+              <button type="button" tabIndex={-1} data-flip={row === 'box' ? `${side}:1` : undefined} aria-label={t('next')} onClick={() => { setCursor(point); change(side, 1); }}>›</button>
+            </div>
           );
         })}
+        <div className="bank-grid">
+          {Array.from({ length: view[side].size }, (_, index) => cell({ side, row: 'grid', index }, view[side].mons.find(entry => entry.index === index)))}
+        </div>
+        <div className="bank-party" data-testid={`party-${side}`}>
+          {party ? (
+            <>
+              <h3>{t('party')} <small>{party.length}/{PARTY_SIZE}</small></h3>
+              <div>{Array.from({ length: PARTY_SIZE }, (_, index) => cell({ side, row: 'party', index }, party.find(entry => entry.index === index)))}</div>
+            </>
+          ) : <p>{t('bankNoLimit')}</p>}
+        </div>
       </div>
-    </div>
-  );
+    );
+  };
+
+  const askedName = asking && (asking.from.entries.length > 1 ? t('bankCount', { count: String(asking.from.entries.length) }) : asking.from.entries[0].pokemon.nickname);
+  const question = asking && t('bankAsk', { pokemon: askedName ?? '', game: placeName(asking.to.gameId) });
+  const carried = held && (held.entries.length > 1 ? t('bankCount', { count: String(held.entries.length) }) : held.entries[0].pokemon.nickname);
 
   return (
-    <section className="bank" data-testid="bank">
+    // O clique não deixa o foco do navegador no botão: sobraria uma segunda moldura ao passar para o teclado.
+    <section className={`bank ${held ? 'is-holding' : ''}`} data-testid="bank" onMouseDown={event => event.preventDefault()}>
       <PanelKeys ref={ref} onCommand={command} />
       <h2>{t('bankTitle')}</h2>
       <div className="bank-sides">
         {side(0)}
         <aside className="bank-mon" data-testid="bank-mon">
-          {chosen ? <PokemonSummary pokemon={chosen} /> : <p>{t(cursor.row === 'grid' ? 'bankTip' : 'bankPickTip')}</p>}
-          <span className="bank-arrow" aria-hidden="true">{cursor.side === 0 ? '→' : '←'}</span>
+          {shown ? <PokemonSummary pokemon={shown} /> : <p>{t(cursor.row === 'grid' || cursor.row === 'party' ? 'bankTip' : 'bankPickTip')}</p>}
         </aside>
         {side(1)}
       </div>
       <p className="bank-status" role="status">
-        {busy ? t('bankMoving') : status || (chosen
-          ? <button type="button" tabIndex={-1} onClick={() => void send(chosen, cursor.side, true)}>{`${confirmName}: ${t('bankMoveTo', { game: destination })}`}</button>
-          : t('bankSafe'))}
+        {busy ? t('bankMoving') : status || (carried ? t('bankHolding', { pokemon: carried })
+          : selected ? t('bankSelected', { count: String(selected.entries.length) }) : t('bankSafe'))}
       </p>
-      {asking && chosen && (
-        <div className="bank-ask" role="dialog" aria-label={t('bankAsk', { pokemon: chosen.nickname, game: destination })}>
+      {menu && <BankMenu menu={menu} onClose={() => setMenu(null)} onHover={index => setMenu({ ...menu, index })} />}
+      {held && pointer && <div className="bank-ghost" style={{ left: pointer.x, top: pointer.y }}><Hand group={held} /></div>}
+      {asking && (
+        <div className="bank-ask" role="dialog" aria-label={question ?? ''}>
           <div>
-            <PokemonIcon pokemon={chosen} />
-            <h3>{t('bankAsk', { pokemon: chosen.nickname, game: destination })}</h3>
+            <PokemonIcon pokemon={asking.from.entries[0].pokemon} />
+            <h3>{question}</h3>
             {asking.adapted && <p>{t('bankAdapted')}</p>}
-            {asking.warnings.length > 0 && <ul>{asking.warnings.map(warning => <li key={warning.code}>{moveWarning(warning, t)}</li>)}</ul>}
+            {asking.warnings.length > 0 && (
+              <ul>{asking.warnings.map((warning, index) => <li key={index}>{asking.from.entries.length > 1 && warning.pokemon && <strong>{warning.pokemon}: </strong>}{moveWarning(warning, t)}</li>)}</ul>
+            )}
             <p className="bank-note">{t('bankStates')}</p>
             <p className="bank-answers">
-              <button type="button" tabIndex={-1} className={asking.yes ? 'is-active' : ''} onClick={() => void send(chosen, cursor.side, false)}>{t('bankMove')}</button>
+              <button type="button" tabIndex={-1} className={asking.yes ? 'is-active' : ''} onClick={() => void move(asking.from, asking.to, true)}>{t('bankMove')}</button>
               <button type="button" tabIndex={-1} className={asking.yes ? '' : 'is-active'} onClick={() => setAsking(null)}>{t('cancel')}</button>
             </p>
           </div>
         </div>
       )}
     </section>
+  );
+}
+
+/** Os Pokémon que estão na mão, flutuando sobre a casa ou junto do mouse. */
+function Hand({ group }: { group: Group }) {
+  return (
+    <span className="bank-hand">
+      <PokemonIcon pokemon={group.entries[0].pokemon} />
+      {group.entries.length > 1 && <b>{group.entries.length}</b>}
+    </span>
+  );
+}
+
+function BankMenu({ menu, onClose, onHover }: { menu: Menu; onClose: () => void; onHover: (index: number) => void }) {
+  const box = useRef<HTMLDivElement>(null);
+  const [place, setPlace] = useState<{ left: number; top: number } | null>(null);
+  // Ao lado da casa escolhida, sem sair da tela.
+  useLayoutEffect(() => {
+    const anchor = document.querySelector(`[data-slot="${menu.anchor}"]`)?.getBoundingClientRect();
+    const size = box.current?.getBoundingClientRect();
+    if (!anchor || !size) return;
+    // Acima da legenda, que fica no rodapé.
+    const bottom = document.querySelector('.library-footer')?.getBoundingClientRect().top ?? window.innerHeight;
+    const left = anchor.right + 8 + size.width < window.innerWidth ? anchor.right + 8 : anchor.left - 8 - size.width;
+    setPlace({ left: Math.max(8, left), top: Math.max(8, Math.min(anchor.top, bottom - size.height - 8)) });
+  }, [menu.anchor, menu.items.length]);
+  return (
+    <div className="bank-menu-cover" onClick={onClose} onContextMenu={event => { event.preventDefault(); onClose(); }}>
+      <div ref={box} className="bank-menu" role="menu" aria-label={menu.title} style={place ?? { visibility: 'hidden' }} onClick={event => event.stopPropagation()}>
+        <strong>{menu.title}</strong>
+        {menu.items.map((item, index) => (
+          <button key={item.id} type="button" role="menuitem" tabIndex={-1} className={index === menu.index ? 'is-active' : ''} onMouseEnter={() => onHover(index)} onClick={item.run}>{item.label}</button>
+        ))}
+      </div>
+    </div>
   );
 }
 

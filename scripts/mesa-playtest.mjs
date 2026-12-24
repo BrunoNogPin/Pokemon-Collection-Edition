@@ -43,6 +43,7 @@ http.createServer(async(q,r)=>{let b='';for await(const c of q)b+=c;const out=[]
 try{
 for(const line of b.split('\n').filter(Boolean)){const [,cmd,arg='']=/^(\w+)\s*(.*)$/.exec(line);
  if(cmd==='tecla')await page.keyboard.press(arg);else if(cmd==='clique'){const [x,y]=arg.split(/[ ,]+/).map(Number);await page.mouse.move(x,y);await page.mouse.click(x,y)}
+ else if(cmd==='arrasta'){const [x,y,a,b]=arg.split(/[ ,]+/).map(Number);await page.mouse.move(x,y);await page.mouse.down();await page.mouse.move(a,b,{steps:12});await page.mouse.up();await page.waitForTimeout(900)}
  else if(cmd==='espera')await page.waitForTimeout(Math.min(8000,Number(arg)*1000));
  else if(cmd==='arquivo'){const f=S+'/documentos/'+arg;if(!fs.existsSync(f))throw new Error('esse arquivo não existe');await app.evaluate((_e,p)=>{globalThis.pick=p},f.replaceAll('/','\\'))}
  else if(cmd==='copiar'){fs.mkdirSync(S+'/app/Roms',{recursive:true});fs.copyFileSync(S+'/documentos/'+arg,S+'/app/Roms/'+arg)}

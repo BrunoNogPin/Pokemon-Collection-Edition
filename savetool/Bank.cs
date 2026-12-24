@@ -7,8 +7,10 @@ record BankFile(int Version, List<BankMon> Mons, List<ushort> Dex);
 
 sealed class Bank
 {
-    public const int BoxCount = 32;
     public const int BoxSize = 30;
+    const int MinimumBoxes = 8;
+    /** Sem limite: sempre sobra uma caixa vazia depois da última usada. */
+    int BoxCount => Math.Max(MinimumBoxes, Content.Mons.Count == 0 ? 0 : Content.Mons.Max(mon => mon.Box) + 2);
     public readonly BankFile Content;
 
     public static bool Is(string file) => file.EndsWith(".json", StringComparison.OrdinalIgnoreCase);
@@ -44,12 +46,12 @@ sealed class Bank
         return added.Length > 0;
     }
 
-    public (int, int)? FreeSlot(int first)
+    /** Primeira vaga a partir de uma casa: o resto da caixa, o começo dela e então as seguintes. */
+    public (int, int) FreeSlot(int box, int index)
     {
-        for (var step = 0; step < BoxCount; step++)
-            for (var index = 0; index < BoxSize; index++)
-                if (Find((first + step) % BoxCount, index) is null) return ((first + step) % BoxCount, index);
-        return null;
+        for (; ; box++, index = 0)
+            for (var step = 0; step < BoxSize; step++)
+                if (Find(box, (index + step) % BoxSize) is null) return (box, (index + step) % BoxSize);
     }
 
     public static byte[] Pack(PKM pk)

@@ -43,13 +43,19 @@ confere se é do jogo certo e guarda o anterior em `saves/backups/launcher/`.
 `electron/n3ds.cjs` cria `engines/fulldex/pokemon-ds-wide/3ds/<título>/` por jogo (cerca de 1,2 GB) e monta o código **uma vez**
 a partir da ROM do usuário (10 a 15 minutos, com porcentagem na tela). Ultra Sun e Ultra Moon já estão montados neste PC.
 Em 24/12/2026 os dois abriram pelo launcher com cópias dos saves e chegaram ao mapa. X, Y e ORAS usam o mesmo caminho,
-mas não foram testados (sem ROM). O jogo abre em janela; F11 põe em tela cheia. Não há Quick Resume nem menu em português.
+mas não foram testados (sem ROM). O menu do jogo ainda não existe em português.
+
+**Ponte (`electron/n3ds-shim.c`):** o programa de 3DS não oferece tela cheia automática nem estado ao fechar. O launcher
+compila, com o gcc que vem no FullDex, uma `SDL2.dll` que repassa tudo à original (`SDL2_fulldex.dll`) e acrescenta:
+F11 na abertura (se o launcher estiver em tela cheia), estado guardado ao abrir o menu de pausa (no máximo um a cada 20 s;
+o jogo para por cerca de 0,5 s) ou ao fechar a janela, e volta a esse estado na abertura. O arquivo é `launcher.state`
+(cerca de 150 MB por jogo), separado dos slots do usuário. Se a compilação falhar, o jogo abre sem essas funções.
 
 ### Quick Resume
 
 Ao fechar pelo menu ou pela janela, o jogo volta de onde parou, e a tela de carregamento lembra o código de reset da franquia.
 `saves/launcher-resume.json` guarda o SHA-1 do save no fechamento: se o save mudou (Bank, importação), o jogo abre do início.
-"Abrir do início" fica abaixo de Continuar. Vale para GB/GBC (nosso player) e DS/GBA (FullDex, `auto_state`/`auto_resume`).
+"Abrir do início" fica abaixo de Continuar. Vale para GB/GBC (nosso player), DS/GBA (FullDex, `auto_state`/`auto_resume`) e 3DS pelo FullDex (ponte acima).
 No GBA, um estado fechado na tela de título volta sem widescreen (limite do FullDex); dentro do mapa volta normal.
 
 ## Card do treinador, Bank e Pokédex
@@ -57,13 +63,20 @@ No GBA, um estado fechado na tela de título volta sem widescreen (limite do Ful
 - `savetool/` (C#, PKHeX.Core 26.12.2, GPL-3.0) lê e altera os saves; `electron/trainers.cjs` o chama.
   `scripts/build-savetool.mjs` compila para `tools/savetool/` e, se faltar, baixa o SDK do .NET 10 para `tools/dotnet/`.
 - **Card:** treinador, ID, tempo, insígnias, Pokédex, dinheiro e equipe, na seleção de jogos.
-- **Bank:** dois saves lado a lado; escolher um Pokémon o manda para a primeira casa livre do outro. Também aceita
+- **Bank:** dois lugares lado a lado (jogos ou caixas do launcher), com a equipe do jogo sempre visível embaixo. Como nos jogos:
+  menu de opções (Enter/A), pegar e soltar (R/Y), marcar vários (S/X, Ctrl ou Shift + clique), trocar de caixa (Q E/LT RT) e
+  arrastar com o mouse (parar sobre uma seta vira a caixa). Soltar sobre outro do mesmo jogo troca os dois; em outro jogo, vai
+  para a casa livre seguinte. Só pede confirmação quando a troca muda o Pokémon. Também aceita
   mandar para jogos mais antigos: o Pokémon é adaptado (golpes, item, habilidade, apelido) e a tela avisa antes o que muda.
   Espécie que não existe no jogo de destino é recusada. Os adaptados não são "oficiais" para uso online.
-- **Caixas do launcher:** 32 caixas em `saves/launcher-bank.json`, independentes dos jogos, no formato original de cada Pokémon.
+- **Caixas do launcher:** sem limite (sempre sobra uma vazia no fim), em `saves/launcher-bank.json`, independentes dos jogos, no formato original de cada Pokémon.
 - **Pokédex do launcher:** soma os saves e as caixas; o registro não se perde quando o Pokémon sai. Mostra tipos, atributos, evoluções, golpes e onde encontrar.
-- **Campeão:** card dourado com a equipe do Hall da Fama quando o save registra a vitória.
-- **Segurança:** os dois saves são copiados antes para `saves/backups/launcher/`; o resultado é relido antes de gravar;
+  Também abre a Pokédex de cada jogo, na ordem regional (`src/domain/regionalDex.json`, dados da PokeAPI, BSD-3), com vistos e
+  capturados do save. Filtros: situação, tipo, letra, região e ordem (número, nome, peso, altura).
+- **Campeão:** card dourado com a equipe do Hall da Fama quando o save registra a vitória. Black/White mostram "História concluída" depois da
+  batalha final (a Pokédex Nacional é liberada ali); a Liga de Unova só vem depois.
+- **Segurança:** os saves são copiados para `saves/backups/launcher/` antes da primeira troca (e de novo a cada 5 minutos ou se
+  o arquivo mudar por fora); nenhum Pokémon pode sumir ou se repetir (contagem antes e depois); o resultado é relido antes de gravar;
   o destino é gravado primeiro (uma queda duplica, nunca apaga); nada muda com um jogo aberto.
 - Estados salvos antigos desfazem a troca: os nossos vão para os backups; os do FullDex ficam e a tela avisa.
 - Ícones: `pokesprite-images` (MIT), até a 8ª geração.
@@ -77,6 +90,8 @@ Na segunda rodada (mesmo dia) ele achou e foram corrigidos: save importado antes
 do jogo agora continua valendo); CONTINUAR abria do início (o estado era carregado antes do primeiro quadro); Pokédex 151/151
 num cartucho sem jogo salvo; aviso do Bank não clicável. **Em aberto:** com o card na tela não há atalho para trocar o save
 (só em Configurações → Meus jogos); a linha do tempo tem anos repetidos (dois "2004"), o que depende da faixa de logos.
+Na terceira rodada (Bank e Pokédex novos) ele cumpriu os seis objetivos; foram corrigidos: legenda do rodapé agora clicável,
+marcar vários com um clique cada, moldura dupla ao passar do mouse para o teclado, menu sobre o rodapé e textos.
 
 **Importar um save do DeSmuME (`.dsv`):** com o jogo fechado, gravar os primeiros 524288 bytes como
 `saves/<nome-da-rom>.sav` e afastar os `.sav.state*` antigos.
@@ -127,6 +142,8 @@ tela de toque, o analógico direito move um cursor e o gatilho esquerdo toca.
 - Abertura: qualquer tecla (menos F11), clique ou botão do controle passa cada tela; não há mais o botão Pular.
 - Seleção de jogos: brilho na cor da versão, Pokémon flutuando e linha do tempo com miniaturas.
 - Som ao navegar: sintetizado em `src/domain/audio.ts`.
+- Com um jogo aberto, o launcher se minimiza e não reage a teclado, controle ou mouse até o jogo fechar.
+- Tamanho da interface: Configurações → Tela, ou Ctrl + / Ctrl − / Ctrl 0 (60% a 160%).
 - A música toca só na seleção de jogos (não na abertura nem no Start) e para com um jogo aberto.
 - Música de fundo: arquivos do próprio usuário em `music/` (fora do Git; o projeto não distribui trilhas).
 - Tela de carregamento com logo e Pokémon; botão Jogar na cor da versão.
@@ -173,5 +190,5 @@ Também pendente: revisar datas, sinopses e créditos do catálogo (marcados com
 
 1. Testar Crystal/Yellow com o controle físico.
 2. Testar em batalha as trapaças ainda sem teste no jogo, e as da 2ª geração.
-3. Quick Resume e tela cheia automática nos jogos de 3DS.
+3. Testar X, Y, Omega Ruby e Alpha Sapphire quando houver ROM.
 4. Switch: Pokédex e Bank dependem de um motor próprio; hoje sem suporte.

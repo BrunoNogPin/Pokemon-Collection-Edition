@@ -54,7 +54,14 @@ export interface AppSettings {
   audio: AudioSettings;
   /** Reabrir o jogo de onde parou. */
   quickResume: boolean;
+  /** Tamanho dos textos e botões do launcher, em %. */
+  uiScale: number;
 }
+
+export const UI_SCALE = { min: 60, max: 160, step: 10 };
+/** Próximo tamanho; passo 0 volta ao normal. */
+export const nextScale = (scale: number, step: number) =>
+  (step === 0 ? 100 : Math.min(UI_SCALE.max, Math.max(UI_SCALE.min, scale + step * UI_SCALE.step)));
 
 export const graphicsSchema = z.object({
   resolution: z.string().min(1).max(32),
@@ -107,6 +114,7 @@ export function defaultSettings(): AppSettings {
     },
     letterbox: { fill: '#0b1b1a', enabled: true },
     quickResume: true,
+    uiScale: 100,
     audio: { effects: true, music: true, volume: 50 },
     paths: { romsDir: '', savesDir: 'saves', emulators: {}, roms: {}, biosDir: '' },
   };
@@ -122,6 +130,9 @@ export function parseSettings(raw: unknown): AppSettings {
   const language = languageSchema.safeParse(record.language);
   if (language.success) out.language = language.data;
   if (typeof record.quickResume === 'boolean') out.quickResume = record.quickResume;
+  if (typeof record.uiScale === 'number' && record.uiScale % UI_SCALE.step === 0) {
+    out.uiScale = Math.min(UI_SCALE.max, Math.max(UI_SCALE.min, record.uiScale));
+  }
   const g = record.graphics as Record<string, unknown> | undefined;
   if (g && typeof g === 'object') {
     if (typeof g.resolution === 'string' && g.resolution.length <= 32) out.graphics.resolution = g.resolution;

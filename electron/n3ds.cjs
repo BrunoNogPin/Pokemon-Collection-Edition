@@ -2,7 +2,8 @@
 // onde o código é montado uma única vez a partir da ROM do usuário; depois disso abre direto.
 const path = require('node:path');
 const fs = require('node:fs');
-const { spawn } = require('node:child_process');
+const { spawn, execFileSync } = require('node:child_process');
+const { createHash } = require('node:crypto');
 const { archiveSave, writeSave } = require('./saves.cjs');
 
 const TITLES = {
@@ -87,6 +88,62 @@ function prepare(fulldex, gameId, rom, onProgress) {
   }
 }
 
+/** Nomes que uma DLL oferece, para a nossa ponte repassar tudo o que ela não trata. */
+function exportNames(dll) {
+  const data = fs.readFileSync(dll);
+  const pe = data.readUInt32LE(0x3c);
+  const table = pe + 24 + data.readUInt16LE(pe + 20);
+  const offset = address => {
+    for (let index = 0; index < data.readUInt16LE(pe + 6); index += 1) {
+      const section = table + index * 40;
+      const start = data.readUInt32LE(section + 12);
+      if (address >= start && address < start + data.readUInt32LE(section + 16)) return address - start + data.readUInt32LE(section + 20);
+    }
+    throw new Error('DLL inválida');
+  };
+  const directory = offset(data.readUInt32LE(pe + 24 + 112));
+  const names = offset(data.readUInt32LE(directory + 32));
+  return Array.from({ length: data.readUInt32LE(directory + 24) }, (_, index) => {
+    const at = offset(data.readUInt32LE(names + index * 4));
+    return data.toString('latin1', at, data.indexOf(0, at));
+  });
+}
+
+const SHIM_SOURCE = path.join(__dirname, 'n3ds-shim.c');
+const SHIM_OWN = ['SDL_PollEvent', 'SDL_GetKeyboardState', 'SDL_GameControllerGetButton'];
+
+/**
+ * Põe na pasta do jogo a ponte que dá tela cheia e Quick Resume (n3ds-shim.c), compilada com o gcc do próprio FullDex.
+ * Devolve false se não deu: o jogo abre do mesmo jeito, só sem essas duas funções.
+ */
+function installShim(fulldex, folder) {
+  const original = path.join(kitFolder(fulldex), 'SDL2.dll');
+  const target = path.join(folder, 'SDL2.dll');
+  const stamp = path.join(folder, 'launcher-shim.txt');
+  try {
+    const version = createHash('sha1').update(fs.readFileSync(SHIM_SOURCE)).update(fs.readFileSync(original)).digest('hex');
+    if (fs.existsSync(stamp) && fs.readFileSync(stamp, 'utf8') === version) return true;
+    const compiler = path.join(folder, 'tools', 'w64devkit', 'bin');
+    const definitions = path.join(folder, 'launcher-shim.def');
+    const built = path.join(folder, 'launcher-shim.dll');
+    fs.writeFileSync(definitions, ['EXPORTS', ...exportNames(original).map(name => (SHIM_OWN.includes(name) ? name : `${name} = SDL2_fulldex.${name}`)), ''].join('\n'));
+    execFileSync(path.join(compiler, 'gcc.exe'), ['-shared', '-O2', '-s', '-o', built, SHIM_SOURCE, definitions], {
+      windowsHide: true, timeout: 30_000, env: { ...process.env, PATH: `${compiler};${process.env.PATH ?? ''}` },
+    });
+    fs.copyFileSync(original, path.join(folder, 'SDL2_fulldex.dll'));
+    fs.renameSync(built, target);
+    fs.writeFileSync(stamp, version);
+    return true;
+  } catch (error) {
+    console.error('[3ds] ponte', error);
+    // Sem a ponte, a DLL original precisa estar no lugar.
+    try { fs.copyFileSync(original, target); fs.rmSync(stamp, { force: true }); } catch (reason) { console.error('[3ds]', reason); }
+    return false;
+  }
+}
+
+const stateFile = folder => path.join(folder, 'launcher.state');
+
 const innerSave = (folder, gameId) => path.join(folder, 'data', 'user', 'savedata', TITLES[gameId], 'main');
 const readValid = file => {
   if (!fs.existsSync(file)) return null;
@@ -110,23 +167,33 @@ function syncSave(folder, gameId, save) {
   writeSave(inner, mine);
 }
 
-/** Abre o jogo já montado. onStart recebe cada processo (o menu do jogo pode pedir para reabrir). */
-async function play(fulldex, { gameId, rom, save, language }, onStart, onExit) {
+/**
+ * Abre o jogo já montado. onStart recebe cada processo (o menu do jogo pode pedir para reabrir);
+ * onExit recebe o código de saída e se ficou guardado um estado para o Quick Resume.
+ */
+async function play(fulldex, { gameId, rom, save, language, fullscreen, keep, resume }, onStart, onExit) {
   const folder = makeFolder(fulldex, gameId, rom);
   syncSave(folder, gameId, save);
-  const open = async () => {
+  const shim = installShim(fulldex, folder);
+  const state = stateFile(folder);
+  const open = async resuming => {
+    const startedAt = Date.now();
     const child = spawn(path.join(folder, PROGRAM), [], {
-      cwd: folder, stdio: 'ignore', env: { ...process.env, OMEGA_NX_SAVE: save, FULLDEX_LANG: LANGUAGES[language] ?? 'en' },
+      cwd: folder, stdio: 'ignore', env: { ...process.env, OMEGA_NX_SAVE: save, FULLDEX_LANG: LANGUAGES[language] ?? 'en',
+        ...(shim && fullscreen ? { LAUNCHER_FULLSCREEN: '1' } : {}),
+        ...(shim && keep ? { LAUNCHER_STATE: state } : {}),
+        ...(shim && resuming ? { LAUNCHER_RESUME: state } : {}) },
     });
     await new Promise((resolve, reject) => { child.once('spawn', resolve); child.once('error', reject); });
     onStart(child);
     child.once('exit', code => {
-      if (code === RESTART_CODE) { open().catch(error => { console.error('[3ds]', error); onExit(1); }); return; }
+      if (code === RESTART_CODE) { open(false).catch(error => { console.error('[3ds]', error); onExit(1); }); return; }
       try { syncSave(folder, gameId, save); } catch (error) { console.error('[3ds]', error); }
-      onExit(code);
+      onExit(code, shim && fs.existsSync(state) && fs.statSync(state).mtimeMs >= startedAt);
     });
   };
-  await open();
+  await open(Boolean(resume) && fs.existsSync(state));
+  return shim && Boolean(resume) && fs.existsSync(state);
 }
 
 module.exports = { TITLES, dumpState, markPlainDump, isPrepared, prepare, play, syncSave };

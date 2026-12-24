@@ -17,7 +17,7 @@ try
     response = request.Command switch
     {
         "read" => (request.Files ?? []).Select(file => Reader.Read(file, request.Boxes)).ToArray(),
-        "move" => Mover.Move(request.From!, request.To!, request.DryRun),
+        "move" => Mover.Move(request.From ?? [], request.To!, request.Confirmed),
         "dex" => Dex.Overview(request.Files ?? [], request.Bank),
         "guide" => Dex.Guide(request.Versions ?? [], request.Species),
         _ => new Failure("BAD_REQUEST"),
@@ -32,19 +32,23 @@ Console.Out.Write(JsonSerializer.Serialize(response, response.GetType(), Json.De
 
 /** Box -1 é a equipe; Index -1, no destino, é a primeira vaga. */
 record Slot(string File, int Box, int Index, ushort Species = 0);
-record Request(string Command, string? Language, string[]? Files, bool Boxes, Slot? From, Slot? To, bool DryRun, string? Bank, string[]? Versions, ushort Species);
+record Request(string Command, string? Language, string[]? Files, bool Boxes, Slot[]? From, Slot? To, bool Confirmed, string? Bank, string[]? Versions, ushort Species);
 record Failure(string Error, string? Detail = null) { public bool Ok => false; }
 record Mon(int Index, ushort Species, string Name, string Nickname, int Level, bool Shiny, bool Egg, string? Item, string Trainer,
     string? Nature = null, string? Ability = null, string[]? Moves = null, int Gender = 2, int[]? Types = null);
 record BoxInfo(string Name, int Size, Mon[] Mons);
-record Champion(int? Wins, Mon[] Team);
+/** Story: a história foi concluída, mas a Liga ainda não (Unova termina antes dela). */
+record Champion(int? Wins, Mon[] Team, bool Story = false);
 record Card(string File, int Generation, string Version, string Trainer, string TrainerId, string PlayTime, uint Money,
     int? Badges, int Caught, int Seen, Mon[] Party, int Stored, int CurrentBox, Champion? Champion, BoxInfo[]? Boxes) { public bool Ok => true; }
 record BankView(BoxInfo[] Boxes, int Stored) { public bool Ok => true; }
-record Warning(string Code, string? Detail = null);
-record Moved(string Name, int Box, int Index, bool Adapted, Warning[] Warnings) { public bool Ok => true; }
-record DexName(ushort Species, string Name);
-record DexView(DexName[] Species, ushort[] Registered, Dictionary<string, ushort[]> Caught) { public bool Ok => true; }
+record Warning(string Code, string? Detail = null, string? Pokemon = null);
+record Placed(string Name, int Box, int Index);
+/** Asking: nada foi gravado; a troca muda alguém e precisa de confirmação. Cards e Bank trazem os arquivos já atualizados. */
+record Moved(Placed[] Placed, string? Swapped, bool Adapted, Warning[] Warnings, bool Asking = false, Card[]? Cards = null, BankView? Bank = null) { public bool Ok => true; }
+record DexName(ushort Species, string Name, int[] Types, int Height, int Weight);
+/** OldTypes: por geração, só quem tinha outros tipos nela. */
+record DexView(DexName[] Species, ushort[] Registered, Dictionary<string, ushort[]> Caught, Dictionary<string, ushort[]> Seen, Dictionary<int, Dictionary<ushort, int[]>> OldTypes) { public bool Ok => true; }
 record Evolution(ushort Species, string Name, string Method, int Level, string? Item);
 record Place(string Location, int Min, int Max, string Method);
 record LevelMove(int Level, string Move);

@@ -9,7 +9,9 @@ const NAMES: Record<Language, string> = {
   ja: 'ノーマル,かくとう,ひこう,どく,じめん,いわ,むし,ゴースト,はがね,ほのお,みず,くさ,でんき,エスパー,こおり,ドラゴン,あく,フェアリー',
 };
 
+export const typeNames = (language: Language) => NAMES[language].split(',');
+
 export function TypeBadge({ type }: { type: number }) {
   const { language } = useI18n();
-  return <span className="type-badge" style={{ background: COLORS[type] }}>{NAMES[language].split(',')[type]}</span>;
+  return <span className="type-badge" style={{ background: COLORS[type] }}>{typeNames(language)[type]}</span>;
 }

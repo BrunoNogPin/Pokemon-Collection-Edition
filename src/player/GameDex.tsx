@@ -19,8 +19,8 @@ export function GameDex({ ref, title, dex, device, onBack }: {
   const [entries, setEntries] = useState<DexEntry[] | null>(null);
   const [species, setSpecies] = useState(0);
   useEffect(() => { void window.player.guide().then(next => setEntries(next ?? [])); }, []);
-  const list = useMemo(() => (entries ?? []).map(({ species, name }) => ({
-    species, name, state: dex.caught.has(species) ? 'caught' as const : dex.seen.has(species) ? 'seen' as const : 'none' as const,
+  const list = useMemo(() => (entries ?? []).map(({ species, name, types }) => ({
+    species, name, types, state: dex.caught.has(species) ? 'caught' as const : dex.seen.has(species) ? 'seen' as const : 'none' as const,
   })), [entries, dex]);
   const select = useCallback((next: number) => setSpecies(next), []);
   const entry = entries?.find(item => item.species === species);

@@ -20,7 +20,7 @@ export function TrainerCard({ card }: { card: Card }) {
       <div className="trainer-party">{card.party.map(pokemon => <PokemonIcon key={pokemon.index} pokemon={pokemon} />)}</div>
       {card.champion && (
         <div className="champion" data-testid="champion">
-          <strong>🏆 {t('champion')}{card.champion.wins !== null && card.champion.wins > 1 && ` ×${card.champion.wins}`}</strong>
+          <strong>🏆 {t(card.champion.story ? 'storyDone' : 'champion')}{card.champion.wins !== null && card.champion.wins > 1 && ` ×${card.champion.wins}`}</strong>
           {card.champion.team.length > 0 && <div className="trainer-party">{card.champion.team.map(pokemon => <PokemonIcon key={pokemon.index} pokemon={pokemon} />)}</div>}
         </div>
       )}

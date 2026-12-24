@@ -10,7 +10,7 @@ import { DexPanel } from './DexPanel';
 import { ImportSave, TrainerCard } from './TrainerCard';
 import type { TrainerCard as Card } from '../domain/bridge';
 import type { CSSProperties, Ref } from 'react';
-import { buttonName, type Device } from '../domain/input';
+import { buttonName, type Command, type Device } from '../domain/input';
 import type { AppSettings } from '../domain/settings';
 
 export const VIEWS = ['games', 'bank', 'dex'] as const;
@@ -26,6 +26,9 @@ interface LibraryProps {
   onSelectGroup: (groupId: string) => void;
   onSelectVersion: (gameId: string) => void;
   playRef: Ref<PlayHandle>;
+  onCommand: (command: Command) => void;
+  /** Título do jogo aberto, ou null. */
+  onPlaying: (title: string | null) => void;
   panelRef: Ref<PanelHandle>;
   resumable: string[];
   /** null enquanto os saves são lidos. */
@@ -34,13 +37,23 @@ interface LibraryProps {
   onSavesChanged: () => void;
 }
 
-/** Legenda dos comandos com os botões do aparelho em uso. */
-function Hints({ device, view }: { device: Device; view: LibraryView }) {
+/** O que cada legenda faz quando se clica nela (as de setas são só informação). */
+const HINT_COMMANDS: Partial<Record<TextKey, Command>> = {
+  hintOptions: 'confirm', hintPickUp: 'restart', hintMark: 'select', hintBox: 'boxNext', hintFilters: 'confirm', hintDexGame: 'boxNext',
+  hintView: 'view', hintBank: 'view', hintBack: 'back', hintSettings: 'menu', hintPlay: 'confirm', hintCredits: 'credits', hintFullscreen: 'fullscreen',
+};
+
+/** Legenda dos comandos com os botões do aparelho em uso; também funciona com o mouse. */
+function Hints({ device, view, onCommand }: { device: Device; view: LibraryView; onCommand: (command: Command) => void }) {
   const { t } = useI18n();
   const pad = device !== 'keyboard';
+  const button = (index: number, key: string) => (pad ? buttonName(device, index) : key);
   const hints: [string[], TextKey][] = view !== 'games'
     ? [
-      [['←', '→', '↑', '↓'], 'hintMove'], [[pad ? buttonName(device, 0) : 'Enter'], 'navSelect'],
+      [['←', '→', '↑', '↓'], 'hintMove'],
+      ...(view === 'bank'
+        ? [[[button(0, 'Enter')], 'hintOptions'], [[button(3, 'R')], 'hintPickUp'], [[button(2, 'S')], 'hintMark'], [[button(6, 'Q'), button(7, 'E')], 'hintBox']] as [string[], TextKey][]
+        : [[[button(0, 'Enter')], 'hintFilters'], [[button(6, 'Q'), button(7, 'E')], 'hintDexGame']] as [string[], TextKey][]),
       [pad ? [buttonName(device, 4), buttonName(device, 5)] : ['B'], 'hintView'], [[pad ? buttonName(device, 1) : 'Esc'], 'hintBack'],
       [[pad ? buttonName(device, 9) : 'F1'], 'hintSettings'],
     ]
@@ -56,14 +69,20 @@ function Hints({ device, view }: { device: Device; view: LibraryView }) {
     ];
   return (
     <p className="hints" data-testid="hints" data-device={device}>
-      {hints.map(([keys, label]) => <span key={label}>{keys.map(key => <kbd key={key}>{key}</kbd>)} {t(label)}</span>)}
+      {hints.map(([keys, label]) => {
+        const command = HINT_COMMANDS[label];
+        const text = <>{keys.map(key => <kbd key={key}>{key}</kbd>)} {t(label)}</>;
+        return command
+          ? <button key={label} type="button" tabIndex={-1} onMouseDown={event => event.preventDefault()} onClick={() => onCommand(command)}>{text}</button>
+          : <span key={label}>{text}</span>;
+      })}
     </p>
   );
 }
 
 export function LibraryScreen({
   selection, reducedMotion, view, device, settings, onViewChange, onSelectGroup, onSelectVersion, playRef,
-  panelRef, cards, resumable, onSettings, onSavesChanged,
+  panelRef, cards, resumable, onSettings, onSavesChanged, onPlaying, onCommand,
 }: LibraryProps) {
   const groups = orderedGroups();
   const groupIndex = Math.max(0, groups.findIndex(entry => entry.id === selection.groupId));
@@ -87,7 +106,7 @@ return (
       </nav>
 
       {view === 'bank' ? (
-        <BankPanel ref={panelRef} settings={settings} device={device} cards={cards} gameId={game.id} onBack={() => onViewChange('games')} onSavesChanged={onSavesChanged} />
+        <BankPanel ref={panelRef} settings={settings} cards={cards} gameId={game.id} onBack={() => onViewChange('games')} onSavesChanged={onSavesChanged} />
       ) : view === 'dex' ? (
         <DexPanel ref={panelRef} settings={settings} device={device} cards={cards} onBack={() => onViewChange('games')} />
       ) : (
@@ -119,7 +138,7 @@ return (
             {art.logo
               ? <img key={game.id} className="stage-logo" src={art.logo} alt={game.title} />
               : <h2 className="stage-title" key={game.id}>{game.title}</h2>}
-            <PlayAction ref={playRef} game={game} logo={art.logo} mascot={art.mascot} settings={settings} resumable={resumable.includes(game.id)} onSettings={onSettings} />
+            <PlayAction ref={playRef} game={game} logo={art.logo} mascot={art.mascot} settings={settings} resumable={resumable.includes(game.id)} onSettings={onSettings} onPlaying={onPlaying} />
             {cards?.[game.id]
               ? <TrainerCard card={cards[game.id]} />
               : cards && window.launcher && !group.platform.includes('Switch') && <ImportSave key={`import-${game.id}`} gameId={game.id} settings={settings} onSavesChanged={onSavesChanged} />}
@@ -152,7 +171,7 @@ return (
             <span className="arrow" aria-hidden="true">›</span>
           </div>
         )}
-        <Hints device={device} view={view} />
+        <Hints device={device} view={view} onCommand={onCommand} />
       </footer>
     </main>
   );
