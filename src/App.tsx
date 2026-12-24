@@ -10,6 +10,7 @@ import { CreditsScreen } from './components/CreditsScreen';
 import type { PlayHandle } from './components/PlayAction';
 import { nextScale, type AppSettings } from './domain/settings';
 import { GameOpen } from './components/GameOpen';
+import { measureFit } from './domain/fit';
 import { LanguageContext } from './domain/i18n';
 import { music, playNavigate } from './domain/audio';
 import type { TrainerCard } from './domain/bridge';
@@ -34,7 +35,7 @@ export default function App() {
     if (settings.graphics.screenMode !== 'windowed') void window.launcher?.applyWindow(settings.graphics);
   }, []);
 
-  useEffect(() => window.launcher?.setScale(settings.uiScale), [settings.uiScale]);
+  useEffect(() => { document.documentElement.style.setProperty('--ui-scale', String(settings.uiScale / 100)); measureFit(); }, [settings.uiScale]);
 
   // Com um jogo aberto o launcher fica parado em segundo plano: nada aqui reage a teclado, mouse ou controle.
   const [playing, setPlaying] = useState<string | null>(null);
@@ -94,7 +95,7 @@ export default function App() {
     if (creditsOpen) {
       if (command === 'back' || command === 'credits') setCreditsOpen(false);
       // Tela só de leitura: cima e baixo rolam o texto.
-      if (command === 'up' || command === 'down') root.current?.querySelector('.settings-body')?.scrollBy({ top: command === 'up' ? -120 : 120 });
+      if (command === 'up' || command === 'down') root.current?.querySelector('.credits-list')?.scrollBy({ top: command === 'up' ? -120 : 120 });
       return;
     }
     if (command === 'credits') {

@@ -55,7 +55,7 @@ async function openOverlay(root, game, { language, title, keep, onReady }) {
   let automatic = null; // o arquivo do Quick Resume no GBA e o formato de imagem em que ele vale
   let timer = null; // o prazo em andamento: esconder o menu ou desistir de esperar o jogo fechar
   const window = new BrowserWindow({
-    show: false, frame: false, skipTaskbar: true, resizable: false, backgroundColor: '#000000', title,
+    show: false, frame: false, skipTaskbar: true, resizable: false, transparent: true, title, // o jogo parado aparece atrás do menu
     webPreferences: { preload: path.join(__dirname, 'overlay-preload.cjs'), nodeIntegration: false, contextIsolation: true, sandbox: true, backgroundThrottling: false },
   });
   window.removeMenu();
@@ -192,7 +192,7 @@ async function openOverlay(root, game, { language, title, keep, onReady }) {
     saveState,
     loadState: () => {
       if (states().length === 0) return;
-      if (game.engine === 'gba') { void watchPoint(false); throughMenu(2); clearTimeout(timer); timer = setTimeout(hide, GBA_MENU_MS); }
+      if (game.engine === 'gba') { void watchPoint(false); tell('overlay:busy', 'stateLoading'); throughMenu(2); clearTimeout(timer); timer = setTimeout(hide, GBA_MENU_MS); }
       else if (game.engine === 'ds') resume(`tap ${KEY.f8} 60`);
       else { hide(); link.send(`load ${path.join(game.folder, 'launcher-manual.state')}`); }
     },

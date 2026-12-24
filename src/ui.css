@@ -1,0 +1,114 @@
+/* Peças comuns do launcher e do menu de pausa: painéis, cartões, abas, linhas e legenda.
+   As cores vêm do jogo (domain/theme.ts). 1rem acompanha o tamanho da tela: 16px em 1920 × 1080. */
+:root {
+  color-scheme: dark;
+  font-size: max(11px, calc(min(0.8333vw, 1.4815vh) * var(--ui-scale, 1)));
+  --panel: #0f2826; --pick: #f2c14e; --cursor: #f4f1e8;
+  --ink: #0d1412; --paper: #f4f1e8; --accent: var(--pick); --line: rgba(255, 255, 255, 0.28);
+}
+* { box-sizing: border-box; }
+button { font: inherit; color: inherit; cursor: pointer; }
+.library, .menu, .player { font-family: Bahnschrift, "Segoe UI", system-ui, sans-serif; font-stretch: semi-condensed; font-size: 1.6rem; font-weight: 500; line-height: 1.15; color: #fff; }
+.menu, .library { --shade: color-mix(in srgb, var(--panel) 45%, #000); }
+:where(.menu, .library) :where(h1, h2, h3, h4, p, ul, ol, dl, dd) { margin: 0; padding: 0; list-style: none; }
+
+.panel { min-height: 0; padding: 1.1rem 1.3rem; border-radius: 0.95rem; background: color-mix(in srgb, var(--panel) 94%, transparent); }
+.panel > header { display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; margin-bottom: 0.8rem; padding-bottom: 0.8rem; border-bottom: 0.1rem solid var(--line); }
+.panel > header h2 { font-size: 2.1rem; font-weight: 600; text-transform: uppercase; }
+.panel > header span { font-size: 1.4rem; opacity: 0.75; }
+.notice { padding: 0.9rem 1.2rem; border-radius: 0.65rem; background: color-mix(in srgb, var(--shade) 92%, transparent); font-size: 1.4rem; line-height: 1.3; }
+
+.key { display: inline-block; min-width: 2.3rem; margin: 0; padding: 0.3rem 0.65rem; border: 0; border-radius: 0.4rem; background: #eef2f6; color: var(--panel); font: inherit; font-size: 1.15rem; font-weight: 700; text-align: center; }
+
+.tabs { display: flex; align-items: center; gap: 0.75rem; }
+.tabs button { flex: 1; min-width: 0; padding: 0.75rem 0.5rem; border: 0; border-radius: 2.4rem; background: color-mix(in srgb, var(--panel) 88%, transparent); font-size: 1.6rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tabs button.is-active { background: #fff; color: var(--panel); font-weight: 700; }
+.tabs > button.key { flex: none; border-radius: 0.4rem; padding: 0.3rem 0.65rem; background: #eef2f6; font-size: 1.15rem; }
+
+/* Escolhido: fundo na cor do jogo, com a seta do lado de fora. */
+.row, .card { position: relative; width: 100%; border: 0; text-align: left; }
+.row.is-active, .card.is-active, .slot.is-active { background: var(--pick); color: var(--ink); }
+.row.is-active::before, .card.is-active::before { content: ''; position: absolute; left: -2.3rem; top: 50%; margin-top: -1.7rem; border: 1.7rem solid transparent; border-right: 0; border-left: 2rem solid var(--cursor); filter: drop-shadow(0 0 0.15rem rgba(0, 0, 0, 0.5)); }
+
+.rows { min-height: 0; margin: 0 -1.3rem 0 -3rem; padding: 0 1.3rem 0 3rem; overflow: hidden auto; scrollbar-width: thin; }
+.row { display: flex; align-items: center; gap: 1.2rem; min-height: 4.4rem; padding: 0.3rem 0.85rem; border-radius: 0.55rem; background: none; font-size: 1.8rem; }
+.row > svg { flex: none; width: 2.5rem; height: 2.5rem; }
+.row > img { flex: none; width: 4.4rem; height: 3.8rem; object-fit: contain; }
+.row > strong { display: flex; align-items: center; justify-content: flex-end; gap: 1rem; min-width: 0; margin-left: auto; font-size: 1.55rem; font-weight: 500; white-space: nowrap; }
+.row > strong > b { overflow: hidden; text-overflow: ellipsis; font-weight: 500; }
+.row > strong[data-change] { flex: none; width: 21rem; justify-content: space-between; }
+.row > strong > span { padding: 0.4rem 0.3rem; font-size: 1.2rem; opacity: 0.65; }
+.row[data-group="true"] { margin-top: 0.75rem; }
+.row:is([aria-disabled="true"], [data-dim="true"]) > * { opacity: 0.45; }
+
+.cards { display: flex; flex-direction: column; gap: 0.6rem; min-height: 0; margin-left: -2.4rem; padding-left: 2.4rem; overflow: hidden auto; scrollbar-width: none; }
+.card { flex: none; display: grid; grid-template-columns: 1fr 7.7rem auto; align-items: center; gap: 0 0.4rem; height: 7.45rem; padding: 0 0.95rem; border-radius: 0.65rem; background: color-mix(in srgb, var(--panel) 88%, transparent); }
+.card > span { min-width: 0; }
+.card > span > strong { display: block; overflow: hidden; text-overflow: ellipsis; font-size: 1.85rem; font-weight: 600; white-space: nowrap; }
+.card > .pokemon-icon { width: 7.7rem; height: 6.4rem; object-fit: contain; transform: scale(1.3) translateY(-0.5rem); }
+.card > small { align-self: start; padding-top: 1rem; font-size: 1.45rem; text-align: right; white-space: nowrap; }
+.card-note { display: flex; align-items: center; gap: 0.6rem; margin-top: 0.55rem; font-size: 1.35rem; opacity: 0.85; }
+.card-section { grid-template-columns: 4.3rem 1fr; }
+.card-section svg { width: 3.1rem; height: 3.1rem; }
+.card-section.is-open { background: var(--paper); color: var(--ink); }
+.card-foot { display: flex; justify-content: space-between; gap: 1rem; padding: 1.1rem 1.1rem; border-bottom: 0.25rem solid var(--pick); border-radius: 0.65rem; background: color-mix(in srgb, var(--panel) 88%, transparent); }
+.card-empty { padding: 1.4rem 1.2rem; border-radius: 0.65rem; background: color-mix(in srgb, var(--panel) 88%, transparent); line-height: 1.4; }
+.ball { display: inline-block; width: 2rem; height: 2rem; margin-top: 0.5rem; border: 0.15rem solid #fff; border-radius: 50%; background: linear-gradient(#e8394b 44%, #fff 44% 56%, #f5f5f5 56%); box-shadow: 0 0 0 0.1rem var(--panel); }
+.ball[data-caught="false"] { background: none; border-style: dashed; border-color: currentColor; box-shadow: none; opacity: 0.45; }
+.gender[data-gender="0"] { color: #9cc3ff; }
+.gender[data-gender="1"] { color: #ff94ad; }
+.is-active .gender[data-gender="0"] { color: #0b45b0; }
+.is-active .gender[data-gender="1"] { color: #a80f36; }
+
+.health { position: relative; display: block; height: 2rem; margin-top: 0.5rem; overflow: hidden; border: 0.13rem solid #fff; border-radius: 0.35rem; background: rgba(0, 0, 0, 0.55); color: #fff; }
+.is-active .health { border-color: var(--ink); }
+.health i { position: absolute; inset: 0 auto 0 0; background: #259a35; }
+.health[data-level="low"] i { background: #b7820c; }
+.health[data-level="bad"] i { background: #cf3a32; }
+.health b { position: absolute; inset: 0 0.6rem 0 0; font-size: 1.45rem; font-weight: 500; line-height: 1.75rem; text-align: right; }
+
+/* Casas de caixa e Pokédex. */
+.slot { position: relative; display: grid; place-items: center; width: 100%; min-width: 0; padding: 0; border: 0; border-radius: 0.6rem; background: rgba(255, 255, 255, 0.09); }
+.slot .pokemon-icon { width: 78%; height: 78%; object-fit: contain; transform: scale(1.35) translateY(-0.5rem); }
+.slot small { position: absolute; right: 0.4rem; bottom: 0.25rem; font-size: 1.1rem; }
+.pokemon-icon { image-rendering: pixelated; }
+.item-icon { width: 3.4rem; height: 3.4rem; flex: none; object-fit: contain; image-rendering: pixelated; }
+.card-note .item-icon { width: 2.4rem; height: 2.4rem; }
+
+/* Ficha de um Pokémon. */
+.mon { display: flex; flex-direction: column; align-items: center; min-height: 0; overflow: hidden auto; scrollbar-width: thin; text-align: center; }
+.mon > * { flex-shrink: 0; }
+.mon > .pokemon-icon { width: 16rem; height: 11rem; margin-top: -1.5rem; object-fit: contain; }
+.mon h3 { font-size: 2.1rem; font-weight: 600; }
+.mon > p { margin-top: 0.4rem; }
+.mon .health { width: 100%; margin-top: 1rem; }
+.mon dl { width: 100%; margin-top: 0.7rem; font-size: 1.45rem; }
+.mon dl div { display: flex; justify-content: space-between; gap: 1rem; padding: 0.7rem 0; border-bottom: 0.08rem solid rgba(255, 255, 255, 0.16); }
+.mon dt { opacity: 0.7; text-align: left; }
+.mon dd { text-align: right; }
+.mon ul { width: 100%; margin-top: 0.4rem; }
+.mon li { margin-top: 0.45rem; padding: 0.75rem 0.85rem; border-radius: 0.45rem; background: rgba(255, 255, 255, 0.09); font-size: 1.5rem; text-align: left; }
+.type-row { display: flex; justify-content: center; gap: 0.5rem; margin-top: 0.8rem; }
+.type-badge { padding: 0.35rem 1rem; border-radius: 99px; color: #fff; font-size: 1.3rem; font-weight: 600; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.6); }
+
+/* Legenda dos botões, no canto de baixo. */
+.hints { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 0.6rem; }
+.hints > * { display: flex; align-items: center; gap: 0.7rem; padding: 0.55rem 1rem; border: 0; border-radius: 0.5rem; background: color-mix(in srgb, var(--shade) 90%, transparent); font-size: 1.5rem; }
+.hints .key { border-radius: 2rem; }
+.hints button:hover { background: var(--pick); color: var(--ink); }
+.hints .key + .key { margin-left: -0.3rem; }
+
+/* Telas de menu: coluna da esquerda, conteúdo à direita e a legenda embaixo. */
+.menu {
+  position: fixed; inset: 0; z-index: 2; display: grid; grid-template: minmax(0, 1fr) auto / 33rem minmax(0, 1fr); gap: 0.9rem 2.6rem; padding: 3.2rem 5rem 1.2rem;
+  background: linear-gradient(90deg, color-mix(in srgb, var(--shade) 75%, transparent), color-mix(in srgb, var(--shade) 22%, transparent) 36% 64%, color-mix(in srgb, var(--shade) 75%, transparent));
+}
+.menu > .hints { grid-column: 1 / -1; margin-right: -3.6rem; }
+.menu-side, .menu-content { display: flex; flex-direction: column; gap: 0.9rem; min-width: 0; min-height: 0; }
+.menu-content > .panel { display: flex; flex-direction: column; }
+.menu-content > .notice { flex: none; }
+.menu[data-narrow="true"] .menu-content { width: 31rem; margin-left: auto; }
+.menu[data-narrow="true"] .row > strong[data-change] { width: auto; }
+.side-title { flex: none; padding: 0.8rem; border-radius: 2.4rem; background: color-mix(in srgb, var(--panel) 88%, transparent); text-align: center; font-size: 1.6rem; font-weight: 500; }
+.menu-dex > .dex { grid-column: 1 / -1; }
+.menu-single > .menu-content { grid-column: 1 / -1; }

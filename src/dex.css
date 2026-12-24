@@ -1,69 +1,32 @@
 /* Pokédex do launcher e do menu de pausa. */
-.dex { display: flex; flex-direction: column; gap: 0.7rem; }
-.dex header { display: flex; align-items: center; gap: 1rem; }
-.dex h2 { margin: 0; font-size: 1.2rem; font-weight: 500; }
-.dex h3, .dex h4, .dex p { margin: 0; }
-.dex progress { flex: 1; min-width: 60px; height: 8px; accent-color: var(--accent); }
-.dex header button { margin-left: auto; padding: 0.35rem 0.9rem; border: 1px solid var(--line); border-radius: 99px; background: rgba(11, 27, 26, 0.85); color: inherit; font: inherit; font-size: 0.85rem; }
-.dex-filters { position: relative; z-index: 2; display: flex; flex-wrap: wrap; gap: 0.4rem; }
+.dex { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr) 33rem; gap: 1.6rem; min-width: 0; min-height: 0; }
+.dex > .panel { display: flex; flex-direction: column; gap: 0.9rem; }
+.dex > .panel > header { margin: 0; }
+.dex-filters { position: relative; z-index: 2; display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem; }
 .dex-filters > div { position: relative; }
-.dex-filters button { padding: 0.3rem 0.8rem; border: 1px solid var(--line); border-radius: 10px; background: rgba(11, 27, 26, 0.85); color: inherit; font: inherit; font-size: 0.85rem; white-space: nowrap; }
-.dex-filters button small { margin-right: 0.25rem; opacity: 0.6; }
-.dex-filters button.is-on { border-color: var(--accent); }
-.dex-filters button.is-active { border-color: #fff; background: rgba(255, 255, 255, 0.28); }
-.dex-options { position: absolute; top: calc(100% + 0.3rem); left: 0; display: grid; gap: 0.25rem; max-height: min(420px, 60vh); padding: 0.5rem; overflow-y: auto; scrollbar-width: thin; border: 1px solid var(--line); border-radius: 14px; background: #14282a; box-shadow: 0 14px 34px rgba(0, 0, 0, 0.5); }
+.dex-filters button + .key { margin-left: 0.6rem; }
+.dex-filters button { padding: 0.6rem 1.2rem; border: 0; border-radius: 2.4rem; background: rgba(255, 255, 255, 0.1); font-size: 1.35rem; white-space: nowrap; }
+.dex-filters button.key { padding: 0.3rem 0.65rem; border-radius: 0.4rem; background: #eef2f6; font-size: 1.15rem; }
+.dex-filters button small { margin-right: 0.25rem; font-size: inherit; opacity: 0.65; }
+.dex-filters button.is-on { box-shadow: inset 0 0 0 0.12rem var(--pick); }
+.dex-filters button.is-active { background: var(--pick); color: var(--ink); }
+.dex-options { position: absolute; top: calc(100% + 0.5rem); left: 0; display: grid; gap: 0.3rem; max-height: min(34rem, 60vh); padding: 0.7rem; overflow-y: auto; scrollbar-width: thin; border-radius: 0.95rem; background: var(--shade); box-shadow: 0 1rem 2.6rem rgba(0, 0, 0, 0.6); }
 .dex-options[data-count="many"] { grid-template-columns: repeat(3, auto); }
-.dex-options button { border-color: transparent; background: rgba(244, 241, 232, 0.08); text-align: left; }
-.dex-options button[aria-selected="true"] { border-color: var(--accent); }
-.dex-seen { font-size: 0.85rem; opacity: 0.75; }
-.dex-note { padding: 0.4rem 0.9rem; border-radius: 10px; background: rgba(11, 27, 26, 0.85); font-size: 0.85rem; }
-.dex-size { font-size: 0.8rem; opacity: 0.75; }
-.dex-body { flex: 1; min-height: 0; display: grid; grid-template-columns: 1fr 320px; gap: 1rem; }
-.dex-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); align-content: start; gap: 0.35rem; margin: 0; padding: 0.5rem; list-style: none; overflow-y: auto; scrollbar-width: thin; border: 1px solid var(--line); border-radius: 18px; background: rgba(11, 27, 26, 0.85); }
-.dex-grid button { position: relative; display: block; width: 100%; padding: 0.15rem; border: 2px solid transparent; border-radius: 10px; background: rgba(244, 241, 232, 0.08); color: inherit; }
-.dex-grid button.is-active { border-color: #fff; background: rgba(255, 255, 255, 0.28); }
-.dex-grid small { position: absolute; left: 0.35rem; bottom: 0.1rem; font-size: 0.62rem; opacity: 0.7; }
-.dex-grid button[data-state="caught"] { background: color-mix(in srgb, var(--accent) 26%, transparent); }
-.dex-grid button[data-state="seen"] img { filter: grayscale(1); opacity: 0.75; }
-.dex-grid button[data-state="none"] { background: rgba(255, 255, 255, 0.14); }
-.dex-grid button[data-state="none"] img { filter: brightness(0); opacity: 0.6; }
+.dex-options button { border-radius: 0.55rem; text-align: left; }
+.dex-options button[aria-selected="true"] { box-shadow: inset 0 0 0 0.12rem var(--pick); }
+.dex-note { font-size: 1.35rem; opacity: 0.85; }
+.dex-grid { flex: 1; display: grid; grid-template-columns: repeat(auto-fill, minmax(7.4rem, 1fr)); grid-auto-rows: 7rem; align-content: start; gap: 0.6rem; min-height: 0; padding: 0.2rem; overflow-y: auto; scrollbar-width: thin; }
+.dex-grid .slot { height: 100%; }
+.dex-grid .slot[data-state="caught"]:not(.is-active) { background: color-mix(in srgb, var(--pick) 24%, transparent); box-shadow: inset 0 0 0 0.12rem color-mix(in srgb, var(--pick) 60%, transparent); }
+.dex-grid .slot[data-state="seen"] img { filter: grayscale(1); opacity: 0.75; }
+.dex-grid .slot[data-state="none"] img { filter: brightness(0); opacity: 0.45; }
+.dex-grid .is-active small { font-weight: 700; }
 .dex-empty { grid-column: 1 / -1; padding: 1rem; }
-.dex-entry { display: flex; flex-direction: column; gap: 0.5rem; padding: 0.9rem; overflow-y: auto; scrollbar-width: thin; border: 1px solid var(--line); border-radius: 18px; background: rgba(11, 27, 26, 0.88); font-size: 0.85rem; text-align: center; }
-.dex-entry > .pokemon-icon { width: 136px; align-self: center; flex-shrink: 0; }
-.dex-state[data-state="caught"] { color: var(--accent); }
-.dex-stats { display: grid; gap: 0.15rem; margin: 0; }
-.dex-stats div { display: grid; grid-template-columns: 2.4rem 1fr 2rem; align-items: center; gap: 0.4rem; font-size: 0.75rem; }
-.dex-stats dt { text-align: left; opacity: 0.7; }
-.dex-stats dd { margin: 0; text-align: right; }
-.dex-stats i { display: block; height: 6px; border-radius: 3px; background: var(--accent); }
-.dex-facts { text-align: left; line-height: 1.45; }
-.dex-facts h4 { margin-top: 0.3rem; font-size: 0.7rem; letter-spacing: 0.06em; text-transform: uppercase; opacity: 0.65; }
-.dex-facts ul { margin: 0 0 0.3rem; padding: 0; list-style: none; }
-.pokemon-icon { width: 100%; image-rendering: pixelated; }
-.type-row { display: flex; justify-content: center; gap: 0.3rem; }
-.type-badge { padding: 0.1rem 0.6rem; border-radius: 99px; color: #fff; font-size: 0.72rem; font-weight: 600; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.6); }
-
-/* Companion do menu de pausa */
-.companion-facts { flex: 1; display: flex; flex-wrap: wrap; gap: 0.3rem 1.2rem; font-size: 0.95rem; }
-.companion-tabs { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
-.companion-tabs button { padding: 0.45rem 1.2rem; border: 1px solid var(--line); border-radius: 99px; background: rgba(11, 27, 26, 0.85); color: inherit; font: inherit; }
-.companion-tabs button.is-active { border-color: #fff; background: rgba(255, 255, 255, 0.28); }
-.companion-saved { margin-left: auto; color: var(--accent); font-size: 0.85rem; }
-.companion-empty { padding: 1rem; }
-.companion-wide { grid-template-columns: 1fr; }
-.companion-list { min-height: 0; padding: 0.8rem; overflow-y: auto; scrollbar-width: thin; border: 1px solid var(--line); border-radius: 18px; background: rgba(11, 27, 26, 0.82); }
-.companion-list ul { margin: 0; padding: 0; list-style: none; }
-.companion-list .dex-grid { border: 0; background: none; overflow: visible; }
-.companion-list h4 { margin: 0.6rem 0 0.4rem; color: var(--accent); font-weight: 500; }
-.companion-party { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.6rem; }
-.companion-party button { display: flex; align-items: center; gap: 0.8rem; width: 100%; padding: 0.5rem 1rem; border: 2px solid transparent; border-radius: 14px; background: rgba(244, 241, 232, 0.08); color: inherit; font: inherit; text-align: left; }
-.companion-party button.is-active { border-color: #fff; background: rgba(255, 255, 255, 0.28); }
-.companion-party .pokemon-icon { width: 92px; flex-shrink: 0; }
-.companion-party button > span { flex: 1; min-width: 0; }
-.companion-health { display: flex; align-items: center; gap: 0.6rem; margin-top: 0.3rem; }
-.companion-health i { flex: 1; height: 8px; border-radius: 4px; overflow: hidden; background: rgba(0, 0, 0, 0.5); }
-.companion-health b { display: block; height: 100%; background: #63c67a; }
-.companion-health[data-level="low"] b { background: #e8bf59; }
-.companion-health[data-level="bad"] b { background: #de6550; }
-.companion-items { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 0.3rem 1rem; }
-.companion-items li { display: flex; justify-content: space-between; gap: 0.5rem; padding: 0.3rem 0.7rem; border-radius: 8px; background: rgba(244, 241, 232, 0.08); }
+.dex-state[data-state="caught"] { color: var(--pick); }
+.mon .dex-stats div { display: grid; grid-template-columns: 8.2rem 1fr 3rem; align-items: center; gap: 0.7rem; padding: 0.3rem 0; border: 0; font-size: 1.35rem; }
+.dex-stats i { display: block; height: 0.6rem; border-radius: 1rem; background: var(--pick); }
+.dex-stats dd:first-of-type { border-radius: 1rem; background: rgba(255, 255, 255, 0.12); }
+.dex-facts { width: 100%; font-size: 1.35rem; line-height: 1.4; text-align: left; }
+.dex-facts h4 { margin-top: 1.1rem; color: var(--pick); font-size: 1.4rem; font-weight: 600; }
+.dex-facts p { margin-top: 0.4rem; }
+.mon .dex-facts li { margin-top: 0.4rem; padding: 0.5rem 0.75rem; font-size: 1.35rem; }

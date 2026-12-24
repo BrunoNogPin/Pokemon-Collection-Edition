@@ -7,7 +7,8 @@ import { useI18n } from '../domain/i18n';
 import type { Command } from '../domain/input';
 import type { AppSettings } from '../domain/settings';
 import { PokemonIcon } from './PokemonIcon';
-import { TypeBadge } from './TypeBadge';
+import { MonDetails } from './MonCard';
+import { themeStyle } from '../domain/theme';
 
 export interface PanelHandle { command: (command: Command) => void }
 
@@ -21,7 +22,6 @@ interface BankProps {
   onSavesChanged: () => void;
 }
 
-const GENDERS = ['♂', '♀', ''];
 const DRAG_DISTANCE = 6;
 const FLIP_MS = 650; // segurando em cima de uma seta, a caixa vira
 interface Panel { gameId: string; box: number }
@@ -48,6 +48,8 @@ export function BankPanel({ ref, settings, cards, gameId, onBack, onSavesChanged
   const [panels, setPanels] = useState<[Panel, Panel] | null>(null);
   const [saves, setSaves] = useState<Record<string, SavedBoxes>>({});
   const [cursor, setCursor] = useState<Cursor>({ side: 0, row: 'grid', index: 0 });
+  // Em janela baixa as caixas rolam: o escolhido fica sempre à vista.
+  useEffect(() => { document.querySelector(`[data-slot="${slotId(cursor)}"]`)?.scrollIntoView({ block: 'nearest' }); }, [cursor]);
   const [selected, setSelected] = useState<Group | null>(null);
   const [held, setHeld] = useState<Group | null>(null);
   const [pointer, setPointer] = useState<{ x: number; y: number } | null>(null);
@@ -343,7 +345,7 @@ export function BankPanel({ ref, settings, cards, gameId, onBack, onSavesChanged
         type="button"
         tabIndex={-1}
         data-slot={slotId(point)}
-        className={`${active ? 'is-active' : ''} ${marked ? 'is-selected' : ''} ${lifted ? 'is-lifted' : ''}`}
+        className={`slot ${active ? 'is-active' : ''} ${marked ? 'is-selected' : ''} ${lifted ? 'is-lifted' : ''}`}
         aria-pressed={marked}
         aria-label={pokemon ? `${pokemon.name} ${pokemon.level}` : t('emptySlot')}
         onPointerDown={(event: ReactPointerEvent) => {
@@ -355,7 +357,7 @@ export function BankPanel({ ref, settings, cards, gameId, onBack, onSavesChanged
         onContextMenu={event => { event.preventDefault(); if (held) setHeld(null); else clickSlot(point, { ctrlKey: false, metaKey: false, shiftKey: false, menu: true }); }}
         onClick={event => clickSlot(point, event)}
       >
-        {pokemon && <PokemonIcon pokemon={pokemon} />}
+        {pokemon && <><PokemonIcon pokemon={pokemon} /><small>{pokemon.level}</small></>}
         {active && held && !pointer && <Hand group={held} />}
       </button>
     );
@@ -364,7 +366,7 @@ export function BankPanel({ ref, settings, cards, gameId, onBack, onSavesChanged
   const side = (side: Side) => {
     const party = partyOf(panels[side]);
     return (
-      <div className={`bank-side ${cursor.side === side ? 'is-current' : ''}`} data-testid={`bank-${side}`}>
+      <div className={`panel bank-side ${cursor.side === side ? 'is-current' : ''}`} style={themeStyle(panels[side].gameId)} data-testid={`bank-${side}`}>
         {(['game', 'box'] as const).map(row => {
           const change = row === 'game' ? changeGame : changeBox;
           const point: Cursor = { side, row, index: 0 };
@@ -402,17 +404,16 @@ export function BankPanel({ ref, settings, cards, gameId, onBack, onSavesChanged
 
   return (
     // O clique não deixa o foco do navegador no botão: sobraria uma segunda moldura ao passar para o teclado.
-    <section className={`bank ${held ? 'is-holding' : ''}`} data-testid="bank" onMouseDown={event => event.preventDefault()}>
+    <section className={`bank ${held ? 'is-holding' : ''}`} data-testid="bank" aria-label={t('bankTitle')} onMouseDown={event => event.preventDefault()}>
       <PanelKeys ref={ref} onCommand={command} />
-      <h2>{t('bankTitle')}</h2>
       <div className="bank-sides">
         {side(0)}
-        <aside className="bank-mon" data-testid="bank-mon">
-          {shown ? <PokemonSummary pokemon={shown} /> : <p>{t(cursor.row === 'grid' || cursor.row === 'party' ? 'bankTip' : 'bankPickTip')}</p>}
+        <aside className="panel bank-mon" data-testid="bank-mon">
+          {shown ? <MonDetails mon={shown} /> : <p>{t(cursor.row === 'grid' || cursor.row === 'party' ? 'bankTip' : 'bankPickTip')}</p>}
         </aside>
         {side(1)}
       </div>
-      <p className="bank-status" role="status">
+      <p className="notice bank-status" role="status">
         {busy ? t('bankMoving') : status || (carried ? t('bankHolding', { pokemon: carried })
           : selected ? t('bankSelected', { count: String(selected.entries.length) }) : t('bankSafe'))}
       </p>
@@ -471,21 +472,6 @@ function BankMenu({ menu, onClose, onHover }: { menu: Menu; onClose: () => void;
         ))}
       </div>
     </div>
-  );
-}
-
-function PokemonSummary({ pokemon }: { pokemon: PokemonInfo }) {
-  const { t } = useI18n();
-  const facts = ([['nature', pokemon.nature], ['ability', pokemon.ability], ['heldItem', pokemon.item], ['trainer', pokemon.trainer]] as const).filter(([, value]) => value);
-  return (
-    <>
-      <PokemonIcon pokemon={pokemon} />
-      <h3>{pokemon.nickname}{pokemon.shiny && <span title="Shiny"> ✨</span>}</h3>
-      <p>{pokemon.name} {GENDERS[pokemon.gender ?? 2]} · {t('level')} {pokemon.level}</p>
-      {pokemon.types && <p className="type-row">{pokemon.types.map(type => <TypeBadge key={type} type={type} />)}</p>}
-      <dl>{facts.map(([key, value]) => <div key={key}><dt>{t(key)}</dt><dd>{value}</dd></div>)}</dl>
-      {pokemon.moves && <ul>{pokemon.moves.map(move => <li key={move}>{move}</li>)}</ul>}
-    </>
   );
 }
 

@@ -1,18 +1,23 @@
-import { useEffect, useImperativeHandle, useRef, useState, type Ref } from 'react';
-import { MenuView, moveIndex, type MenuItem } from '../components/MenuView';
+import { useEffect, useImperativeHandle, useMemo, useRef, useState, type Ref } from 'react';
+import { MenuList, moveIndex, SectionCards, type MenuItem, type Section } from '../components/MenuView';
+import { MonDetails } from '../components/MonCard';
+import { HintBar, keyNames, type Hint } from '../components/ui';
 import { isTextKey, useI18n, type TextKey } from '../domain/i18n';
-import { buttonName, type Command, type Device, type PadState } from '../domain/input';
+import { buttonName, tabStep, type Command, type Device, type PadState } from '../domain/input';
 import type { CompanionData, DexEntry } from '../domain/bridge';
 import type { EngineId, EngineOption } from './bridge';
-import { Companion } from './Companion';
+import { Bag, Boxes } from './BagAndBoxes';
 import { engineControls } from './engineControls';
 import { GameDex } from './GameDex';
+import { TeamSide, WildDetails, wildHere, type TeamTab } from './TeamSide';
 import {
   defaultConfig, defaultKeys, defaultPad, FILTERS, GAME_BUTTONS, keyName, rebind, SIZES,
   type Filter, type GameButton, type PadAction, type PlayerConfig, type Size,
 } from './config';
 
-type Page = 'main' | 'dex' | 'companion' | 'cheats' | 'settings' | 'controls' | 'video' | 'gameplay' | 'restart' | 'quit';
+type SettingsPage = 'video' | 'gameplay' | 'controls' | 'advanced';
+type ListPage = 'main' | 'cheats' | 'restart' | 'quit' | SettingsPage;
+type Page = ListPage | 'dex' | 'bag' | 'boxes';
 
 export interface MenuHandle {
   command: (command: Command) => void;
@@ -41,7 +46,6 @@ interface MenuProps {
   engine?: EngineMenu;
   device: Device;
   title: string;
-  backdrop: ImageBitmap | null;
   canResume: boolean;
   hasState: boolean;
   quickResume: boolean;
@@ -51,7 +55,9 @@ interface MenuProps {
   dex: { caught: Set<number>; seen: Set<number> } | null;
   /** Fichas da Pokédex deste jogo. */
   guide: () => Promise<DexEntry[] | null>;
+  /** Equipe, mochila, caixas e local; undefined enquanto carrega, null se não há jogo salvo. */
   companion: CompanionData | null | undefined;
+  /** O jogo informa onde o jogador está? */
   located: boolean;
   cheats: { id: string; on: boolean; note: string }[];
   onCheat: (id: string) => void;
@@ -65,11 +71,8 @@ interface MenuProps {
   onQuit: () => void;
 }
 
-/** De onde cada página é aberta: a página e o item. */
-const PARENT: Record<Page, [Page, string]> = {
-  main: ['main', 'resume'], dex: ['main', 'dex'], companion: ['main', 'companion'], cheats: ['main', 'cheats'], settings: ['main', 'settings'], restart: ['main', 'restart'],
-  quit: ['main', 'quit'], controls: ['settings', 'controls'], video: ['settings', 'video'], gameplay: ['settings', 'gameplay'],
-};
+/** Item do menu principal que abre cada página, quando não é o do próprio nome. */
+const OPENED_BY: Partial<Record<Page, string>> = { video: 'settings', gameplay: 'settings', controls: 'settings', advanced: 'settings' };
 const CAPTURE_MS = 5000;
 const ACTION_TEXT: Record<PadAction, TextKey | null> = {
   up: 'actUp', down: 'actDown', left: 'actLeft', right: 'actRight', menu: 'actMenu', fast: 'fastForward',
@@ -81,7 +84,7 @@ const FILTER_TEXT: Record<Filter, TextKey> = { sharp: 'filterSharp', smooth: 'fi
 const cycle = <T,>(values: readonly T[], current: T, step: number) => values[(values.indexOf(current) + step + values.length) % values.length];
 
 export function PauseMenu({
-  ref, config: given, engine, device, title, backdrop, canResume, hasState, quickResume, fast, fullscreen = false,
+  ref, config: given, engine, device, title, canResume, hasState, quickResume, fast, fullscreen = false,
   dex, guide, companion, located, cheats, onCheat, onChange = () => {}, onFullscreen = () => {}, onFast, onRestart, onSaveState, onLoadState, onClose, onQuit,
 }: MenuProps) {
   const { t } = useI18n();
@@ -92,7 +95,12 @@ export function PauseMenu({
   const [capturing, setCapturing] = useState<PadAction | null>(null);
   // Botões do controle já vistos soltos: só um aperto novo conta na captura.
   const released = useRef(false);
-  const dexView = useRef<{ command: (command: Command) => void }>(null);
+  const view = useRef<{ command: (command: Command) => void }>(null);
+  const [tab, setTab] = useState<TeamTab>('party');
+  /** Pokémon escolhido no lado esquerdo; null com a seleção no menu. */
+  const [mon, setMon] = useState<number | null>(null);
+  const [detailed, setDetailed] = useState(false);
+  const [entries, setEntries] = useState<DexEntry[] | null>(null);
   const family = device === 'keyboard' ? 'xbox' : device;
 
   useEffect(() => {
@@ -102,11 +110,14 @@ export function PauseMenu({
     return () => window.clearTimeout(timer);
   }, [capturing]);
 
+  useEffect(() => { if (tab === 'here' && !entries) void guide().then(next => setEntries(next ?? [])); }, [tab, entries, guide]);
+  const wild = useMemo(() => wildHere(companion, entries), [companion, entries]);
+  const openTab = (next: TeamTab) => { setTab(next); setMon(null); setDetailed(false); };
+
   const open = (next: Page, at = 0) => { setPage(next); setIndex(at); };
   const back = () => {
     if (page === 'main') { onClose(); return; }
-    const [parent, id] = PARENT[page];
-    open(parent, Math.max(0, pages[parent]().findIndex(item => item.id === id)));
+    open('main', Math.max(0, pages.main().findIndex(item => item.id === (OPENED_BY[page] ?? page))));
   };
   const optionItems = (name: EngineOption['page']): MenuItem[] => (engine?.options ?? []).filter(option => option.page === name).map(option => {
     const label = `opt_${option.id}`;
@@ -119,33 +130,26 @@ export function PauseMenu({
   });
   const backItem: MenuItem = { id: 'back', label: t('back'), confirm: back };
 
-  const pages: Record<Page, () => MenuItem[]> = {
+  const pages: Record<ListPage, () => MenuItem[]> = {
     main: () => [
       { id: 'resume', icon: 'resume', label: t('resume'), disabled: !canResume, confirm: onClose },
-      { id: 'save-state', icon: 'save', label: t('saveState'), disabled: !canResume, confirm: onSaveState },
-      { id: 'load-state', icon: 'load', label: t('loadState'), value: hasState ? undefined : t('stateEmpty'), dim: !hasState, disabled: !canResume, confirm: onLoadState },
+      { id: 'bag', icon: 'bag', label: t('compBag'), disabled: !canResume, confirm: () => open('bag') },
+      { id: 'boxes', icon: 'boxes', label: t('compBoxes'), disabled: !canResume, confirm: () => open('boxes') },
       { id: 'dex', icon: 'dex', label: 'Pokédex', value: dex ? String(dex.caught.size) : undefined, disabled: !dex, confirm: () => open('dex') },
-      { id: 'companion', icon: 'companion', label: 'Companion', disabled: !canResume, confirm: () => open('companion') },
-      { id: 'cheats', icon: 'cheats', label: t('cheats'), value: activeCheats > 0 ? String(activeCheats) : undefined, disabled: cheats.length === 0, confirm: () => open('cheats') },
+      { id: 'save-state', group: true, icon: 'save', label: t('saveState'), disabled: !canResume, confirm: onSaveState },
+      { id: 'load-state', icon: 'load', label: t('loadState'), value: hasState ? undefined : t('stateEmpty'), dim: !hasState, disabled: !canResume, confirm: onLoadState },
       { id: 'fast', icon: 'fast', label: t('fastForward'), value: t(fast ? 'on' : 'off'), confirm: onFast },
-      { id: 'settings', icon: 'settings', label: t('settings'), confirm: () => open('settings') },
+      { id: 'cheats', icon: 'cheats', label: t('cheats'), value: activeCheats > 0 ? String(activeCheats) : undefined, disabled: cheats.length === 0, confirm: () => open('cheats') },
+      { id: 'settings', group: true, icon: 'settings', label: t('settings'), confirm: () => open('video') },
       { id: 'restart', icon: 'restart', label: t('restartGame'), disabled: !canResume, confirm: () => open('restart') },
       { id: 'quit', icon: 'quit', label: t('quitGame'), confirm: () => (canResume ? open('quit') : onQuit()) },
     ],
-    dex: () => [],
-    companion: () => [],
     cheats: () => [
       ...cheats.map(({ id, on }): MenuItem => ({ id, label: t(`cheat_${id}` as TextKey), value: t(on ? 'on' : 'off'), change: () => onCheat(id) })),
       backItem,
     ],
-    settings: () => [
-      { id: 'controls', label: t('controls'), confirm: () => open('controls') },
-      { id: 'video', label: t('video'), confirm: () => open('video') },
-      ...(engine?.options.some(option => option.page === 'gameplay') ? [{ id: 'gameplay', label: t('gameplay'), confirm: () => open('gameplay') }] : []),
-      ...(engine ? [{ id: 'advanced', label: t('optAdvanced'), confirm: engine.onAdvanced }] : []),
-      backItem,
-    ],
-    gameplay: () => [...optionItems('gameplay'), backItem],
+    gameplay: () => optionItems('gameplay'),
+    advanced: () => [{ id: 'open-advanced', label: t('optAdvanced'), confirm: () => engine?.onAdvanced() }],
     restart: () => [backItem, { id: 'confirm-restart', label: t('restartGame'), confirm: onRestart }],
     quit: () => [backItem, { id: 'confirm-quit', label: t('quitGame'), confirm: onQuit }],
     video: () => {
@@ -153,7 +157,6 @@ export function PauseMenu({
         { id: 'fullscreen', label: t('optWindow'), confirm: engine.onFullscreen },
         { id: 'volume', label: t('volume'), value: `${engine.volume}%`, change: step => engine.onVolume(Math.min(100, Math.max(0, engine.volume + step * 10))) },
         ...optionItems('video'),
-        backItem,
       ];
       const size = (step: number) => onChange({ ...config, size: cycle(SIZES, config.size, step) });
       const filter = (step: number) => onChange({ ...config, filter: cycle(FILTERS, config.filter, step) });
@@ -163,7 +166,6 @@ export function PauseMenu({
         { id: 'backdrop', label: t('sides'), value: t(config.backdrop ? 'sidesBlur' : 'sidesBlack'), change: () => onChange({ ...config, backdrop: !config.backdrop }) },
         { id: 'filter', label: t('filter'), value: t(FILTER_TEXT[config.filter]), change: filter },
         { id: 'volume', label: t('volume'), value: `${config.volume}%`, change: step => onChange({ ...config, volume: Math.min(100, Math.max(0, config.volume + step * 10)) }) },
-        backItem,
       ];
     },
     controls: () => {
@@ -173,7 +175,6 @@ export function PauseMenu({
         { id: 'fast', label: t('fastForward'), value: device === 'keyboard' ? '← Shift' : buttonName(device, 7) },
         ...(engine.id === 'ds' ? [{ id: 'touch', label: t('optTouch'), value: t(device === 'keyboard' ? 'optTouchMouse' : 'optTouchPad', device === 'keyboard' ? {} : { press: buttonName(device, 6) }) }] : []),
         { id: 'remap', label: t('optRemap'), confirm: engine.onAdvanced },
-        backItem,
       ];
       const actions: PadAction[] = editing === 'keyboard' ? [...GAME_BUTTONS] : [...GAME_BUTTONS, 'fast', 'menu'];
       return [
@@ -187,12 +188,21 @@ export function PauseMenu({
           confirm: () => setCapturing(action),
         })),
         { id: 'reset', label: t('resetControls'), confirm: () => onChange(editing === 'keyboard' ? { ...config, keys: { ...defaultKeys } } : { ...config, pad: { ...defaultPad } }) },
-        backItem,
       ];
     },
   };
   const activeCheats = cheats.filter(cheat => cheat.on).length;
-  const items = pages[page]();
+  const sections: Section<SettingsPage>[] = [
+    { id: 'video', icon: 'video', label: t('video'), hint: t('videoHint') },
+    ...(engine?.options.some(option => option.page === 'gameplay') ? [{ id: 'gameplay' as const, icon: 'dex' as const, label: t('gameplay'), hint: t('gameplayHint') }] : []),
+    { id: 'controls', icon: 'controls', label: t('controls'), hint: t('controlsHint') },
+    ...(engine ? [{ id: 'advanced' as const, icon: 'settings' as const, label: t('advanced'), hint: t('advancedHint') }] : []),
+  ];
+  const section = sections.findIndex(item => item.id === page);
+  const openSection = (step: number) => open(sections[(section + step + sections.length) % sections.length].id);
+  const own = page === 'dex' || page === 'bag' || page === 'boxes';
+  const items = own ? [] : pages[page]();
+  const team = tab === 'party' ? companion?.party ?? [] : wild;
   const activate = (item: MenuItem) => {
     if (item.disabled) return;
     if (item.confirm) item.confirm();
@@ -202,9 +212,21 @@ export function PauseMenu({
   useImperativeHandle(ref, () => ({
     command(command) {
       if (capturing) return;
-      if (page === 'dex' || page === 'companion') { dexView.current?.command(command); return; }
+      if (own) { view.current?.command(command); return; }
+      const step = tabStep(command);
+      if (step && page === 'main') { openTab(tab === 'party' ? 'here' : 'party'); return; }
+      if (step && section >= 0) { openSection(step); return; }
+      if (page === 'main' && mon !== null) {
+        const next = moveIndex(command, mon, team.length);
+        if (next !== undefined) setMon(next);
+        else if (command === 'confirm') setDetailed(true);
+        else if (command === 'right' || (command === 'back' && detailed)) { if (!detailed || command === 'right') setMon(null); setDetailed(false); }
+        else if (command === 'back') onClose();
+        return;
+      }
+      if (page === 'main' && command === 'left' && team.length > 0) { setMon(0); return; }
       const item = items[index];
-      const next = moveIndex(command, index, items.length, page === 'main');
+      const next = moveIndex(command, index, items.length);
       if (next !== undefined) setIndex(next);
       else if (command === 'left') item?.change?.(-1);
       else if (command === 'right') item?.change?.(1);
@@ -231,48 +253,52 @@ export function PauseMenu({
     },
   }));
 
-  if (page === 'dex' && dex) {
-    return <div className="player-dex"><Backdrop picture={backdrop} /><GameDex ref={dexView} title={title} dex={dex} guide={guide} device={device} onBack={back} /></div>;
-  }
-  if (page === 'companion') {
-    return <div className="player-dex"><Backdrop picture={backdrop} /><Companion ref={dexView} title={title} data={companion} guide={guide} located={located} device={device} onBack={back} /></div>;
-  }
-  const headings: Record<Exclude<Page, 'main' | 'dex' | 'companion'>, TextKey> = { gameplay: 'gameplay', cheats: 'cheats', settings: 'settings', controls: 'controls', video: 'video', restart: 'restartGame', quit: 'quitGame' };
-  const heading = page === 'main' || page === 'dex' ? title : t(headings[page]);
+  if (page === 'dex' && dex) return <GameDex ref={view} dex={dex} guide={guide} device={device} onBack={back} />;
+  if (page === 'bag') return <Bag ref={view} data={companion} device={device} onBack={back} />;
+  if (page === 'boxes') return <Boxes ref={view} data={companion} device={device} onBack={back} />;
+  if (own) return null;
+
   const cheat = page === 'cheats' ? cheats[index] : undefined;
   // No GBA, um ponto guardado só serve no mesmo formato de imagem: ao mudá-lo, o jogo volta ao último save.
   const format = engine?.id === 'gba' ? engine.options.find(option => option.id === 'widescreen') : undefined;
   const fromSave = format !== undefined && (format.value !== format.saved || items[index]?.id === 'widescreen');
+  const headings: Record<Exclude<ListPage, 'main'>, TextKey> = { gameplay: 'gameplay', cheats: 'cheats', controls: 'controls', video: 'video', advanced: 'advanced', restart: 'restartGame', quit: 'quitGame' };
+  const tabKeys = keyNames(device, [4, 5], ['Q', 'E']);
+  const select: Hint = { keys: keyNames(device, [0], ['Enter']), label: t('navSelect') };
+  const close: Hint = { keys: keyNames(device, [1], ['Esc']), label: t(page === 'main' ? detailed ? 'back' : 'navResume' : 'back'), onClick: () => (detailed ? setDetailed(false) : back()) };
+  const hints: Hint[] = section >= 0 ? [{ keys: tabKeys, label: t('navPage') }, { keys: ['←', '→'], label: t('navChange') }, select, close]
+    : page !== 'main' ? [select, close]
+      : mon === null ? [{ keys: tabKeys, label: t('navTeam') }, ...(team.length > 0 ? [{ keys: ['←'], label: t('navMons') }] : []), select, close]
+        : [{ keys: tabKeys, label: t('navTeam') }, { keys: ['→'], label: t('navMenu') }, ...(detailed ? [] : [{ keys: select.keys, label: t('navDetails') }]), close];
+  const inDetail = page === 'main' && detailed && mon !== null;
   return (
-    <MenuView
-      testId="pause-menu"
-      page={page}
-      title={heading}
-      aside={t('paused')}
-      note={page === 'quit' ? t(quickResume ? 'quitResume' : 'quitWarning') : page === 'restart' ? t('quitWarning') : undefined}
-      status={fromSave ? t('optFromSave') : page === 'cheats' ? cheat?.note ?? t(engine ? 'optReopen' : 'cheatsNote') : engine?.changed || page === 'gameplay' ? t('optReopen') : undefined}
-      items={items}
-      index={index}
-      grid={page === 'main'}
-      device={device}
-      backLabel={t(page === 'main' ? 'resume' : 'back')}
-      onIndex={position => { if (!capturing) setIndex(position); }}
-      onActivate={item => { if (!capturing) activate(item); }}
-    >
-      <Backdrop picture={backdrop} />
-    </MenuView>
+    <section className="menu" data-testid="pause-menu" data-page={page} data-narrow={page === 'main' || page === 'restart' || page === 'quit'}>
+      {section >= 0
+        ? <div className="menu-side"><h2 className="side-title">{t('settings')}</h2><SectionCards sections={sections} open={sections[section].id} focused={false} onOpen={id => { if (!capturing) open(id); }} /></div>
+        : (
+          <TeamSide
+            tab={tab} data={companion} wild={wild} index={mon} keys={tabKeys} onTab={openTab}
+            empty={!located ? 'compNoPlace' : !companion?.location ? 'compUnknownPlace' : entries ? 'compNoWild' : 'bankMoving'}
+            onPick={position => { if (page !== 'main') return; setMon(position); setDetailed(true); }}
+          />
+        )}
+      <div className="menu-content">
+        {inDetail
+          ? <div className="panel mon-panel" data-testid="mon-details">{tab === 'party' ? companion?.party[mon] && <MonDetails mon={companion.party[mon]} /> : wild[mon] && <WildDetails wild={wild[mon]} />}</div>
+          : (
+            <MenuList
+              title={page === 'main' ? 'Menu' : t(headings[page])}
+              aside={title}
+              note={page === 'quit' ? t(quickResume ? 'quitResume' : 'quitWarning') : page === 'restart' ? t('quitWarning') : undefined}
+              status={fromSave ? t('optFromSave') : page === 'cheats' ? cheat?.note ?? t(engine ? 'optReopen' : 'cheatsNote') : engine?.changed || page === 'gameplay' ? t('optReopen') : undefined}
+              items={items}
+              index={page === 'main' && mon !== null ? null : index}
+              onIndex={position => { if (!capturing) { setIndex(position); setMon(null); } }}
+              onActivate={item => { if (!capturing) activate(item); }}
+            />
+          )}
+      </div>
+      <HintBar hints={hints} device={device} />
+    </section>
   );
-}
-
-/** Desfoque barato: a imagem do jogo reduzida a poucos pixels e ampliada com suavização. */
-function Backdrop({ picture }: { picture: ImageBitmap | null }) {
-  const canvas = useRef<HTMLCanvasElement>(null);
-  useEffect(() => {
-    const context = canvas.current?.getContext('2d');
-    if (!context) return;
-    context.clearRect(0, 0, 16, 9);
-    context.imageSmoothingQuality = 'high';
-    if (picture) context.drawImage(picture, 0, 0, 16, 9);
-  }, [picture]);
-  return <canvas ref={canvas} className="menu-backdrop" width={16} height={9} />;
 }

@@ -25,7 +25,7 @@ test.beforeEach(async ({ page }) => {
     Object.assign(window, {
       calls,
       launcher: {
-        resumable: async () => [], onPrepareProgress: () => () => {}, listMusic: async () => [], onGameClosed: () => () => {}, applyWindow: async () => true, setScale: (percent: number) => { calls.push({ scale: percent }); },
+        resumable: async () => [], onPrepareProgress: () => () => {}, listMusic: async () => [], onGameClosed: () => () => {}, applyWindow: async () => true,
         library: async () => ({ engines: [], roms: { emerald: 'C:\\e.gba' } }),
         trainers: async () => { const { launcher: _, ...games } = structuredClone(saves); return games; },
         boxes: async ({ gameId }: { gameId: string }) => structuredClone(saves[gameId]),
@@ -182,11 +182,14 @@ test('arrasta com o mouse, marca vários e troca de caixa', async ({ page }) => 
 });
 
 test('muda o tamanho da interface pelo teclado e pelas configurações', async ({ page }) => {
-  const scales = () => page.evaluate(() => (window as unknown as { calls: { scale?: number }[] }).calls.flatMap(call => call.scale ?? []));
+  const size = (percent: number) => expect.poll(() => page.evaluate(() => parseFloat(getComputedStyle(document.documentElement).fontSize)))
+    .toBeCloseTo(((page.viewportSize()?.width ?? 0) / 120) * (percent / 100), 0);
+  await page.setViewportSize({ width: 1920, height: 1080 });
   await page.keyboard.press('Control+=');
   await page.keyboard.press('Control+=');
+  await size(120);
   await page.keyboard.press('Control+-');
-  await expect.poll(async () => (await scales()).slice(-4)).toEqual([100, 110, 120, 110]);
+  await size(110);
   await page.keyboard.press('Control+0');
-  await expect.poll(async () => (await scales()).at(-1)).toBe(100);
+  await size(100);
 });

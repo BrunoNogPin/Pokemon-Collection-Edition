@@ -54,8 +54,8 @@ const inApp = `$p.Path -like '${app.replaceAll("'", "''")}\\*'`;
 const gameInFront = () => powershell(`${IN_FRONT}${inApp}`) === 'True';
 /** Aperta Esc, só se o jogo desta cópia estiver na frente. */
 const escape = () => powershell(`${IN_FRONT}if(${inApp}){[K]::keybd_event(27,1,0,0);Start-Sleep -Milliseconds 110;[K]::keybd_event(27,1,2,0);'ok'}else{'sem foco: '+$p.ProcessName}`);
-/** Foto da tela inteira, só se o jogo desta cópia estiver na frente. */
-const photo = name => { const file = path.join(work, `${gameId}-${name}.png`); console.log(`foto  ${powershell(`${IN_FRONT}if(${inApp}){Add-Type -A System.Windows.Forms,System.Drawing;$b=[Windows.Forms.Screen]::PrimaryScreen.Bounds;$m=New-Object Drawing.Bitmap $b.Width,$b.Height;[Drawing.Graphics]::FromImage($m).CopyFromScreen(0,0,0,0,$m.Size);$m.Save('${file.replaceAll("'", "''")}');'${file.replaceAll("'", "''")}'}else{'sem foco'}`)}`); };
+/** Foto da tela inteira, só se o jogo desta cópia (ou o menu por cima dele) estiver na frente. */
+const photo = (name, menu = false) => { const file = path.join(work, `${gameId}-${name}.png`); console.log(`foto  ${powershell(`${IN_FRONT}if(${menu ? `$p.Id -eq ${electron.process().pid}` : inApp}){Add-Type -A System.Windows.Forms,System.Drawing;$b=[Windows.Forms.Screen]::PrimaryScreen.Bounds;$m=New-Object Drawing.Bitmap $b.Width,$b.Height;[Drawing.Graphics]::FromImage($m).CopyFromScreen(0,0,0,0,$m.Size);$m.Save('${file.replaceAll("'", "''")}');'${file.replaceAll("'", "''")}'}else{'sem foco'}`)}`); };
 const running = () => Number(powershell(`@(Get-Process|?{${inApp.replaceAll('$p.', '$_.')}}).Count`));
 
 const { _electron } = require('playwright');
@@ -113,11 +113,23 @@ try {
   await menu.waitForTimeout(1200);
   const fullscreen = await menu.evaluate(() => window.innerWidth === screen.width && window.innerHeight === screen.height);
   check('tela cheia', fullscreen);
-  await shot(menu, 'menu');
+  if (overlay) photo('menu', true); // com o jogo parado atrás
+  else await shot(menu, 'menu');
+  const team = menu.getByTestId('team');
+  await press(menu, 5);
+  check('RB mostra os Pokémon da área', await until(async () => await team.getAttribute('data-tab') === 'here', 2000));
+  await menu.waitForTimeout(2500);
+  console.log(`--    área: ${(await team.innerText()).replaceAll('\n', ' ').slice(0, 220)}`);
+  await shot(menu, 'area');
+  await press(menu, 4);
+  await press(menu, 14);
+  await press(menu, 0);
+  check('ficha de quem está na equipe', await menu.getByTestId('mon-details').isVisible() || await team.locator('.card').count() === 0);
+  await press(menu, 15);
   const active = () => menu.evaluate(() => document.querySelector('.menu .is-active')?.dataset.item);
-  const go = async id => { for (let step = 0; step < 12; step++) { if (await active() === id) return true; await press(menu, 15); } return false; };
+  const go = async id => { for (let step = 0; step < 12; step++) { if (await active() === id) return true; await press(menu, 13); } return false; };
   const disabled = async id => await menu.locator(`[data-item="${id}"]`).getAttribute('aria-disabled') === 'true';
-  for (const [id, view] of [['companion', 'companion'], ['dex', 'dex']]) {
+  for (const [id, view] of [['bag', 'bag'], ['boxes', 'boxes'], ['dex', 'dex']]) {
     if (await disabled(id)) { console.log(`--    ${id} indisponível (sem jogo salvo?)`); continue; }
     check(`controle chega em ${id}`, await go(id));
     await press(menu, 0);
@@ -137,10 +149,9 @@ try {
     check('menu abre depois de salvar', await reopenMenu());
     if (!title) { // no 3DS não há configurações que peçam para reabrir
       const option = process.argv[4] ?? ((await menu.evaluate(() => window.overlay.info())).engine === 'gba' ? 'lcd' : 'smooth');
-      await click('settings', 'video');
+      await click('settings');
       await menu.locator(`[data-item="${option}"]`).click();
       await shot(menu, 'mudanca');
-      await press(menu, 1);
       await press(menu, 1);
       await click('resume');
       check('jogo reabre com a mudança', await until(async () => !await menuShown(), 22_000) && await until(gameInFront, 5000) && running() === 1);
@@ -151,7 +162,6 @@ try {
   }
   check('controle chega em fechar', await go('quit'));
   await press(menu, 0);
-  await press(menu, 15);
   await press(menu, 13);
   if (await active() !== 'confirm-quit') await menu.locator('[data-item=confirm-quit]').hover();
   await press(menu, 0).catch(() => {}); // a janela do jogo pode fechar antes de o botão ser solto

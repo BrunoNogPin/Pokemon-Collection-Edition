@@ -1,8 +1,7 @@
-const { contextBridge, ipcRenderer, webFrame } = require('electron');
+const { contextBridge, ipcRenderer } = require('electron');
 
 // Ponte restrita: só estas ações ficam disponíveis para a interface.
 contextBridge.exposeInMainWorld('launcher', {
-  setScale: percent => { if (Number.isFinite(percent)) webFrame.setZoomFactor(Math.min(2, Math.max(0.5, percent / 100))); },
   toggleFullscreen: () => ipcRenderer.invoke('window:toggle-fullscreen'),
   applyWindow: graphics => ipcRenderer.invoke('window:apply', graphics),
   chooseRom: () => ipcRenderer.invoke('dialog:choose-rom'),

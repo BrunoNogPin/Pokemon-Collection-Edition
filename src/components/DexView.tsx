@@ -1,12 +1,13 @@
 import { useEffect, useImperativeHandle, useMemo, useRef, useState, type ReactNode, type Ref } from 'react';
 import type { DexEntry, DexEvolution } from '../domain/bridge';
 import { filterDex, initial, NO_FILTERS, ORDERS, placeKey, STATUSES, type DexArea, type DexFilters, type DexSpecies } from '../domain/dex';
-import { isTextKey, useI18n } from '../domain/i18n';
-import { buttonName, type Command, type Device } from '../domain/input';
+import { isTextKey, useI18n, type TextKey } from '../domain/i18n';
+import { type Command, type Device } from '../domain/input';
+import { keyNames } from './ui';
 import { SpeciesIcon } from './PokemonIcon';
 import { TypeBadge, typeNames } from './TypeBadge';
 
-const STATS = ['PS', 'ATK', 'DEF', 'SpA', 'SpD', 'SPE'];
+const STATS: TextKey[] = ['statHp', 'statAttack', 'statDefense', 'statSpAttack', 'statSpDefense', 'statSpeed'];
 const MAX_STAT = 180;
 const STATUS_TEXT = { all: 'dexAll', caught: 'dexCaught', seen: 'dexSeen', missing: 'dexMissing', unseen: 'dexUnseen' } as const;
 const ORDER_TEXT = { number: 'orderNumber', name: 'orderName', heavy: 'orderHeavy', light: 'orderLight', tall: 'orderTall', short: 'orderShort' } as const;
@@ -14,7 +15,7 @@ const NO_AREAS: DexArea[] = [];
 
 interface DexProps {
   ref: Ref<{ command: (command: Command) => void }>;
-  title: string;
+  title?: string;
   list: DexSpecies[];
   /** Listas do jogo, a primeira aberta por padrão; sem elas, mostra todos os da lista. */
   areas?: DexArea[];
@@ -86,6 +87,12 @@ export function DexView({ ref, title, list, areas = NO_AREAS, scopes, scope, onS
   const columnsOf = (element: HTMLElement | null) => (element ? getComputedStyle(element).gridTemplateColumns.split(' ').length : 1);
   const active = JSON.stringify(filters) !== JSON.stringify(NO_FILTERS);
 
+  const stepScope = (step: number) => {
+    if (!scopes) return;
+    const next = scopes.findIndex(item => item.id === scope) + step;
+    available[0].choose(scopes[(next + scopes.length) % scopes.length].id);
+  };
+
   useImperativeHandle(ref, () => ({
     command(command) {
       const stepFor = (columns: number) => ({ left: -1, right: 1, up: -columns, down: columns })[command as string];
@@ -96,11 +103,7 @@ export function DexView({ ref, title, list, areas = NO_AREAS, scopes, scope, onS
         else if (step && open.index + step >= 0 && open.index + step < opened.options.length) setOpen({ ...open, index: open.index + step });
         return;
       }
-      if ((command === 'boxPrevious' || command === 'boxNext') && scopes && scope && onScope) {
-        const next = scopes.findIndex(item => item.id === scope) + (command === 'boxNext' ? 1 : -1);
-        available[0].choose(scopes[(next + scopes.length) % scopes.length].id);
-        return;
-      }
+      if ((command === 'boxPrevious' || command === 'boxNext') && scopes) { stepScope(command === 'boxNext' ? 1 : -1); return; }
       if (focus >= 0) {
         if (command === 'left' || command === 'right') setFocus((focus + (command === 'left' ? -1 : 1) + available.length) % available.length);
         else if (command === 'confirm') show(available[Math.min(focus, available.length - 1)]);
@@ -115,18 +118,16 @@ export function DexView({ ref, title, list, areas = NO_AREAS, scopes, scope, onS
       else if (step && now + step >= 0 && now + step < shown.length) setIndex(now + step);
     },
   }));
-  const backName = device === 'keyboard' ? 'Esc' : buttonName(device, 1);
 
   return (
     <section className="dex" data-testid="dex">
+      <div className="panel">
       <header>
-        <h2>{title}</h2>
-        <strong data-testid="dex-count">{caught}/{numbered.length}</strong>
-        <progress max={Math.max(1, numbered.length)} value={caught} />
-        <span className="dex-seen">{t('dexSeenCount', { count: caught + count('seen') })}</span>
-        <button type="button" tabIndex={-1} onClick={onBack}>{backName}: {t('back')}</button>
+        <h2>{title ?? 'Pokédex'}</h2>
+        <span><b data-testid="dex-count">{caught}/{numbered.length}</b> · {t('dexSeenCount', { count: caught + count('seen') })}</span>
       </header>
       <div className="dex-filters" role="toolbar" aria-label={t('hintFilters')}>
+        {scopes && <button type="button" tabIndex={-1} className="key" aria-hidden="true" onClick={() => stepScope(-1)}>{keyNames(device, [6], ['Q'])[0]}</button>}
         {available.map((filter, position) => (
           <div key={filter.id}>
             <button
@@ -136,6 +137,7 @@ export function DexView({ ref, title, list, areas = NO_AREAS, scopes, scope, onS
             >
               <small>{filter.label}</small> {filter.options.find(option => option.id === filter.value)?.label ?? '—'}
             </button>
+            {filter.id === 'scope' && <button type="button" tabIndex={-1} className="key" aria-hidden="true" onClick={() => stepScope(1)}>{keyNames(device, [7], ['E'])[0]}</button>}
             {open && opened?.id === filter.id && (
               <div ref={options} className="dex-options" role="listbox" aria-label={filter.label} data-count={filter.options.length > 9 ? 'many' : 'few'}>
                 {filter.options.map((option, optionIndex) => (
@@ -151,12 +153,11 @@ export function DexView({ ref, title, list, areas = NO_AREAS, scopes, scope, onS
         {active && <button type="button" tabIndex={-1} className="dex-clear" onClick={() => change(NO_FILTERS)}>✕ {t('dexClear')}</button>}
       </div>
       {note && <p className="dex-note">{note}</p>}
-      <div className="dex-body" onClick={() => { setOpen(null); setFocus(-1); }}>
-        <ul ref={grid} className="dex-grid">
+        <ul ref={grid} className="dex-grid" onClick={() => { setOpen(null); setFocus(-1); }}>
           {shown.map((item, position) => (
             <li key={item.species}>
               <button
-                type="button" tabIndex={-1} data-state={item.state} className={item === chosen ? 'is-active' : ''}
+                type="button" tabIndex={-1} data-state={item.state} className={`slot ${item === chosen ? 'is-active' : ''}`}
                 title={item.name} aria-label={`${item.number} ${item.name}`} onClick={() => setIndex(position)}
               >
                 <SpeciesIcon species={item.species} name={item.name} />
@@ -166,17 +167,17 @@ export function DexView({ ref, title, list, areas = NO_AREAS, scopes, scope, onS
           ))}
           {shown.length === 0 && <li className="dex-empty">{t('dexEmpty')}</li>}
         </ul>
+      </div>
         {chosen && (
-          <aside className="dex-entry" data-testid="dex-entry">
+          <aside className="panel mon" data-testid="dex-entry">
             <SpeciesIcon species={chosen.species} name={chosen.name} />
             <h3>#{chosen.number} {chosen.name}</h3>
             <p className="dex-state" data-state={chosen.state}>{t(chosen.state === 'caught' ? 'dexIsCaught' : chosen.state === 'seen' ? 'dexIsSeen' : 'dexIsMissing')}</p>
-            {chosen.height ? <p className="dex-size">{(chosen.height / 100).toLocaleString(language)} m · {((chosen.weight ?? 0) / 10).toLocaleString(language)} kg</p> : null}
+            {chosen.height ? <p>{(chosen.height / 100).toLocaleString(language)} m · {((chosen.weight ?? 0) / 10).toLocaleString(language)} kg</p> : null}
             {entry && entry.species === chosen.species && <EntryFacts entry={entry} />}
             {children}
           </aside>
         )}
-      </div>
     </section>
   );
 }
@@ -188,7 +189,7 @@ function EntryFacts({ entry }: { entry: DexEntry }) {
       <p className="type-row">{entry.types.map(type => <TypeBadge key={type} type={type} />)}</p>
       <dl className="dex-stats">
         {entry.stats.map((value, index) => (
-          <div key={STATS[index]}><dt>{STATS[index]}</dt><dd><i style={{ width: `${Math.min(100, (value / MAX_STAT) * 100)}%` }} /></dd><dd>{value}</dd></div>
+          <div key={STATS[index]}><dt>{t(STATS[index])}</dt><dd><i style={{ width: `${Math.min(100, (value / MAX_STAT) * 100)}%` }} /></dd><dd>{value}</dd></div>
         ))}
       </dl>
       {(entry.from || entry.evolutions.length > 0) && (

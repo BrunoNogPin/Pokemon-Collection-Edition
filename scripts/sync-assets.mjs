@@ -181,3 +181,20 @@ if ((await readdir(spritesDir)).length < 800) {
   await copyFile(path.join(icons, 'egg.png'), path.join(spritesDir, 'egg.png'));
   await copyFile(path.join(icons, 'unknown.png'), path.join(spritesDir, 'unknown.png'));
 }
+
+// Ícones dos itens (mochila), com o nome que domain/items.ts calcula: items/potion.png, items/poke-ball.png.
+const SHORT_NAMES = new Set(['ball', 'gem', 'plate', 'flute', 'incense', 'shard', 'fossil']);
+const itemsDir = path.join(root, 'public', 'items');
+await mkdir(itemsDir, { recursive: true });
+if ((await readdir(itemsDir)).length < 800) {
+  const source = path.join(root, 'node_modules', 'pokesprite-images', 'items');
+  for (const folder of await readdir(source, { withFileTypes: true })) {
+    if (!folder.isDirectory()) continue;
+    for (const file of await readdir(path.join(source, folder.name))) {
+      // Nestas pastas o arquivo só tem a primeira parte do nome ("master", "draco").
+      const name = SHORT_NAMES.has(folder.name) && !file.includes(folder.name) ? file.replace('.png', `-${folder.name}.png`) : file;
+      if (folder.name !== 'tm' && folder.name !== 'hm') await copyFile(path.join(source, folder.name, file), path.join(itemsDir, name));
+    }
+  }
+  for (const kind of ['tm', 'hm']) await copyFile(path.join(source, kind, 'normal.png'), path.join(itemsDir, `${kind}.png`));
+}

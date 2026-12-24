@@ -50,7 +50,7 @@ test('alterna entre Jogos e Bank pelo atalho B', async ({ page }) => {
   await expect(page.getByTestId('bank')).toBeHidden();
   await page.keyboard.press('b');
   await expect(page.getByTestId('bank')).toBeVisible();
-  await page.getByRole('button', { name: 'Jogos', exact: true }).click();
+  await page.getByRole('tab', { name: 'Jogos', exact: true }).click();
   await expect(page.getByTestId('details')).toBeVisible();
   await page.keyboard.press('b');
   await expect(page.getByTestId('bank')).toBeVisible();
@@ -133,7 +133,7 @@ test('controle: Start entra no launcher e navega nas Configurações', async ({ 
   await expect(page.getByTestId('hints')).toHaveAttribute('data-device', 'xbox');
   await tap(9);
   await expect(page.getByTestId('settings')).toBeVisible();
-  await tap(13); // Idioma
+  for (let step = 0; step < 3; step++) await tap(13); // Idioma
   await tap(0);
   await expect(page.getByTestId('settings')).toHaveAttribute('data-page', 'language');
   await tap(13); // English

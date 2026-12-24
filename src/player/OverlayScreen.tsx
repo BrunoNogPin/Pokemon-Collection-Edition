@@ -3,18 +3,10 @@ import type { CompanionData, DexEntry } from '../domain/bridge';
 import { LanguageContext, translate, type TextKey } from '../domain/i18n';
 import { connectedPads, keyboardCommand, PadReader, type Device } from '../domain/input';
 import type { EngineCheat, EngineOption, OverlayInfo } from './bridge';
+import { themeStyle } from '../domain/theme';
 import { PauseMenu, type MenuHandle } from './PauseMenu';
 
 interface Opened { fast: boolean; volume: number; hasState: boolean; options: EngineOption[]; cheats: EngineCheat[]; /** O Quick Resume vai guardar o ponto ao fechar? */ keep: boolean; }
-
-/** As cores do jogo, já reduzidas pela ponte a 16 × 9 pontos, viram o fundo desfocado. */
-function backdropOf(colors: string): Promise<ImageBitmap> | null {
-  const bytes = colors.match(/../g)?.map(value => parseInt(value, 16)) ?? [];
-  if (bytes.length !== 16 * 9 * 3) return null;
-  const image = new ImageData(16, 9);
-  for (let index = 0; index < 16 * 9; index++) image.data.set([bytes[index * 3], bytes[index * 3 + 1], bytes[index * 3 + 2], 255], index * 4);
-  return createImageBitmap(image);
-}
 
 /** O menu de pausa por cima de um jogo do FullDex, que fica parado enquanto ele está aberto. */
 export function OverlayScreen() {
@@ -25,7 +17,6 @@ export function OverlayScreen() {
   const [busy, setBusy] = useState<TextKey | null>(null);
   const [changed, setChanged] = useState(false);
   const [device, setDevice] = useState<Device>('keyboard');
-  const [backdrop, setBackdrop] = useState<ImageBitmap | null>(null);
   const [companion, setCompanion] = useState<CompanionData | null | undefined>(undefined);
   const act = window.overlay.act;
   const active = useRef(false);
@@ -36,7 +27,7 @@ export function OverlayScreen() {
 
   useEffect(() => {
     void window.overlay.info().then(next => { setInfo(next); if (next) document.documentElement.lang = next.language; });
-    const offOpen = window.overlay.onOpen(({ colors, changed: waiting, ...next }) => {
+    const offOpen = window.overlay.onOpen(({ changed: waiting, ...next }) => {
       const turn = ++reading.current;
       reader.current.waitRelease(performance.now());
       setBusy(null);
@@ -44,8 +35,6 @@ export function OverlayScreen() {
       setOpened(next);
       setVisit(count => count + 1);
       setCompanion(undefined);
-      setBackdrop(null);
-      void backdropOf(colors)?.then(setBackdrop);
       void window.overlay.companion().then(data => { if (turn === reading.current) setCompanion(data); });
     });
     const offBusy = window.overlay.onBusy(setBusy);
@@ -78,13 +67,12 @@ export function OverlayScreen() {
   const patch = (next: Partial<Opened>) => setOpened(current => current && { ...current, ...next });
   return (
     <LanguageContext.Provider value={info.language}>
-      <main className="player">
+      <main className="player" style={themeStyle(info.gameId)}>
         <PauseMenu
           key={visit}
           ref={menu}
           device={device}
           title={info.title}
-          backdrop={backdrop}
           canResume
           hasState={opened.hasState}
           quickResume={opened.keep}

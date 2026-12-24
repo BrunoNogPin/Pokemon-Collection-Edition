@@ -3,6 +3,9 @@ import type { LauncherError, PrepareProgress } from '../domain/bridge';
 import type { AppSettings } from '../domain/settings';
 import type { Game } from '../domain/catalog';
 import { music } from '../domain/audio';
+import type { Device } from '../domain/input';
+import { Icon } from './Icon';
+import { keyNames } from './ui';
 import { LoadingScreen } from './LoadingScreen';
 import { isTextKey, useI18n, type TextKey } from '../domain/i18n';
 
@@ -10,19 +13,9 @@ type Status = { key: TextKey; values?: Record<string, string | number> } | null;
 
 export interface PlayHandle { play: () => void; restart: () => void }
 
-/** Cor da versão no botão, com texto claro ou escuro conforme o contraste. */
-function accentStyle(accent: string) {
-  const [r, g, b] = [1, 3, 5].map(start => {
-    const channel = parseInt(accent.slice(start, start + 2), 16) / 255;
-    return channel <= 0.03928 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
-  });
-  const luminance = 0.2126 * r + 0.7152 * g + 0.0722 * b;
-  return { background: accent, color: luminance > 0.22 ? '#0b1b1a' : '#ffffff' };
-}
-
 /** Botão Jogar: abre o jogo e, se faltar o motor, oferece instalar. */
-export const PlayAction = forwardRef<PlayHandle, { game: Game; logo?: string; mascot?: string; settings: AppSettings; resumable: boolean; onSettings: (settings: AppSettings) => void; onPlaying: (title: string | null) => void }>(
-  function PlayAction({ game, logo, mascot, settings, resumable, onSettings, onPlaying }, ref) {
+export const PlayAction = forwardRef<PlayHandle, { game: Game; logo?: string; mascot?: string; device: Device; settings: AppSettings; resumable: boolean; onSettings: (settings: AppSettings) => void; onPlaying: (title: string | null) => void }>(
+  function PlayAction({ game, logo, mascot, device, settings, resumable, onSettings, onPlaying }, ref) {
     const gameId = game.id;
     const [loading, setLoading] = useState<{ game: Game; logo?: string; mascot?: string; resuming: boolean } | null>(null);
     const [busy, setBusy] = useState(false);
@@ -98,18 +91,22 @@ export const PlayAction = forwardRef<PlayHandle, { game: Game; logo?: string; ma
 
     useImperativeHandle(ref, () => ({ play: () => { void play(); }, restart: () => { if (resumable && !missing) void play(true); } }));
 
+    const message = !bridge ? t('desktopOnly') : status ? t(status.key, status.values)
+      : mine && (mine.done ? t(mine.error ? 'prepareFailed' : 'prepareDone') : t('preparing', { percent: mine.percent ?? 0 }));
+    const label = t(missing ? (missing.code === 'ROM_MISSING' ? 'chooseRom' : 'installAndPlay') : resumable ? 'continueGame' : 'play');
     return (
-      <div className="action-row">
-        {mine && !mine.done && <progress className="prepare-bar" max={100} value={mine.percent} />}
+      <div className="panel actions">
         {loading && <LoadingScreen {...loading} message="opening" />}
-        <button type="button" className="play-button" style={accentStyle(game.accent)} onClick={() => void play()} disabled={!bridge || busy || (mine !== null && !mine.done)}>
-          {mine && !mine.done ? `${mine.percent ?? 0}%` : t(missing ? (missing.code === 'ROM_MISSING' ? 'chooseRom' : 'installAndPlay') : resumable ? 'continueGame' : 'play')}
+        <button type="button" tabIndex={-1} className="row is-active play-button" onClick={() => void play()} disabled={!bridge || busy || (mine !== null && !mine.done)}>
+          <Icon name="resume" /><span>{label}</span>{mine && !mine.done && <strong>{mine.percent ?? 0}%</strong>}
         </button>
-        {resumable && !missing && <button type="button" className="fresh-button" onClick={() => void play(true)} disabled={busy}>{t('startFresh')}</button>}
-        <span className="action-hint" role="status">
-          {!bridge ? t('desktopOnly') : status ? t(status.key, status.values)
-            : mine && (mine.done ? t(mine.error ? 'prepareFailed' : 'prepareDone') : t('preparing', { percent: mine.percent ?? 0 }))}
-        </span>
+        {resumable && !missing && (
+          <button type="button" tabIndex={-1} className="row fresh-button" onClick={() => void play(true)} disabled={busy}>
+            <Icon name="restart" /><span>{t('startFresh')}</span><strong><kbd className="key">{keyNames(device, [3], ['R'])[0]}</kbd></strong>
+          </button>
+        )}
+        {mine && !mine.done && <progress className="prepare-bar" max={100} value={mine.percent} />}
+        {message && <p role="status">{message}</p>}
       </div>
     );
   },

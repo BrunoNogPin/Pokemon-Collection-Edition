@@ -144,13 +144,6 @@ export class Emulator {
   loadState(): boolean { return this.core.loadStateSlot(STATE_SLOT, STATE_WITHOUT_SAVE); }
   setFast(fast: boolean) { this.core.setFastForwardMultiplier(fast ? FAST_MULTIPLIER : 1); }
 
-  /** Imagem atual do jogo, para o fundo desfocado do menu. */
-  async picture(): Promise<ImageBitmap | null> {
-    const file = `${this.core.filePaths().screenshotsPath}/menu.png`;
-    if (!this.core.screenshot('menu.png') || !this.core.FS.analyzePath(file).exists) return null;
-    return createImageBitmap(new Blob([this.core.FS.readFile(file) as Uint8Array<ArrayBuffer>], { type: 'image/png' }));
-  }
-
   press(button: GameButton) { this.held.add(button); this.core.buttonPress(button); }
   release(button: GameButton) { this.held.delete(button); this.core.buttonUnpress(button); }
   pause() { this.core.pauseGame(); }

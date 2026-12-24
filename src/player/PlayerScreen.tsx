@@ -3,6 +3,7 @@ import { buttonName, connectedPads, keyboardCommand, PadReader, type Device } fr
 import { LanguageContext, translate, type TextKey } from '../domain/i18n';
 import { catalog } from '../domain/catalog';
 import type { CompanionData } from '../domain/bridge';
+import { themeStyle } from '../domain/theme';
 import type { Language } from '../domain/settings';
 import './bridge';
 import { FAST_KEY, GAME_BUTTONS, heldActions, keyName, loadConfig, pictureSize, saveConfig, type GameButton, type PadAction, type PlayerConfig } from './config';
@@ -37,7 +38,6 @@ export function PlayerScreen() {
   const [cheats, setCheats] = useState<ReadonlySet<Cheat>>(new Set());
   const [dex, setDex] = useState<ReturnType<Emulator['dex']>>(null);
   const [companion, setCompanion] = useState<CompanionData | null | undefined>(undefined);
-  const [backdrop, setBackdrop] = useState<ImageBitmap | null>(null);
   const [fast, setFast] = useState(false);
   const [holdingFast, setHoldingFast] = useState(false);
   const [notice, setNotice] = useState<TextKey | null>(null);
@@ -84,7 +84,6 @@ export function PlayerScreen() {
   useEffect(() => {
     if (!running) return;
     if (paused) {
-      void emulator.current?.picture().then(setBackdrop, () => setBackdrop(null));
       emulator.current?.pause();
       void emulator.current?.findMemory().catch(reason => { console.error(reason); return false; }).then(() => {
         setDex(emulator.current?.dex() ?? null);
@@ -205,7 +204,7 @@ export function PlayerScreen() {
 
   return (
     <LanguageContext.Provider value={language}>
-      <main className="player">
+      <main className="player" style={themeStyle(gameId)}>
         {config.backdrop && config.size !== 'stretch' && <GameBackdrop game={canvas} active={running && !paused} />}
         <canvas ref={canvas} data-testid="game" style={{ ...picture, imageRendering: config.filter === 'sharp' ? 'pixelated' : 'auto' }} />
         {running && tip && !paused && !notice && (
@@ -223,7 +222,6 @@ export function PlayerScreen() {
             config={config}
             device={device}
             title={title}
-            backdrop={backdrop}
             canResume={running}
             hasState={emulator.current?.hasState ?? false}
             quickResume={emulator.current?.quickResume ?? false}

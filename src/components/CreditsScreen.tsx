@@ -1,4 +1,6 @@
-import { buttonName, type Device } from '../domain/input';
+import { Fragment } from 'react';
+import type { Device } from '../domain/input';
+import { HintBar, keyNames, Panel } from './ui';
 import { useI18n, type TextKey } from '../domain/i18n';
 
 const credits: { category: TextKey; items: string[][] }[] = [
@@ -32,29 +34,28 @@ const credits: { category: TextKey; items: string[][] }[] = [
   },
 ];
 
+export function CreditsList() {
+  const { t } = useI18n();
+  return (
+    <div className="credits-list">
+      {credits.map(section => (
+        <Fragment key={section.category}>
+          <h3>{t(section.category)}</h3>
+          {section.items.map(([name, license, url]) => <p key={name}>{name} · {license}<br /><small>{url}</small></p>)}
+        </Fragment>
+      ))}
+      <p>{t('legal')}</p>
+    </div>
+  );
+}
+
+/** Créditos abertos direto, pela tecla C. */
 export function CreditsScreen({ device, onClose }: { device: Device; onClose: () => void }) {
   const { t } = useI18n();
   return (
-    <section className="settings" data-testid="credits" aria-label={t('credits')}>
-      <header className="settings-header">
-        <h2>{t('credits')}</h2>
-        <div className="settings-actions">
-          <button type="button" onClick={onClose} aria-label={t('close')}>✕ <kbd>{device === 'keyboard' ? 'Esc' : buttonName(device, 1)}</kbd></button>
-        </div>
-      </header>
-      <div className="settings-body">
-        {credits.map(section => (
-          <fieldset key={section.category}>
-            <legend>{t(section.category)}</legend>
-            {section.items.map(([name, license, url]) => (
-              <p key={name} className="settings-note"><strong>{name}</strong> · {license}<br />{url}</p>
-            ))}
-          </fieldset>
-        ))}
-        <p className="settings-note">
-          {t('legal')}
-        </p>
-      </div>
+    <section className="menu menu-single" data-testid="credits" aria-label={t('credits')}>
+      <div className="menu-content"><Panel title={t('credits')}><CreditsList /></Panel></div>
+      <HintBar device={device} hints={[{ keys: keyNames(device, [1], ['Esc']), label: t('close'), onClick: onClose }]} />
     </section>
   );
 }

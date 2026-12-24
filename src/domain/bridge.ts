@@ -80,7 +80,6 @@ export interface LauncherBridge {
   listMusic: () => Promise<string[]>;
   readMusic: (name: string) => Promise<Uint8Array<ArrayBuffer> | null>;
   openMusicFolder: () => Promise<boolean>;
-  setScale: (percent: number) => void;
   toggleFullscreen: () => Promise<boolean>;
   applyWindow: (graphics: AppSettings['graphics']) => Promise<boolean>;
   chooseRom: () => Promise<string | null>;

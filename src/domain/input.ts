@@ -8,6 +8,8 @@ export function keyboardCommand(key: string): Command | undefined {
   };
   return keys[key];
 }
+/** Troca de aba ou de página: LB/RB, ou Q/E no teclado. */
+export const tabStep = (command: Command) => (command === 'view' || command === 'boxNext' ? 1 : command === 'viewBack' || command === 'boxPrevious' ? -1 : 0);
 /** Ctrl + / Ctrl − / Ctrl 0, como nos navegadores: passo do tamanho da interface (0 volta ao normal). */
 export function scaleShortcut(event: { ctrlKey: boolean; metaKey: boolean; altKey: boolean; key: string }): 1 | -1 | 0 | undefined {
   if (!(event.ctrlKey || event.metaKey) || event.altKey) return undefined;

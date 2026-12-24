@@ -42,7 +42,7 @@ export interface OverlayBridge {
   act: (name: string, value?: unknown) => Promise<void>;
   companion: () => Promise<CompanionData | null>;
   guide: () => Promise<DexEntry[] | null>;
-  onOpen: (listener: (state: { colors: string; fast: boolean; volume: number; hasState: boolean; options: EngineOption[]; cheats: EngineCheat[]; changed: boolean; keep: boolean }) => void) => () => void;
+  onOpen: (listener: (state: { fast: boolean; volume: number; hasState: boolean; options: EngineOption[]; cheats: EngineCheat[]; changed: boolean; keep: boolean }) => void) => () => void;
   /** Texto a mostrar enquanto o jogo reabre ou salva um estado; null quando acaba. */
   onBusy: (listener: (busy: TextKey | null) => void) => () => void;
 }

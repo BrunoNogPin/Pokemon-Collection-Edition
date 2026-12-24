@@ -49,8 +49,10 @@ cerca de 150 MB cada, separados dos slots do usuário.
 
 ### Menu de pausa único
 
-O mesmo menu (`src/player/PauseMenu.tsx`) em todos os jogos do launcher, menos Sun e Moon (Azahar): Continuar, Salvar/Carregar estado, Pokédex,
-Companion, Cheats, Avançar rápido, Configurações, Reiniciar e Fechar jogo. Abre com Start ou Esc.
+O mesmo menu (`src/player/PauseMenu.tsx`) em todos os jogos do launcher, menos Sun e Moon (Azahar): Continuar, Mochila, Caixas, Pokédex,
+Salvar/Carregar estado, Avançar rápido, Cheats, Configurações, Reiniciar e Fechar jogo. Abre com Start ou Esc.
+Visual inspirado no de Scarlet/Violet (aprovado por prévias em 24/12/2026): o jogo parado aparece no meio, à esquerda fica a equipe e LB/RB (Q/E)
+alternam com os Pokémon da área; ← entra nos cartões e A abre a ficha.
 
 - **Ponte (`electron/shim.c` + `shim.cjs`):** o launcher compila, com o gcc que vem no FullDex, uma `SDL2.dll` que repassa tudo à original
   (`SDL2_fulldex.dll`). Ao abrir o menu, ela para o jogo e avisa o launcher por um pipe; o menu é uma janela por cima (`electron/overlay.cjs`).
@@ -58,7 +60,7 @@ Companion, Cheats, Avançar rápido, Configurações, Reiniciar e Fechar jogo. A
 - **Botões no GBA:** Start e Esc abrem o menu; o START do jogo é X no Xbox, □ no PlayStation, Enter no teclado.
 - **Configurações e trapaças do FullDex** (`electron/fulldex-options.cjs`): ele só as lê ao abrir. Ao fechar o menu, o jogo fecha e reabre no mesmo
   ponto (cerca de 1 segundo). O volume muda na hora e fica em `saves/launcher-options.json`.
-- **Companion** (`src/player/Companion.tsx`, `savetool/Companion.cs`): equipe com vida e estado, mochila, Pokémon do lugar em que se está e caixas.
+- **Equipe, área, mochila e caixas** (`src/player/TeamSide.tsx`, `BagAndBoxes.tsx`, dados de `savetool/Companion.cs`): só para consulta.
   Lê a memória do jogo; sem jogo carregado, usa o último save e avisa na tela. Sem Fly, por decisão do autor.
 - **Conquistas:** fora do menu e desligadas. O item só existe no menu do FullDex, em Configurações → Opções avançadas.
 - **Limites:** no 3DS os dados são sempre do último save e o lugar não aparece; não há trapaças nem opções de vídeo próprias. Trocar botões nos
@@ -72,6 +74,14 @@ Ao fechar pelo menu ou pela janela, o jogo volta de onde parou, e a tela de carr
 `saves/launcher-resume.json` guarda o SHA-1 do save no fechamento: se o save mudou (Bank, importação), o jogo abre do início.
 "Abrir do início" fica abaixo de Continuar. Vale para GB/GBC (nosso player), DS/GBA (FullDex, `auto_state`/`auto_resume`) e 3DS pelo FullDex (ponte acima).
 No GBA, um estado fechado na tela de título volta sem widescreen (limite do FullDex); dentro do mapa volta normal.
+
+## Visual
+
+- **Cores por jogo** (`src/domain/theme.ts`): painel, item escolhido e seta. Valem no menu de pausa, na seleção de jogos e em cada lado do Bank; Configurações,
+  Pokédex e Créditos do launcher ficam no verde e dourado dele. Um teste confere se os textos são legíveis em todas.
+- **Peças comuns** (`src/ui.css`, `src/components/ui.tsx`, `MenuView.tsx`, `MonCard.tsx`): painel, cartão, linha, abas, legenda e ficha, usadas no launcher e nos jogos.
+- **Tamanhos** em `rem`, que acompanha a tela (16px em 1920 × 1080) vezes o tamanho escolhido nas Configurações. `src/domain/fit.ts` marca as janelas apertadas.
+- **Ícones dos itens:** `pokesprite-images`, copiados para `public/items/` por `sync-assets.mjs`; `src/domain/items.ts` acha o arquivo pelo nome. Sem ícone, só o nome.
 
 ## Card do treinador, Bank e Pokédex
 
