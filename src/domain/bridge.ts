@@ -10,7 +10,7 @@ export interface EngineInfo {
   installed: boolean;
 }
 
-export interface LauncherError { code?: string; message: string; engineId?: string }
+export interface LauncherError { code?: string; message: string; engineId?: string; engine?: string; sizeMb?: number }
 export type Result = { ok: true; engine?: string } | { ok: false; error: LauncherError };
 
 /** API exposta pelo preload; não existe quando a interface roda no navegador. */

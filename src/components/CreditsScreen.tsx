@@ -1,6 +1,8 @@
-const credits = [
+import { useI18n, type TextKey } from '../domain/i18n';
+
+const credits: { category: TextKey; items: string[][] }[] = [
   {
-    category: 'Motores de jogo (baixados dos projetos oficiais)',
+    category: 'creditsEngines',
     items: [
       ['FullDex / pokemon-ds-wide (mamesj)', 'GPL-3.0', 'github.com/mamesj/fulldex'],
       ['melonDS', 'GPL-3.0', 'github.com/melonDS-emu/melonDS'],
@@ -9,7 +11,7 @@ const credits = [
     ],
   },
   {
-    category: 'Feito com',
+    category: 'creditsBuilt',
     items: [
       ['Electron', 'MIT', 'github.com/electron/electron'],
       ['React', 'MIT', 'github.com/facebook/react'],
@@ -25,25 +27,26 @@ const credits = [
 ];
 
 export function CreditsScreen({ onClose }: { onClose: () => void }) {
+  const { t } = useI18n();
   return (
-    <section className="settings" data-testid="credits" aria-label="Créditos">
+    <section className="settings" data-testid="credits" aria-label={t('credits')}>
       <header className="settings-header">
-        <h2>Créditos</h2>
+        <h2>{t('credits')}</h2>
         <div className="settings-actions">
-          <button type="button" onClick={onClose} aria-label="Fechar créditos">✕ <kbd>Esc</kbd></button>
+          <button type="button" onClick={onClose} aria-label={t('close')}>✕ <kbd>Esc</kbd></button>
         </div>
       </header>
       <div className="settings-body">
         {credits.map(section => (
           <fieldset key={section.category}>
-            <legend>{section.category}</legend>
+            <legend>{t(section.category)}</legend>
             {section.items.map(([name, license, url]) => (
               <p key={name} className="settings-note"><strong>{name}</strong> · {license}<br />{url}</p>
             ))}
           </fieldset>
         ))}
         <p className="settings-note">
-          Projeto de fã, não oficial. Pokémon pertence aos seus titulares. O launcher não inclui jogos, BIOS ou keys.
+          {t('legal')}
         </p>
       </div>
     </section>

@@ -5,7 +5,7 @@ import { z, type infer as Infer } from './validation';
  * caminhos de ROMs/emuladores. Persistido em JSON versionado.
  */
 
-export const languageSchema = z.enum(['pt-BR', 'en'] as const);
+export const languageSchema = z.enum(['pt-BR', 'en', 'es', 'ja'] as const);
 export type Language = Infer<typeof languageSchema>;
 
 export const screenModeSchema = z.enum(['windowed', 'fullscreen', 'borderless'] as const);
@@ -107,7 +107,8 @@ export function parseSettings(raw: unknown): AppSettings {
   if (record.schemaVersion !== 1) return fallback;
   // Validação tolerante por seção: seção inválida volta ao padrão, sem zerar o resto.
   const out: AppSettings = structuredClone(fallback);
-  if (record.language === 'pt-BR' || record.language === 'en') out.language = record.language;
+  const language = languageSchema.safeParse(record.language);
+  if (language.success) out.language = language.data;
   const g = record.graphics as Record<string, unknown> | undefined;
   if (g && typeof g === 'object') {
     if (typeof g.resolution === 'string' && g.resolution.length <= 32) out.graphics.resolution = g.resolution;

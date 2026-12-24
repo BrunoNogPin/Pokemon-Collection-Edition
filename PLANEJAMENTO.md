@@ -23,8 +23,23 @@
 Os motores são baixados dos releases oficiais para `engines/`, com versão e SHA-256 fixados em
 `electron/engines.cjs`. Nada é redistribuído com o launcher.
 
-**Pendente de validação:** nenhum jogo foi aberto de fato ainda. A linha de comando do FullDex foi
-lida no código-fonte do projeto, não testada no executável.
+**Validado em 24/12/2026:** o Black abriu pelo launcher (teste do autor). Os demais motores ainda não
+foram testados com um jogo. Falta confirmar o carregamento do save importado de `saves-exemplos/`
+(o anterior está em `saves/backup-black-2026-12-24/`).
+
+**Importar um save do DeSmuME (`.dsv`):** com o jogo fechado, gravar os primeiros 524288 bytes como
+`saves/<nome-da-rom>.sav` e afastar os `.sav.state*` antigos.
+
+## Idiomas
+
+Interface e textos do catálogo em PT-BR, inglês, espanhol e japonês (Configurações → Idioma).
+Textos da interface em `src/domain/i18n.ts`; sinopses em `src/data/catalog.i18n.json`.
+O japonês **não foi revisado por falante nativo**. O idioma do launcher não muda o idioma do jogo (vem da ROM).
+
+## Artes de personagens
+
+`scripts/sync-assets.mjs` corta a sobra transparente de Pokémon e treinadores ao copiar para
+`public/assets`, para centralizar e manter a escala. Os originais não são alterados.
 
 ## Código
 
@@ -45,7 +60,7 @@ lida no código-fonte do projeto, não testada no executável.
 | Licença do treinador | Não feito |
 | Ordenar por região e cronologia | Só por lançamento (região foi removida em 14/10) |
 | Menu de pausa próprio (proporção, CRT, bilinear) | Não feito |
-| Idioma, box art, letterbox | Não feito (aparecem como "Em breve" ou não aparecem) |
+| Box art, letterbox | Adiados pelo autor em 24/12/2026 (dependem das ROMs) |
 | Pasta de keys/BIOS nas Configurações | Não feito (campo sem efeito foi retirado) |
 | Todos os saves em `saves/` | Parcial (ver tabela acima) |
 | Legenda de controles e navegação por controle | Parcial: Configurações não navegam por controle |
@@ -55,7 +70,7 @@ Também pendente: revisar datas, sinopses e créditos do catálogo (marcados com
 
 ## Próximos passos
 
-1. Validar a abertura do Black (e de um jogo de GB/GBA).
+1. Confirmar o save importado do Black e validar um jogo de GB/GBA.
 2. Saves do melonDS e do Azahar em `saves/`.
 3. Card de campeão e licença do treinador (leitura de save).
 4. Visual da seleção com as referências novas.

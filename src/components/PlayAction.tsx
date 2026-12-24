@@ -1,6 +1,9 @@
 import { forwardRef, useEffect, useImperativeHandle, useState } from 'react';
 import type { LauncherError } from '../domain/bridge';
 import type { AppSettings } from '../domain/settings';
+import { isTextKey, useI18n, type TextKey } from '../domain/i18n';
+
+type Status = { key: TextKey; values?: Record<string, string | number> } | null;
 
 export interface PlayHandle { play: () => void }
 
@@ -8,13 +11,14 @@ export interface PlayHandle { play: () => void }
 export const PlayAction = forwardRef<PlayHandle, { gameId: string; settings: AppSettings }>(
   function PlayAction({ gameId, settings }, ref) {
     const [busy, setBusy] = useState(false);
-    const [status, setStatus] = useState('');
+    const [status, setStatus] = useState<Status>(null);
+    const { t } = useI18n();
     const [missing, setMissing] = useState<LauncherError | null>(null);
     const bridge = window.launcher;
 
-    useEffect(() => { setStatus(''); setMissing(null); }, [gameId]);
+    useEffect(() => { setStatus(null); setMissing(null); }, [gameId]);
     useEffect(() => bridge?.onGameClosed(({ engine, code }) => {
-      setStatus(code === 0 || code === null ? '' : `O ${engine} fechou com erro (código ${code}).`);
+      setStatus(code === 0 || code === null ? null : { key: 'closedWithError', values: { engine, code } });
     }), [bridge]);
 
     const play = async () => {
@@ -22,22 +26,23 @@ export const PlayAction = forwardRef<PlayHandle, { gameId: string; settings: App
       setBusy(true);
       try {
         if (missing?.engineId) {
-          setStatus('Baixando e conferindo… isso pode levar alguns minutos.');
+          setStatus({ key: 'downloading' });
           const installed = await bridge.installEngine(missing.engineId);
-          if (!installed.ok) { setStatus(installed.error.message); return; }
+          if (!installed.ok) { setStatus({ key: 'installFailed' }); return; }
           setMissing(null);
         }
-        setStatus('Abrindo…');
+        setStatus({ key: 'opening' });
         const result = await bridge.launchGame({
           gameId,
           paths: settings.paths,
           fullscreen: settings.graphics.screenMode !== 'windowed',
         });
-        if (result.ok) { setStatus(''); return; }
-        setStatus(result.error.message);
+        if (result.ok) { setStatus(null); return; }
+        const { code, engine, sizeMb } = result.error;
+        setStatus({ key: isTextKey(code) ? code : 'LAUNCH_FAILED', values: { engine: engine ?? '', size: sizeMb ?? '' } });
         setMissing(result.error.code === 'ENGINE_MISSING' ? result.error : null);
       } catch {
-        setStatus('Falha inesperada ao abrir o jogo.');
+        setStatus({ key: 'unexpected' });
       } finally {
         setBusy(false);
       }
@@ -48,10 +53,10 @@ export const PlayAction = forwardRef<PlayHandle, { gameId: string; settings: App
     return (
       <div className="action-row">
         <button type="button" className="play-button" onClick={() => void play()} disabled={!bridge || busy}>
-          {missing ? 'Instalar e jogar' : 'Jogar'}
+          {t(missing ? 'installAndPlay' : 'play')}
         </button>
         <span className="action-hint" role="status">
-          {bridge ? status : 'Abrir jogos só funciona no aplicativo de desktop.'}
+          {bridge ? status && t(status.key, status.values) : t('desktopOnly')}
         </span>
       </div>
     );

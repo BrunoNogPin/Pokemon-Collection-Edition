@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { useI18n } from '../domain/i18n';
 import { nextStarterIndex, STARTER_ROTATION_MS, starterTrainers } from '../domain/trainers';
 
 export type IntroStep = 'developer' | 'anniversary' | 'disclaimer';
@@ -19,6 +20,7 @@ export function IntroScreens({
 }) {
   const [step, setStep] = useState<IntroStep | 'start'>(initial);
   const [leaving, setLeaving] = useState(false);
+  const { t } = useI18n();
 
   useEffect(() => {
     if (step === 'start') {
@@ -39,17 +41,17 @@ export function IntroScreens({
   return (
     <section className={`intro intro-${step} ${leaving ? 'is-leaving' : ''}`} aria-live="polite" data-testid="intro">
       <img className="intro-asset" src={`assets/${asset}`} alt="" />
-      {step === 'developer' && <p className="intro-caption">Apresenta</p>}
-      {step === 'anniversary' && <p className="intro-caption">Em comemoração aos 30 anos da franquia</p>}
+      {step === 'developer' && <p className="intro-caption">{t('presents')}</p>}
+      {step === 'anniversary' && <p className="intro-caption">{t('anniversary')}</p>}
       {step === 'disclaimer' && (
         <div className="disclaimer">
-          <h1>Projeto de fã</h1>
-          <p>Esta é uma ferramenta pessoal e não oficial, criada apenas por admiração pela franquia. Não pretende prejudicar nenhum detentor de direitos.</p>
-          <p>Não há jogos, BIOS ou keys incluídos. Possua seus próprios jogos e consoles originais para utilizá-los com este launcher.</p>
-          <p>Todos os direitos de Pokémon pertencem aos seus respectivos titulares.</p>
+          <h1>{t('fanTitle')}</h1>
+          <p>{t('fanText1')}</p>
+          <p>{t('fanText2')}</p>
+          <p>{t('fanText3')}</p>
         </div>
       )}
-      <button className="skip" onClick={skip} type="button">Pular <kbd>Esc</kbd></button>
+      <button className="skip" onClick={skip} type="button">{t('skip')} <kbd>Esc</kbd></button>
     </section>
   );
 }
@@ -87,13 +89,15 @@ export function StartScreen({ reducedMotion, onStart }: { reducedMotion: boolean
     <section className={`start ${reducedMotion ? 'no-motion' : ''}`} data-testid="start-screen">
       <img className="start-logo" src="assets/pokemon-logo.png" alt="Pokémon" />
       <p className="start-edition">Collection Edition</p>
-      <img
-        key={trainer.id}
-        className={`start-trainer ${leaving ? 'is-leaving' : 'is-entering'}`}
-        src={trainer.art}
-        alt={trainer.name}
-        title={`${trainer.name} — ${trainer.games}`}
-      />
+      <div className="start-stage">
+        <img
+          key={trainer.id}
+          className={`start-trainer ${trainer.pixelArt ? 'is-pixel' : ''} ${leaving ? 'is-leaving' : 'is-entering'}`}
+          src={trainer.art}
+          alt={trainer.name}
+          title={`${trainer.name} — ${trainer.games}`}
+        />
+      </div>
       <button className="start-button" onClick={onStart} type="button" autoFocus>
         Press Start
       </button>

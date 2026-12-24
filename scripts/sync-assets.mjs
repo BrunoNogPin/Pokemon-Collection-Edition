@@ -1,6 +1,7 @@
 import { copyFile, mkdir, readdir, unlink } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import sharp from 'sharp';
 
 // path.join (e não new URL) para preservar nomes com %, é e espaços literalmente.
 // Origens podem estar em Assets/ (acervo) ou Assets/_standard/ (saída do standardize).
@@ -137,7 +138,25 @@ for (const [source, destination] of assets) {
   const sourcePath = Array.isArray(source)
     ? path.join(root, 'Assets', ...source)
     : path.join(root, 'Assets', source);
-  await copyFile(sourcePath, path.join(assetsDir, destination));
+  const destinationPath = path.join(assetsDir, destination);
+  // Pokémon e treinadores: corta a sobra transparente para todos centralizarem e terem a mesma escala.
+  const isCharacter = /^(mascote|trainers)\//.test(Array.isArray(source) ? source[1] : source);
+  if (isCharacter) await trimTransparency(sourcePath, destinationPath);
+  else await copyFile(sourcePath, destinationPath);
+}
+
+async function trimTransparency(from, to) {
+  const { data, info } = await sharp(from).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+  let left = info.width, top = info.height, right = -1, bottom = -1;
+  for (let y = 0; y < info.height; y++) {
+    for (let x = 0; x < info.width; x++) {
+      if (data[(y * info.width + x) * 4 + 3] <= 24) continue; // ignora resíduos quase invisíveis
+      left = Math.min(left, x); right = Math.max(right, x);
+      top = Math.min(top, y); bottom = Math.max(bottom, y);
+    }
+  }
+  if (right < 0) return copyFile(from, to);
+  await sharp(from).extract({ left, top, width: right - left + 1, height: bottom - top + 1 }).png().toFile(to);
 }
 
 // Remove destinos obsoletos de listagens anteriores para não acumular órfãos.

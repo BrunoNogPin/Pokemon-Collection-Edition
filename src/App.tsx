@@ -8,6 +8,7 @@ import { SettingsScreen } from './components/SettingsScreen';
 import { CreditsScreen } from './components/CreditsScreen';
 import type { PlayHandle } from './components/PlayAction';
 import type { AppSettings } from './domain/settings';
+import { LanguageContext } from './domain/i18n';
 import './domain/bridge';
 
 type Screen = IntroStep | 'start' | 'library';
@@ -28,6 +29,8 @@ export default function App() {
   useEffect(() => {
     if (settings.graphics.screenMode !== 'windowed') void window.launcher?.applyWindow(settings.graphics);
   }, []);
+
+  useEffect(() => { document.documentElement.lang = settings.language; }, [settings.language]);
 
   // Persistência (debounce para não gravar a cada tecla).
   useEffect(() => {
@@ -124,6 +127,7 @@ export default function App() {
   }, []);
 
   return (
+    <LanguageContext.Provider value={settings.language}>
     <div className="app" data-screen={screen}>
       {screen === 'start' && <StartScreen reducedMotion={reducedMotion} onStart={() => setScreen('library')} />}
       {(screen === 'developer' || screen === 'anniversary' || screen === 'disclaimer') && (
@@ -151,5 +155,6 @@ export default function App() {
       )}
       {creditsOpen && <CreditsScreen onClose={() => setCreditsOpen(false)} />}
     </div>
+    </LanguageContext.Provider>
   );
 }

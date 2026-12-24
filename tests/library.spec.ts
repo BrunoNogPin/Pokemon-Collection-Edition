@@ -78,6 +78,21 @@ test('abre as configurações pelo F1 e persiste a escolha', async ({ page }) =>
   await expect(page.getByTestId('credits')).toBeHidden();
 });
 
+test('troca o idioma na hora', async ({ page }) => {
+  await page.getByRole('button', { name: /Pular/ }).click();
+  await expect(page.getByTestId('start-screen')).toBeVisible();
+  await page.keyboard.press('Enter');
+  await expect(page.getByTestId('library')).toBeVisible();
+  await page.keyboard.press('F1');
+  await page.getByTestId('language').selectOption('ja');
+  await expect(page.getByTestId('settings')).toContainText('ゲームエンジン');
+  await page.getByTestId('language').selectOption('es');
+  await expect(page.getByTestId('settings')).toContainText('Motores de juego');
+  await page.getByTestId('language').selectOption('en');
+  await page.getByRole('button', { name: 'Close' }).click();
+  await expect(page.getByTestId('details')).toContainText('In the Kanto region');
+});
+
 test('preserva a última seleção ao recarregar', async ({ page }) => {
   const saved = JSON.stringify({
     schemaVersion: 1,

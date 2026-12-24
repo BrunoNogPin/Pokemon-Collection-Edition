@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { EngineInfo } from '../domain/bridge';
 import { catalog } from '../domain/catalog';
-import { EMULATOR_SLOTS, type AppSettings } from '../domain/settings';
+import { EMULATOR_SLOTS, type AppSettings, type Language } from '../domain/settings';
+import { LANGUAGES, useI18n, type TextKey } from '../domain/i18n';
 
 interface SettingsProps {
   settings: AppSettings;
@@ -16,7 +17,8 @@ export function SettingsScreen({ settings, onChange, onClose, onCredits }: Setti
   const [engines, setEngines] = useState<EngineInfo[]>([]);
   const [roms, setRoms] = useState<Record<string, string>>({});
   const [installing, setInstalling] = useState('');
-  const [message, setMessage] = useState('');
+  const [message, setMessage] = useState<{ key: TextKey; engine: string } | null>(null);
+  const { t } = useI18n();
   const bridge = window.launcher;
 
   const set = (patch: Partial<AppSettings>) => onChange({ ...settings, ...patch });
@@ -37,9 +39,9 @@ export function SettingsScreen({ settings, onChange, onClose, onCredits }: Setti
   const install = async (engine: EngineInfo) => {
     if (!bridge) return;
     setInstalling(engine.id);
-    setMessage(`Baixando ${engine.name}…`);
+    setMessage({ key: 'downloading', engine: engine.name });
     const result = await bridge.installEngine(engine.id);
-    setMessage(result.ok ? `${engine.name} instalado.` : result.error.message);
+    setMessage({ key: result.ok ? 'installedNow' : 'installFailed', engine: engine.name });
     setInstalling('');
     await refresh();
   };
@@ -56,24 +58,29 @@ export function SettingsScreen({ settings, onChange, onClose, onCredits }: Setti
   };
 
   return (
-    <section className="settings" data-testid="settings" aria-label="Configurações">
+    <section className="settings" data-testid="settings" aria-label={t('settings')}>
       <header className="settings-header">
-        <h2>Configurações</h2>
+        <h2>{t('settings')}</h2>
         <div className="settings-actions">
-          <button type="button" onClick={onCredits}>Créditos</button>
-          <button type="button" onClick={onClose} aria-label="Fechar configurações">✕ <kbd>Esc</kbd></button>
+          <button type="button" onClick={onCredits}>{t('credits')}</button>
+          <button type="button" onClick={onClose} aria-label={t('close')}>✕ <kbd>Esc</kbd></button>
         </div>
       </header>
       <div className="settings-body">
         <fieldset>
-          <legend>Tela</legend>
-          <label>Modo de tela
-            <select value={settings.graphics.screenMode === 'windowed' ? 'windowed' : 'fullscreen'} onChange={e => setGraphics({ ...settings.graphics, screenMode: e.target.value as AppSettings['graphics']['screenMode'] })}>
-              <option value="windowed">Janela</option>
-              <option value="fullscreen">Tela cheia (jogos também)</option>
+          <legend>{t('screen')}</legend>
+          <label>{t('language')}
+            <select data-testid="language" value={settings.language} onChange={e => set({ language: e.target.value as Language })}>
+              {Object.entries(LANGUAGES).map(([code, name]) => <option key={code} value={code}>{name}</option>)}
             </select>
           </label>
-          <label>Resolução da janela
+          <label>{t('screenMode')}
+            <select value={settings.graphics.screenMode === 'windowed' ? 'windowed' : 'fullscreen'} onChange={e => setGraphics({ ...settings.graphics, screenMode: e.target.value as AppSettings['graphics']['screenMode'] })}>
+              <option value="windowed">{t('windowed')}</option>
+              <option value="fullscreen">{t('fullscreen')}</option>
+            </select>
+          </label>
+          <label>{t('resolution')}
             <select value={settings.graphics.resolution} onChange={e => setGraphics({ ...settings.graphics, resolution: e.target.value })}>
               <option value="1280x720">1280x720</option>
               <option value="1600x900">1600x900</option>
@@ -82,52 +89,46 @@ export function SettingsScreen({ settings, onChange, onClose, onCredits }: Setti
             </select>
           </label>
         </fieldset>
-        <fieldset disabled>
-          <legend>Em breve</legend>
-          <label>Idioma<select value="pt-BR" onChange={() => {}}><option value="pt-BR">Português (BR)</option></select></label>
-          <label>Box art<select value="american" onChange={() => {}}><option value="american">Americana / Japonesa</option></select></label>
-          <p className="settings-note">Proporção, CRT, filtro bilinear e letterbox: por enquanto, ajuste no menu do próprio jogo ou emulador.</p>
-        </fieldset>
         <fieldset>
-          <legend>Motores de jogo</legend>
-          {!bridge && <p className="settings-note">Disponível no aplicativo de desktop.</p>}
+          <legend>{t('engines')}</legend>
+          {!bridge && <p className="settings-note">{t('desktopAvailable')}</p>}
           {engines.map(engine => (
             <div key={engine.id} className="engine-row">
               <span>{engine.name} <small>{engine.version} · {engine.license}</small></span>
               {engine.installed
-                ? <span className="engine-ok">Instalado</span>
-                : <button type="button" disabled={installing !== ''} onClick={() => void install(engine)}>Instalar ({engine.sizeMb} MB)</button>}
+                ? <span className="engine-ok">{t('installed')}</span>
+                : <button type="button" disabled={installing !== ''} onClick={() => void install(engine)}>{t('install', { size: engine.sizeMb })}</button>}
             </div>
           ))}
-          <p className="settings-note" role="status">{message || 'Baixados do projeto oficial de cada um, só quando você pede.'}</p>
+          <p className="settings-note" role="status">{message ? t(message.key, { engine: message.engine }) : t('enginesNote')}</p>
         </fieldset>
         <fieldset>
-          <legend>Pastas</legend>
-          <label>Pasta extra de ROMs
+          <legend>{t('folders')}</legend>
+          <label>{t('romsDir')}
             <input type="text" spellCheck={false} value={settings.paths.romsDir} onChange={e => setPaths({ ...settings.paths, romsDir: e.target.value })} placeholder="C:\ROMs\Pokemon" />
           </label>
-          <label>Pasta de saves
-            <input type="text" spellCheck={false} value={settings.paths.savesDir} onChange={e => setPaths({ ...settings.paths, savesDir: e.target.value })} placeholder="saves (na pasta do launcher)" />
+          <label>{t('savesDir')}
+            <input type="text" spellCheck={false} value={settings.paths.savesDir} onChange={e => setPaths({ ...settings.paths, savesDir: e.target.value })} placeholder={t('savesPlaceholder')} />
           </label>
-          <p className="settings-note">ROMs na pasta Roms do launcher são reconhecidas sozinhas. Use apenas dumps dos seus jogos.</p>
+          <p className="settings-note">{t('romsNote')}</p>
         </fieldset>
         <fieldset>
-          <legend>Usar outro emulador (opcional)</legend>
+          <legend>{t('otherEmulator')}</legend>
           {EMULATOR_SLOTS.filter(slot => slot.platform !== 'switch').map(slot => (
             <label key={slot.platform}>{slot.label}
-              <input type="text" spellCheck={false} value={settings.paths.emulators[slot.platform] ?? ''} onChange={e => setPaths({ ...settings.paths, emulators: { ...settings.paths.emulators, [slot.platform]: e.target.value } })} placeholder="Vazio = usar o do launcher" />
+              <input type="text" spellCheck={false} value={settings.paths.emulators[slot.platform] ?? ''} onChange={e => setPaths({ ...settings.paths, emulators: { ...settings.paths.emulators, [slot.platform]: e.target.value } })} placeholder={t('emulatorPlaceholder')} />
             </label>
           ))}
         </fieldset>
         <fieldset className="settings-wide">
-          <legend>ROMs dos jogos</legend>
+          <legend>{t('gameRoms')}</legend>
           <div className="rom-associations">
             {games.map(g => (
               <div key={g.id} className="rom-row">
                 <span className="rom-game">{g.title} <small>({g.platform})</small></span>
-                <span className="rom-path" title={roms[g.id]}>{roms[g.id] ?? '— sem ROM —'}</span>
-                <button type="button" disabled={!bridge} onClick={() => void pickRom(g.id)}>Procurar…</button>
-                {settings.paths.roms[g.id] && <button type="button" aria-label={`Remover ROM de ${g.title}`} onClick={() => removeRom(g.id)}>✕</button>}
+                <span className="rom-path" title={roms[g.id]}>{roms[g.id] ?? t('noRom')}</span>
+                <button type="button" disabled={!bridge} onClick={() => void pickRom(g.id)}>{t('browse')}</button>
+                {settings.paths.roms[g.id] && <button type="button" aria-label={t('removeRom', { game: g.title })} onClick={() => removeRom(g.id)}>✕</button>}
               </div>
             ))}
           </div>

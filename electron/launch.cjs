@@ -87,7 +87,7 @@ function planLaunch(root, request) {
   const executable = engineExecutable(root, engineId);
   const engine = ENGINES[engineId];
   if (!executable) {
-    return fail('ENGINE_MISSING', `Falta instalar o ${engine.name} (${engine.sizeMb} MB).`, { engineId });
+    return fail('ENGINE_MISSING', `Falta instalar o ${engine.name} (${engine.sizeMb} MB).`, { engineId, engine: engine.name, sizeMb: engine.sizeMb });
   }
   return { ok: true, engine: engine.name, executable, args: engineArgs(engineId, { rom, gameId, saves, fullscreen }), rom, saves };
 }
