@@ -1,6 +1,7 @@
 // Mesa de playtest: abre uma cópia limpa do launcher (sem ROMs, saves ou configurações) e a comanda por HTTP,
 // para o agente .claude/agents/usuario-leigo.md usá-la só pelo que aparece na tela.
-//   node scripts/mesa-playtest.mjs <pasta de trabalho vazia ou inexistente>
+//   node scripts/mesa-playtest.mjs <pasta de trabalho vazia ou inexistente> [--com-saves]
+// --com-saves: a coleção já configurada, com cópias dos saves (para o agente fa-veterana.md).
 // Precisa de npm run build antes. Nada do projeto é alterado: os arquivos são copiados.
 import http from 'node:http';
 import { createRequire } from 'node:module';
@@ -17,6 +18,12 @@ if (!process.argv[2] || (fs.existsSync(S) && fs.readdirSync(S).length > 0)) {
 for (const folder of ['app', 'documentos', 'telas']) fs.mkdirSync(path.join(S, folder), { recursive: true });
 for (const item of ['dist', 'electron', 'src/data', 'package.json', 'tools/savetool']) fs.cpSync(path.join(root, item), path.join(S, 'app', item), { recursive: true });
 fs.symlinkSync(path.join(root, 'node_modules'), path.join(S, 'app', 'node_modules'), 'junction');
+const collection = process.argv.includes('--com-saves');
+if (collection) {
+  fs.mkdirSync(path.join(S, 'app', 'saves'));
+  for (const name of fs.readdirSync(path.join(root, 'saves'))) if (name.endsWith('.sav') || name === 'launcher-bank.json') fs.copyFileSync(path.join(root, 'saves', name), path.join(S, 'app', 'saves', name));
+  fs.symlinkSync(path.join(root, 'Roms'), path.join(S, 'app', 'Roms'), 'junction'); // só leitura: "copiar" fica desligado
+}
 // "Documentos" da pessoa: jogos e saves com nomes comuns, e um arquivo que não serve.
 const documents = {
   'amarelo.gbc': 'Roms/Pokemon - Yellow Version (UE) [C][!].gbc',
@@ -46,9 +53,9 @@ for(const line of b.split('\n').filter(Boolean)){const [,cmd,arg='']=/^(\w+)\s*(
  else if(cmd==='arrasta'){const [x,y,a,b]=arg.split(/[ ,]+/).map(Number);await page.mouse.move(x,y);await page.mouse.down();await page.mouse.move(a,b,{steps:12});await page.mouse.up();await page.waitForTimeout(900)}
  else if(cmd==='espera')await page.waitForTimeout(Math.min(8000,Number(arg)*1000));
  else if(cmd==='arquivo'){const f=S+'/documentos/'+arg;if(!fs.existsSync(f))throw new Error('esse arquivo não existe');await app.evaluate((_e,p)=>{globalThis.pick=p},f.replaceAll('/','\\'))}
- else if(cmd==='copiar'){fs.mkdirSync(S+'/app/Roms',{recursive:true});fs.copyFileSync(S+'/documentos/'+arg,S+'/app/Roms/'+arg)}
+ else if(cmd==='copiar'&&!collection){fs.mkdirSync(S+'/app/Roms',{recursive:true});fs.copyFileSync(S+'/documentos/'+arg,S+'/app/Roms/'+arg)}
  else if(cmd==='fim'){r.end('ok');await app.close();process.exit(0)} else throw new Error('ação desconhecida: '+cmd);await page.waitForTimeout(350)}
  const info=await app.evaluate(()=>{const x={abriuJanelaDeArquivos:globalThis.asked,abriuPasta:globalThis.opened};globalThis.asked='';globalThis.opened='';return x});if(info.abriuJanelaDeArquivos)out.push('O programa abriu uma janela de escolher arquivo.');if(info.abriuPasta)out.push('O programa abriu a pasta: '+info.abriuPasta);
  }catch(e){out.push('ERRO: '+e.message)}
  const f=`${S}/telas/${String(++n).padStart(3,'0')}.png`;try{await page.screenshot({path:f})}catch(e){out.push('sem foto: '+e.message)}
- if(errors.length)out.push('ERROS INTERNOS: '+errors.splice(0).join(' | '));out.push('tela: '+f);r.end(out.join('\n')+'\n')}).listen(8765,'127.0.0.1',()=>console.log('pronta'));
+ if(errors.length)out.push('ERROS INTERNOS: '+errors.splice(0).join(' | '));out.push('tela: '+f);r.end(out.join('\n')+'\n')}).listen(Number(process.env.PORTA ?? 8765),'127.0.0.1',()=>console.log('pronta'));

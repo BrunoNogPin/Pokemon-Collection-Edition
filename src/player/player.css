@@ -20,3 +20,4 @@ html, body, #root { margin: 0; height: 100%; background: #000; overflow: hidden;
 .player > canvas[data-testid="game"] { position: relative; box-shadow: 0 0 60px rgba(0, 0, 0, 0.65); }
 .player-dex { position: fixed; inset: 0; z-index: 2; display: flex; background: #000; }
 .player-dex .dex { position: relative; flex: 1; min-width: 0; padding: 1.2rem 1.6rem; }
+.overlay-busy { position: fixed; inset: 0; z-index: 5; display: grid; place-items: center; margin: 0; background: rgba(11, 27, 26, 0.92); font-size: 1.4rem; }

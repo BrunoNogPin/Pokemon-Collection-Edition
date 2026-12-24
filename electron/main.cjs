@@ -9,6 +9,9 @@ const { applyPlugAndPlay, applyGbaSettings, adoptGbaSave, adoptDsSave } = requir
 const { registerPlayerScheme, servePlayer, registerPlayerChannels, openPlayer } = require('./player.cjs');
 const { readCards, readBoxes, readDex, readGuide, movePokemon, importSave } = require('./trainers.cjs');
 const n3ds = require('./n3ds.cjs');
+const { installShim } = require('./shim.cjs');
+const { openOverlay, registerOverlayChannels } = require('./overlay.cjs');
+const { groups: catalog } = require('../src/data/catalog.json');
 const { engineExecutable } = require('./engines.cjs');
 const { recordOpen, recordClose, canResume, listResumable } = require('./resume.cjs');
 const { musicDirectory, listMusic, readMusic } = require('./music.cjs');
@@ -186,8 +189,11 @@ handle('launcher:launch-game', async (window, request) => {
   // Quick Resume: só nos motores que guardam um estado ao fechar (o do launcher e o FullDex).
   const keep = request.quickResume !== false && Boolean(plan.save) && (plan.n3ds || plan.builtin || plan.engineId === 'fulldex');
   const resume = keep && !request.fresh && canResume(plan.saves, request.gameId, plan.save, root);
+  let overlay = null;
   const finished = (code, stateKept = true) => {
     running = null;
+    overlay?.ended(code);
+    overlay?.close();
     if (plan.save) recordClose(plan.saves, request.gameId, plan.save, keep && code === 0 && stateKept);
     if (leaving) { app.quit(); return; }
     if (window.isDestroyed()) return;
@@ -196,7 +202,17 @@ handle('launcher:launch-game', async (window, request) => {
     window.webContents.send('launcher:game-closed', { engine: plan.engine, code });
   };
   // Espera a janela do jogo surgir antes de minimizar, para a tela de carregamento aparecer.
-  const minimizeLater = game => setTimeout(() => { if (running === game && !window.isDestroyed() && window.isVisible()) window.minimize(); }, 3000);
+  // Com a ponte, o próprio jogo avisa; se ela não responder, o prazo maior resolve.
+  const minimize = () => { if (running && !window.isDestroyed() && window.isVisible() && !window.isMinimized()) window.minimize(); };
+  const minimizeLater = game => setTimeout(() => { if (running === game) minimize(); }, overlay ? 20_000 : 3000);
+  /** Menu do launcher nos jogos do FullDex. Se algo falhar, o jogo abre com o menu dele. */
+  const openMenu = async (engine, folder) => {
+    if (!plan.save) return {};
+    const title = catalog.flatMap(group => group.games).find(game => game.id === request.gameId)?.title ?? '';
+    try { overlay = await openOverlay(root, { gameId: request.gameId, engine, rom: plan.rom, save: plan.save, saves: plan.saves, folder }, { language: request.language, title, onReady: minimize }); }
+    catch (error) { console.error('[menu]', error); }
+    return overlay?.env ?? {};
+  };
   try {
     fs.mkdirSync(plan.saves, { recursive: true });
     if (keep) recordOpen(plan.saves, request.gameId);
@@ -207,27 +223,40 @@ handle('launcher:launch-game', async (window, request) => {
       return { ok: true, engine: plan.engine, resumed: resume };
     }
     if (plan.n3ds) {
-      const resumed = await n3ds.play(plan.executable, { ...request, rom: plan.rom, save: plan.save, keep, resume }, child => { running = child; }, finished);
+      const env = await openMenu('3ds', n3ds.gameFolder(plan.executable, request.gameId));
+      const resumed = await n3ds.play(plan.executable, { ...request, rom: plan.rom, save: plan.save, keep, resume, env }, child => { running = child; }, finished);
       minimizeLater(running);
       return { ok: true, engine: plan.engine, resumed };
     }
-    if (plan.engineId === 'fulldex' && plan.gba) {
-      adoptGbaSave(plan.saves, plan.rom, request.gameId);
-      applyGbaSettings(path.dirname(plan.executable), plan.saves, request.fullscreen, { keep, resume });
-    } else if (plan.engineId === 'fulldex') {
-      applyPlugAndPlay(plan.saves, request.language, { keep, resume });
-    }
+    const folder = path.dirname(plan.executable);
+    const fulldex = plan.engineId === 'fulldex';
+    // reopened: fechou só para aplicar mudanças do menu, e volta para o mesmo ponto de qualquer jeito.
+    const configure = reopened => {
+      const quick = reopened ? { keep: true, resume: true } : { keep: keep || overlay !== null, resume };
+      if (plan.gba) applyGbaSettings(folder, plan.saves, request.fullscreen, quick);
+      else if (fulldex) applyPlugAndPlay(plan.saves, request.language, quick);
+    };
     if (plan.engineId === 'azahar') n3ds.markPlainDump(plan.rom);
-    if (plan.engineId === 'fulldex') adoptDsSave(plan.save, plan.rom);
+    if (plan.gba) adoptGbaSave(plan.saves, plan.rom, request.gameId);
+    else if (fulldex) adoptDsSave(plan.save, plan.rom);
+    const env = fulldex && installShim(plan.executable, folder) ? await openMenu(plan.gba ? 'gba' : 'ds', folder) : {};
     // Argumentos em array, sem shell: caminhos com espaços e acentos chegam inteiros.
-    const child = spawn(plan.executable, plan.args, { cwd: path.dirname(plan.executable), stdio: 'ignore' });
-    running = child;
-    await new Promise((resolve, reject) => { child.once('spawn', resolve); child.once('error', reject); });
-    child.once('exit', code => finished(code));
-    minimizeLater(child);
+    const open = async reopened => {
+      configure(reopened);
+      const child = spawn(plan.executable, plan.args, { cwd: folder, stdio: 'ignore', env: { ...process.env, ...env, ...(overlay ? { LAUNCHER_VOLUME: String(overlay.volume()) } : {}) } });
+      running = child;
+      await new Promise((resolve, reject) => { child.once('spawn', resolve); child.once('error', reject); });
+      child.once('exit', code => {
+        if (!overlay?.ended(code)) { finished(code); return; }
+        open(true).catch(error => { console.error('[launch]', error); finished(1); });
+      });
+    };
+    await open(false);
+    minimizeLater(running);
     return { ok: true, engine: plan.engine, resumed: resume };
   } catch (error) {
     running = null;
+    overlay?.close();
     console.error('[launch]', error);
     return failed;
   }
@@ -236,6 +265,7 @@ handle('launcher:launch-game', async (window, request) => {
 app.whenReady().then(() => {
   servePlayer(root);
   registerPlayerChannels(root);
+  registerOverlayChannels();
   createWindow();
   app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) createWindow(); });
 });

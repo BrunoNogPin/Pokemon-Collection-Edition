@@ -1,4 +1,4 @@
-import type { DexEntry } from '../domain/bridge';
+import type { CompanionData, DexEntry } from '../domain/bridge';
 import type { Language } from '../domain/settings';
 
 export interface GameData {
@@ -22,11 +22,30 @@ export interface PlayerBridge {
   writeResume: (data: Uint8Array) => Promise<boolean>;
   /** Fichas da Pokédex deste jogo. */
   guide: () => Promise<DexEntry[] | null>;
+  /** Equipe, mochila, local e caixas; sem a memória do jogo, do último save. */
+  companion: (wram: Uint8Array | null) => Promise<CompanionData | null>;
   setFullscreen: (value: boolean) => Promise<void>;
   close: () => Promise<void>;
   onFlush: (listener: () => void) => () => void;
 }
 
+/** Motor do FullDex em uso. */
+export type EngineId = 'ds' | 'gba' | '3ds';
+export interface OverlayInfo { title: string; gameId: string; engine: EngineId; language: Language }
+export interface EngineOption { id: string; page: 'video' | 'gameplay'; values: string[]; value: string }
+export interface EngineCheat { id: string; on: boolean; buttons: string | null }
+
+/** API do menu que aparece sobre os jogos do FullDex, exposta por electron/overlay-preload.cjs. */
+export interface OverlayBridge {
+  info: () => Promise<OverlayInfo | null>;
+  act: (name: string, value?: unknown) => Promise<void>;
+  companion: () => Promise<CompanionData | null>;
+  guide: () => Promise<DexEntry[] | null>;
+  onOpen: (listener: (state: { colors: string; fast: boolean; volume: number; hasState: boolean; options: EngineOption[]; cheats: EngineCheat[] }) => void) => () => void;
+  /** O jogo está reabrindo para aplicar mudanças. */
+  onBusy: (listener: (busy: boolean) => void) => () => void;
+}
+
 declare global {
-  interface Window { player: PlayerBridge }
+  interface Window { player: PlayerBridge; overlay: OverlayBridge }
 }

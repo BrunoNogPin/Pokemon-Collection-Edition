@@ -6,11 +6,20 @@ static class Reader
 {
     public const int Party = -1;
 
+    /** Lê o arquivo mesmo com o jogo aberto, que o mantém em uso. */
+    public static byte[] ReadShared(string file)
+    {
+        using var stream = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+        var data = new byte[stream.Length];
+        stream.ReadExactly(data);
+        return data;
+    }
+
     /** Save aberto, ou null se o arquivo não tem um jogo salvo. */
     public static SaveFile? Open(string file)
     {
         if (!File.Exists(file)) return null;
-        var save = SaveUtil.GetSaveFile(File.ReadAllBytes(file), file);
+        var save = SaveUtil.GetSaveFile(ReadShared(file), file);
         // Um save recém-criado pode passar pela detecção sem ter treinador.
         return save is null || string.IsNullOrWhiteSpace(save.OT) ? null : save;
     }
@@ -61,7 +70,7 @@ static class Reader
         return pk.HeldItem < items.Length ? items[pk.HeldItem] : null;
     }
 
-    static int? Badges(SaveFile save) => save switch
+    public static int? Badges(SaveFile save) => save switch
     {
         SAV1 s => BitOperations.PopCount((uint)s.Badges),
         SAV2 s => BitOperations.PopCount((uint)s.Badges),

@@ -101,7 +101,7 @@ async function movePokemon(root, request) {
   if (!result.ok || result.asking) return result;
   for (const file of files) lastMove.get(file).hash = digest(file);
   // Um estado salvo antes da troca a desfaria: vai para os backups.
-  for (const file of files.filter(name => name.endsWith('.sav'))) archiveSave(file.replace(/\.sav$/, '.state'), true);
+  for (const file of files.filter(name => name.endsWith('.sav'))) for (const state of [file.replace(/\.sav$/, '.state'), `${file}.state`]) archiveSave(state, true);
   const { cards, bank, ...rest } = result;
   const boxes = Object.fromEntries((cards ?? []).map(card => [card.file === source ? from.gameId : to.gameId, card]));
   if (bank) boxes[LAUNCHER_BOXES] = bank;
@@ -138,6 +138,12 @@ async function readGuide(root, { language, gameIds: wanted, species }) {
   return Object.fromEntries(ids.map(id => [id, entries.find(entry => entry.version === GUIDE_VERSION[id])]).filter(([, entry]) => entry));
 }
 
+/** Companion do menu de pausa: do jogo aberto (memory: cópia da memória dele) ou, sem ela, do último save. */
+async function readCompanion(root, { gameId, language, file, rom, memory }) {
+  const result = await runTool(root, { command: 'companion', language, files: [file], game: gameId, memory, rom });
+  return result?.ok ? result : null;
+}
+
 /** Copia um save escolhido pelo usuário para o lugar que o jogo usa, guardando o anterior. */
 async function importSave(root, request, source) {
   const target = locate(root, request?.paths, request?.gameId);
@@ -159,4 +165,4 @@ async function importSave(root, request, source) {
   return { ok: true, replaced: previous?.ok === true };
 }
 
-module.exports = { readCards, readBoxes, readDex, readGuide, movePokemon, importSave };
+module.exports = { readCards, readBoxes, readDex, readGuide, readCompanion, movePokemon, importSave };

@@ -61,6 +61,8 @@ export class GameMemory {
     return null;
   }
 
+  /** Cópia da memória toda. */
+  copy() { return this.wram.slice(); }
   get(address: number) { return this.wram[address - WRAM_START]; }
   set(address: number, value: number) { this.wram[address - WRAM_START] = value; }
   slice(address: number, length: number) { return this.wram.slice(address - WRAM_START, address - WRAM_START + length); }

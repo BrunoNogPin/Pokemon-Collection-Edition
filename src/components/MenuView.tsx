@@ -16,11 +16,13 @@ export interface MenuItem {
   change?: (step: number) => void;
 }
 
-const COLUMNS = 3;
+/** Blocos por linha: até 9, em três; com 10, em duas linhas de cinco. */
+const columnsFor = (count: number) => (count > 9 ? 5 : 3);
 
 /** Próximo item escolhido, ou undefined se o comando não move a seleção. */
 export function moveIndex(command: Command, index: number, count: number, grid: boolean): number | undefined {
-  const step = { up: grid ? -COLUMNS : -1, down: grid ? COLUMNS : 1, left: grid ? -1 : 0, right: grid ? 1 : 0 }[command as string];
+  const columns = columnsFor(count);
+  const step = { up: grid ? -columns : -1, down: grid ? columns : 1, left: grid ? -1 : 0, right: grid ? 1 : 0 }[command as string];
   return step ? (index + step + count) % count : undefined;
 }
 
@@ -52,7 +54,7 @@ export function MenuView({ testId, page, title, aside, note, status, items, inde
   return (
     <section className="menu" data-testid={testId} data-page={page} aria-label={title}>
       {children}
-      <div className={grid ? 'menu-main' : 'menu-page'}>
+      <div className={grid ? 'menu-main' : 'menu-page'} data-columns={grid ? columnsFor(items.length) : undefined}>
         <header><h2>{title}</h2><span>{aside}</span></header>
         {note && <p className="menu-note">{note}</p>}
         <ul className={grid ? 'menu-tiles' : 'menu-list'}>

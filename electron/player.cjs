@@ -4,7 +4,8 @@ const { BrowserWindow, ipcMain, net, protocol } = require('electron');
 const path = require('node:path');
 const fs = require('node:fs');
 const { pathToFileURL } = require('node:url');
-const { readGuide } = require('./trainers.cjs');
+const os = require('node:os');
+const { readCompanion, readGuide } = require('./trainers.cjs');
 const { backupSave, readSave, writeSave } = require('./saves.cjs');
 
 const SCHEME = 'player';
@@ -114,6 +115,13 @@ function registerPlayerChannels(root) {
   handle('player:write-state', ({ plan }, data) => writeSave(statePath(plan), data));
   handle('player:write-resume', (current, data) => (current.stateKept = writeSave(resumePath(current.plan), data)));
   handle('player:guide', ({ gameId, language }) => readGuide(root, { language, gameIds: [gameId] }));
+  // A memória (WRAM) vem da janela do jogo; sem ela, vale o último save.
+  handle('player:companion', async ({ gameId, language, plan }, wram) => {
+    const memory = wram instanceof Uint8Array ? path.join(os.tmpdir(), `launcher-ram-${process.pid}.bin`) : null;
+    if (memory) fs.writeFileSync(memory, wram);
+    try { return await readCompanion(root, { gameId, language, file: plan.save, rom: plan.rom, memory }); }
+    finally { if (memory) fs.rmSync(memory, { force: true }); }
+  });
   handle('player:fullscreen', ({ window }, value) => { window.setFullScreen(Boolean(value)); });
   handle('player:close', ({ window }) => { window.destroy(); });
 }

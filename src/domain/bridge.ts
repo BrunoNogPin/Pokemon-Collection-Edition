@@ -18,6 +18,14 @@ export interface PokemonInfo {
   shiny: boolean; egg: boolean; item: string | null; trainer: string;
   // Só na leitura das caixas
   nature?: string | null; ability?: string | null; moves?: string[] | null; gender?: number; types?: number[] | null;
+  // Só na equipe do Companion
+  hp?: number | null; maxHp?: number | null; status?: string | null;
+}
+/** Painel do menu de pausa. live: lido do jogo aberto; senão, do último save. */
+export interface CompanionData {
+  live: boolean; trainer: string; money: number; badges: number | null; location: string | null;
+  party: PokemonInfo[]; bag: { type: string; items: { name: string; count: number }[] }[]; boxes: PokemonBox[];
+  caught: number[]; seen: number[];
 }
 export interface PokemonBox { name: string; size: number; mons: PokemonInfo[] }
 export interface TrainerCard {

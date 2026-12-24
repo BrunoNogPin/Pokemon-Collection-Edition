@@ -43,13 +43,28 @@ confere se é do jogo certo e guarda o anterior em `saves/backups/launcher/`.
 `electron/n3ds.cjs` cria `engines/fulldex/pokemon-ds-wide/3ds/<título>/` por jogo (cerca de 1,2 GB) e monta o código **uma vez**
 a partir da ROM do usuário (10 a 15 minutos, com porcentagem na tela). Ultra Sun e Ultra Moon já estão montados neste PC.
 Em 24/12/2026 os dois abriram pelo launcher com cópias dos saves e chegaram ao mapa. X, Y e ORAS usam o mesmo caminho,
-mas não foram testados (sem ROM). O menu do jogo ainda não existe em português.
+mas não foram testados (sem ROM). O menu do próprio jogo de 3DS não existe em português, mas o de pausa agora é o do launcher.
+A ponte acrescenta F11 na abertura e o estado ao fechar: `launcher.state` (Quick Resume) e `launcher-manual.state` (Salvar estado),
+cerca de 150 MB cada, separados dos slots do usuário.
 
-**Ponte (`electron/n3ds-shim.c`):** o programa de 3DS não oferece tela cheia automática nem estado ao fechar. O launcher
-compila, com o gcc que vem no FullDex, uma `SDL2.dll` que repassa tudo à original (`SDL2_fulldex.dll`) e acrescenta:
-F11 na abertura (se o launcher estiver em tela cheia), estado guardado ao abrir o menu de pausa (no máximo um a cada 20 s;
-o jogo para por cerca de 0,5 s) ou ao fechar a janela, e volta a esse estado na abertura. O arquivo é `launcher.state`
-(cerca de 150 MB por jogo), separado dos slots do usuário. Se a compilação falhar, o jogo abre sem essas funções.
+### Menu de pausa único
+
+O mesmo menu (`src/player/PauseMenu.tsx`) em todos os jogos do launcher, menos Sun e Moon (Azahar): Continuar, Salvar/Carregar estado, Pokédex,
+Companion, Cheats, Avançar rápido, Configurações, Reiniciar e Fechar jogo. Abre com Start ou Esc.
+
+- **Ponte (`electron/shim.c` + `shim.cjs`):** o launcher compila, com o gcc que vem no FullDex, uma `SDL2.dll` que repassa tudo à original
+  (`SDL2_fulldex.dll`). Ao abrir o menu, ela para o jogo e avisa o launcher por um pipe; o menu é uma janela por cima (`electron/overlay.cjs`).
+  Se a compilação falhar, o jogo abre com o menu do FullDex. Reinstalar o FullDex não exige nada: ela é refeita na abertura seguinte.
+- **Botões no GBA:** Start e Esc abrem o menu; o START do jogo é X no Xbox, □ no PlayStation, Enter no teclado.
+- **Configurações e trapaças do FullDex** (`electron/fulldex-options.cjs`): ele só as lê ao abrir. Ao fechar o menu, o jogo fecha e reabre no mesmo
+  ponto (cerca de 1 segundo). O volume muda na hora e fica em `saves/launcher-options.json`.
+- **Companion** (`src/player/Companion.tsx`, `savetool/Companion.cs`): equipe com vida e estado, mochila, Pokémon do lugar em que se está e caixas.
+  Lê a memória do jogo; sem jogo carregado, usa o último save e avisa na tela. Sem Fly, por decisão do autor.
+- **Conquistas:** fora do menu e desligadas. O item só existe no menu do FullDex, em Configurações → Opções avançadas.
+- **Limites:** no 3DS os dados são sempre do último save e o lugar não aparece; não há trapaças nem opções de vídeo próprias. Trocar botões nos
+  jogos do FullDex ainda abre o menu dele.
+
+**Validado em 24/12/2026** com cópias dos saves: Black, SoulSilver, Platinum, Emerald, FireRed, Ultra Moon e Yellow. Falta o controle físico.
 
 ### Quick Resume
 
@@ -81,7 +96,10 @@ No GBA, um estado fechado na tela de título volta sem widescreen (limite do Ful
 - Estados salvos antigos desfazem a troca: os nossos vão para os backups; os do FullDex ficam e a tela avisa.
 - Ícones: `pokesprite-images` (MIT), até a 8ª geração.
 
-## Usuário leigo
+## Playtesters
+
+`.claude/agents/fa-veterana.md` é uma fã exigente da franquia: usa a mesa com `--com-saves` e propõe melhorias. Nada do que ela propõe é feito
+sem a aprovação do autor.
 
 `.claude/agents/usuario-leigo.md` é um playtester sem conhecimento técnico. Ele usa uma cópia limpa do launcher,
 aberta por `node scripts/mesa-playtest.mjs <pasta vazia>`, só pelo que aparece na tela.
@@ -96,7 +114,7 @@ marcar vários com um clique cada, moldura dupla ao passar do mouse para o tecla
 **Importar um save do DeSmuME (`.dsv`):** com o jogo fechado, gravar os primeiros 524288 bytes como
 `saves/<nome-da-rom>.sav` e afastar os `.sav.state*` antigos.
 
-## Jogos de GB, GBC e GBA dentro do launcher
+## Jogos de GB e GBC dentro do launcher
 
 Red, Blue, Yellow, Gold, Silver e Crystal abrem numa janela do próprio launcher
 (`electron/player.cjs` + `src/player/`). O `mGBA.exe` não é mais usado: ele não configurava os botões
@@ -122,8 +140,7 @@ do controle e não permite um menu nosso.
 Interface e textos do catálogo em PT-BR, inglês, espanhol e japonês (Configurações → Idioma).
 Textos da interface em `src/domain/i18n.ts`; sinopses em `src/data/catalog.i18n.json`.
 O japonês **não foi revisado por falante nativo**. O idioma do launcher não muda o idioma do jogo (vem da ROM).
-Os menus de pausa seguem o launcher: o nosso (GB/GBC/GBA) e o do FullDex nos jogos de DS (`list_lang`).
-**Limite:** nos jogos de GBA do FullDex (Emerald, FireRed, LeafGreen) o menu fica em inglês; `list_lang` e `FULLDEX_LANG` não o mudam.
+O menu de pausa segue o launcher. O do FullDex (Opções avançadas) também, nos jogos de DS (`list_lang`); nos de GBA ele só existe em inglês.
 
 ## Plug and play (FullDex)
 
@@ -177,7 +194,7 @@ Contém as artes de `Assets/`, então não deve ser tornado público. Saves, ROM
 | Mapa da região e mapa-múndi por região | Não feito |
 | Licença do treinador | Feito como card do treinador |
 | Ordenar por região e cronologia | Só por lançamento (região foi removida em 14/10) |
-| Menu de pausa próprio (proporção, CRT, bilinear) | Feito para GB/GBC/GBA no launcher; os demais usam o do motor |
+| Menu de pausa próprio (proporção, CRT, bilinear) | Feito em todos os jogos, menos Sun e Moon |
 | Box art, letterbox | Adiados pelo autor em 24/12/2026 (dependem das ROMs) |
 | Pasta de keys/BIOS nas Configurações | Não feito (campo sem efeito foi retirado) |
 | Todos os saves em `saves/` | Parcial (ver tabela acima) |
@@ -188,7 +205,7 @@ Também pendente: revisar datas, sinopses e créditos do catálogo (marcados com
 
 ## Próximos passos
 
-1. Testar Crystal/Yellow com o controle físico.
+1. Testar o menu de pausa com o controle físico, principalmente o X como START no Emerald e no FireRed.
 2. Testar em batalha as trapaças ainda sem teste no jogo, e as da 2ª geração.
 3. Testar X, Y, Omega Ruby e Alpha Sapphire quando houver ROM.
 4. Switch: Pokédex e Bank dependem de um motor próprio; hoje sem suporte.

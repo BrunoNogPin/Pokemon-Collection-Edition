@@ -7,6 +7,7 @@ const PATHS = {
   restart: <><path d="M20 12a8 8 0 1 1-2.6-5.9" /><path d="M20 3v5h-5" /></>,
   dex: <><circle cx="12" cy="12" r="9" /><path d="M3 12h6M15 12h6" /><circle cx="12" cy="12" r="3" /></>,
   cheats: <path d="M13 2L4 14h7l-1 8 9-12h-7z" />,
+  companion: <><rect x="5" y="2.5" width="14" height="19" rx="3" /><circle cx="12" cy="9" r="3" /><path d="M8 17c.6-2.4 2-3.4 4-3.4s3.400 1 4 3.400" /></>,
   quit: <><path d="M12 3v9" /><path d="M7 6a8 8 0 1 0 10 0" /></>,
   games: <><rect x="6" y="2" width="12" height="20" rx="2" /><path d="M8.5 5h7v6h-7zM9 15h3M10.5 13.5v3M15 14.5v.1M14 16.5v.1" /></>,
   screen: <><rect x="2" y="4" width="20" height="13" rx="1.5" /><path d="M8 21h8M12 17v4" /></>,

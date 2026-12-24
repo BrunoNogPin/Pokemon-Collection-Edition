@@ -8,17 +8,18 @@ const MAX_PLACES = 6;
 const MAX_MOVES = 12;
 
 /** Pokédex do jogo aberto, com o que já foi visto e capturado até este momento. */
-export function GameDex({ ref, title, dex, device, onBack }: {
+export function GameDex({ ref, title, dex, guide, device, onBack }: {
   ref: Ref<{ command: (command: Command) => void }>;
   title: string;
   dex: { caught: Set<number>; seen: Set<number> };
+  guide: () => Promise<DexEntry[] | null>;
   device: Device;
   onBack: () => void;
 }) {
   const { t } = useI18n();
   const [entries, setEntries] = useState<DexEntry[] | null>(null);
   const [species, setSpecies] = useState(0);
-  useEffect(() => { void window.player.guide().then(next => setEntries(next ?? [])); }, []);
+  useEffect(() => { void guide().then(next => setEntries(next ?? [])); }, [guide]);
   const list = useMemo(() => (entries ?? []).map(({ species, name, types }) => ({
     species, name, types, state: dex.caught.has(species) ? 'caught' as const : dex.seen.has(species) ? 'seen' as const : 'none' as const,
   })), [entries, dex]);

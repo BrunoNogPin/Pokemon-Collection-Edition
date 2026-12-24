@@ -41,3 +41,28 @@
 .pokemon-icon { width: 100%; image-rendering: pixelated; }
 .type-row { display: flex; justify-content: center; gap: 0.3rem; }
 .type-badge { padding: 0.1rem 0.6rem; border-radius: 99px; color: #fff; font-size: 0.72rem; font-weight: 600; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.6); }
+
+/* Companion do menu de pausa */
+.companion-facts { flex: 1; display: flex; flex-wrap: wrap; gap: 0.3rem 1.2rem; font-size: 0.95rem; }
+.companion-tabs { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
+.companion-tabs button { padding: 0.45rem 1.2rem; border: 1px solid var(--line); border-radius: 99px; background: rgba(11, 27, 26, 0.85); color: inherit; font: inherit; }
+.companion-tabs button.is-active { border-color: #fff; background: rgba(255, 255, 255, 0.28); }
+.companion-saved { margin-left: auto; color: var(--accent); font-size: 0.85rem; }
+.companion-empty { padding: 1rem; }
+.companion-wide { grid-template-columns: 1fr; }
+.companion-list { min-height: 0; padding: 0.8rem; overflow-y: auto; scrollbar-width: thin; border: 1px solid var(--line); border-radius: 18px; background: rgba(11, 27, 26, 0.82); }
+.companion-list ul { margin: 0; padding: 0; list-style: none; }
+.companion-list .dex-grid { border: 0; background: none; overflow: visible; }
+.companion-list h4 { margin: 0.6rem 0 0.4rem; color: var(--accent); font-weight: 500; }
+.companion-party { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.6rem; }
+.companion-party button { display: flex; align-items: center; gap: 0.8rem; width: 100%; padding: 0.5rem 1rem; border: 2px solid transparent; border-radius: 14px; background: rgba(244, 241, 232, 0.08); color: inherit; font: inherit; text-align: left; }
+.companion-party button.is-active { border-color: #fff; background: rgba(255, 255, 255, 0.28); }
+.companion-party .pokemon-icon { width: 92px; flex-shrink: 0; }
+.companion-party button > span { flex: 1; min-width: 0; }
+.companion-health { display: flex; align-items: center; gap: 0.6rem; margin-top: 0.3rem; }
+.companion-health i { flex: 1; height: 8px; border-radius: 4px; overflow: hidden; background: rgba(0, 0, 0, 0.5); }
+.companion-health b { display: block; height: 100%; background: #63c67a; }
+.companion-health[data-level="low"] b { background: #e8bf59; }
+.companion-health[data-level="bad"] b { background: #de6550; }
+.companion-items { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 0.3rem 1rem; }
+.companion-items li { display: flex; justify-content: space-between; gap: 0.5rem; padding: 0.3rem 0.7rem; border-radius: 8px; background: rgba(244, 241, 232, 0.08); }
