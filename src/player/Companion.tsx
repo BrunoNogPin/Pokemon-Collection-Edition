@@ -89,7 +89,7 @@ export function Companion({ ref, title, data, guide, located, device, onBack }: 
       {data && (
         <div className={tab === 'bag' ? 'dex-body companion-wide' : 'dex-body'}>
           <div ref={list} className="companion-list">
-            {tab === 'party' && (
+            {tab === 'party' && (data.party.length === 0 ? <p>{t('dexEmpty')}</p> : (
               <ul className="companion-party">
                 {data.party.map((mon, position) => (
                   <li key={mon.index}>
@@ -100,7 +100,7 @@ export function Companion({ ref, title, data, guide, located, device, onBack }: 
                   </li>
                 ))}
               </ul>
-            )}
+            ))}
             {tab === 'bag' && (data.bag.length === 0 ? <p>{t('compEmptyBag')}</p> : data.bag.map(pocket => {
               const key = `pocket_${pocket.type}`;
               return (

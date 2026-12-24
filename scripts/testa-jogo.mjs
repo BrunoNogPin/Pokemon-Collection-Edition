@@ -1,7 +1,7 @@
 // Abre um jogo de verdade pelo launcher e confere abertura, tela cheia, menu de pausa e controle.
-//   node scripts/testa-jogo.mjs <id do jogo> <pasta de trabalho>
+//   node scripts/testa-jogo.mjs <id do jogo> <pasta de trabalho> [configuração de vídeo a mudar]
 // Trabalha numa cópia do launcher, do FullDex e dos saves: nada da pessoa é tocado. A pasta pode ser reaproveitada.
-// O jogo ocupa a tela por cerca de 40 segundos. O controle é simulado só nas telas do launcher; dentro do jogo, só o teclado.
+// O jogo ocupa a tela por cerca de 1 minuto. O controle é simulado só nas telas do launcher; dentro do jogo, só o teclado.
 import { spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import fs from 'node:fs';
@@ -10,12 +10,16 @@ import { fileURLToPath } from 'node:url';
 
 const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const require = createRequire(import.meta.url);
-const { TITLES } = require('../electron/n3ds.cjs');
+const { TITLES, dumpState } = require('../electron/n3ds.cjs');
+const { scanRoms } = require('../electron/roms.cjs');
 const [gameId, folder] = process.argv.slice(2);
 const group = require('../src/data/catalog.json').groups.find(item => item.games.some(game => game.id === gameId));
-if (!group || !folder) { console.error('Uso: node scripts/testa-jogo.mjs <id do jogo> <pasta de trabalho>'); process.exit(2); }
+if (!group || !folder) { console.error('Uso: node scripts/testa-jogo.mjs <id do jogo> <pasta de trabalho> [configuração de vídeo a mudar]'); process.exit(2); }
 const work = path.resolve(folder);
 if (work === root || work.startsWith(root + path.sep)) { console.error('Use uma pasta fora do projeto.'); process.exit(2); }
+// As ROMs são as de verdade. Na primeira abertura de um 3DS, o launcher corrige um byte do cabeçalho: isso cabe à pessoa, não ao teste.
+const rom = TITLES[gameId] && scanRoms([path.join(root, 'Roms')])[gameId];
+if (rom && dumpState(rom).state === 'plain') { console.error('Este jogo nunca foi aberto pelo launcher: abri-lo aqui alteraria a ROM original. Teste não feito.'); process.exit(2); }
 
 const app = path.join(work, 'app');
 const saves = path.join(app, 'saves');
@@ -31,7 +35,15 @@ const title = TITLES[gameId];
 if (title && fs.existsSync(path.join(titles, title)) && !fs.existsSync(path.join(app, engine, 'pokemon-ds-wide', '3ds', title))) fs.cpSync(path.join(titles, title), path.join(app, engine, 'pokemon-ds-wide', '3ds', title), { recursive: true });
 fs.rmSync(saves, { recursive: true, force: true });
 fs.mkdirSync(saves);
-for (const name of fs.readdirSync(path.join(root, 'saves'))) if (/\.sav$|^ssrecomp\.cfg$|^firmware\.bin$/.test(name)) fs.copyFileSync(path.join(root, 'saves', name), path.join(saves, name));
+for (const name of fs.readdirSync(path.join(root, 'saves'))) if (/\.sav$|^ssrecomp\.cfg$|^firmware\.bin$|^launcher-resume\.json$/.test(name) || name.startsWith(`${gameId}.sav.state.auto-`)) fs.copyFileSync(path.join(root, 'saves', name), path.join(saves, name));
+
+// Começa do Quick Resume da pessoa, para o teste passar pelo mapa e não só pela abertura.
+const states = path.join(engine, 'pokemon-ds-wide', 'states');
+fs.mkdirSync(path.join(app, states), { recursive: true });
+for (const folder of [app, root]) if (fs.existsSync(path.join(folder, states))) for (const name of fs.readdirSync(path.join(folder, states)).filter(name => name.startsWith(`${gameId}.ss`))) {
+  if (folder === app) fs.rmSync(path.join(app, states, name));
+  else fs.cpSync(path.join(root, states, name), path.join(app, states, name), { preserveTimestamps: true });
+}
 
 let failed = 0;
 const check = (name, ok, detail = '') => { if (!ok) failed++; console.log(`${ok ? 'OK   ' : 'FALHA'} ${name}${detail ? ` — ${detail}` : ''}`); };
@@ -42,6 +54,8 @@ const inApp = `$p.Path -like '${app.replaceAll("'", "''")}\\*'`;
 const gameInFront = () => powershell(`${IN_FRONT}${inApp}`) === 'True';
 /** Aperta Esc, só se o jogo desta cópia estiver na frente. */
 const escape = () => powershell(`${IN_FRONT}if(${inApp}){[K]::keybd_event(27,1,0,0);Start-Sleep -Milliseconds 110;[K]::keybd_event(27,1,2,0);'ok'}else{'sem foco: '+$p.ProcessName}`);
+/** Foto da tela inteira, só se o jogo desta cópia estiver na frente. */
+const photo = name => { const file = path.join(work, `${gameId}-${name}.png`); console.log(`foto  ${powershell(`${IN_FRONT}if(${inApp}){Add-Type -A System.Windows.Forms,System.Drawing;$b=[Windows.Forms.Screen]::PrimaryScreen.Bounds;$m=New-Object Drawing.Bitmap $b.Width,$b.Height;[Drawing.Graphics]::FromImage($m).CopyFromScreen(0,0,0,0,$m.Size);$m.Save('${file.replaceAll("'", "''")}');'${file.replaceAll("'", "''")}'}else{'sem foco'}`)}`); };
 const running = () => Number(powershell(`@(Get-Process|?{${inApp.replaceAll('$p.', '$_.')}}).Count`));
 
 const { _electron } = require('playwright');
@@ -84,11 +98,13 @@ try {
   menu.setDefaultTimeout(5000);
   const overlay = menu.url().endsWith('#overlay');
   await page.waitForTimeout(overlay ? 3000 : 4000);
+  const menuShown = () => electron.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().some(item => item.isVisible() && item.webContents.getURL().endsWith('#overlay')));
   if (overlay) {
     check('jogo aberto e na frente', await until(gameInFront, 15_000));
     await page.waitForTimeout(5000);
+    photo('aberto');
     const pressed = escape();
-    check('Esc abre o menu do launcher', await until(() => electron.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().some(item => item.isVisible() && item.webContents.getURL().endsWith('#overlay'))), 5000), pressed);
+    check('Esc abre o menu do launcher', await until(menuShown, 5000), pressed);
   } else {
     await menu.keyboard.press('Escape');
     check('Esc abre o menu do launcher', await until(() => menu.locator('.menu').isVisible(), 3000));
@@ -110,6 +126,28 @@ try {
     await shot(menu, id);
     await press(menu, 1);
     check(`B volta de ${id} ao mesmo item`, await active() === id);
+  }
+  if (overlay) {
+    const click = async (...ids) => { for (const id of ids) { await menu.locator(`[data-item="${id}"]`).click(); await menu.waitForTimeout(200); } };
+    const reopenMenu = async () => { await page.waitForTimeout(900); escape(); return until(menuShown, 5000); };
+    await click('save-state');
+    check('estado salvo, com aviso', await until(async () => (await menu.locator('.overlay-busy').innerText({ timeout: 100 }).catch(() => '')) === 'Estado salvo.', 9000));
+    check('volta ao jogo sozinho', await until(async () => !await menuShown(), 5000) && await until(gameInFront, 3000));
+    photo('salvo');
+    check('menu abre depois de salvar', await reopenMenu());
+    if (!title) { // no 3DS não há configurações que peçam para reabrir
+      const option = process.argv[4] ?? ((await menu.evaluate(() => window.overlay.info())).engine === 'gba' ? 'lcd' : 'smooth');
+      await click('settings', 'video');
+      await menu.locator(`[data-item="${option}"]`).click();
+      await shot(menu, 'mudanca');
+      await press(menu, 1);
+      await press(menu, 1);
+      await click('resume');
+      check('jogo reabre com a mudança', await until(async () => !await menuShown(), 22_000) && await until(gameInFront, 5000) && running() === 1);
+      await page.waitForTimeout(6000); // no GBA, um ponto da abertura faz o jogo recomeçar
+      photo('reaberto');
+      check('menu abre depois de reabrir', await reopenMenu());
+    }
   }
   check('controle chega em fechar', await go('quit'));
   await press(menu, 0);

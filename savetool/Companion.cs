@@ -29,7 +29,7 @@ static class Companion
             save is IBoxDetailNameRead named ? named.GetBoxName(box) : $"Box {box + 1}", save.BoxSlotCount,
             save.GetBoxData(box).Select((pk, i) => Reader.Describe(pk, i, true)).OfType<Mon>().ToArray())).Where(box => box.Mons.Length > 0).ToArray();
         ushort[] Species(Func<ushort, bool> has) => Enumerable.Range(1, save.MaxSpeciesID).Select(id => (ushort)id).Where(has).ToArray();
-        return new CompanionView(live, save.OT, save.Money, Reader.Badges(save), string.IsNullOrWhiteSpace(location) || location.StartsWith('(') ? null : location,
+        return new CompanionView(live, live && place is not null, save.OT, save.Money, Reader.Badges(save), string.IsNullOrWhiteSpace(location) || location.StartsWith('(') ? null : location,
             party, Pouches(save, version), boxes, Species(save.GetCaught), Species(save.GetSeen));
     }
 

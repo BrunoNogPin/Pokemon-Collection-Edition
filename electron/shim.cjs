@@ -87,7 +87,7 @@ function installShim(fulldex, folder) {
  * Canal com um jogo. onMenu recebe { x, y, width, height, colors } quando ele para para mostrar o menu.
  * send manda uma ordem; ask manda e espera a resposta que começa com a palavra dada (null se não vier).
  */
-function createLink({ onMenu, onReady, onLost }) {
+function createLink({ onMenu, onReady, onClosing, onLost }) {
   const name = `\\\\.\\pipe\\pokemon-launcher-${randomUUID()}`;
   const waiting = new Map();
   let socket = null;
@@ -95,6 +95,7 @@ function createLink({ onMenu, onReady, onLost }) {
     const [word, ...values] = line.split(' ');
     if (word === 'menu') onMenu({ x: Number(values[0]), y: Number(values[1]), width: Number(values[2]), height: Number(values[3]), colors: values[4] ?? '' });
     else if (word === 'ready') onReady?.();
+    else if (word === 'closing') onClosing?.();
     waiting.get(word)?.(values);
   };
   const server = net.createServer(connection => {

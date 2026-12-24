@@ -48,6 +48,9 @@ interface MenuViewProps {
 export function MenuView({ testId, page, title, aside, note, status, items, index, grid, device, backLabel, onIndex, onActivate, onBack, children }: MenuViewProps) {
   const { t } = useI18n();
   const selected = useRef<HTMLButtonElement>(null);
+  // A tela que surge embaixo de um mouse parado também recebe um movimento: só vale quando a posição muda.
+  const pointer = useRef<string | null>(null);
+  const moved = (x: number, y: number) => { const before = pointer.current; pointer.current = `${x},${y}`; return before !== null && before !== pointer.current; };
   useEffect(() => { selected.current?.scrollIntoView({ block: 'nearest' }); }, [index, page]);
   const [confirmName, backName] = device === 'keyboard' ? ['Enter', 'Esc'] : [buttonName(device, 0), buttonName(device, 1)];
   const canChange = items[index]?.change !== undefined;
@@ -69,7 +72,7 @@ export function MenuView({ testId, page, title, aside, note, status, items, inde
                 aria-disabled={item.disabled}
                 data-dim={item.dim}
                 data-item={item.id}
-                onMouseMove={() => { if (position !== index) onIndex(position); }}
+                onMouseMove={event => { if (moved(event.screenX, event.screenY) && position !== index) onIndex(position); }}
                 onClick={() => { onIndex(position); onActivate(item); }}
               >
                 {item.icon && <Icon name={item.icon} />}

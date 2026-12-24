@@ -96,6 +96,16 @@ No GBA, um estado fechado na tela de título volta sem widescreen (limite do Ful
 - Estados salvos antigos desfazem a troca: os nossos vão para os backups; os do FullDex ficam e a tela avisa.
 - Ícones: `pokesprite-images` (MIT), até a 8ª geração.
 
+### Pontos do GBA que o FullDex não guarda
+
+- O FullDex toma um ponto retomado numa tela estreita (abertura, caixas do PC) por um "sem widescreen" e deixa de guardar o Quick
+  Resume até o jogo fechar. Ele avisa em `game.log` ("not kept as the automatic state"); `overlay.cjs` lê isso (`watchPoint`).
+- Na abertura não há progresso: o jogo recomeça sozinho. No meio da partida, ao fechar (menu ou janela), o launcher salva pela vaga
+  manual, devolve a vaga como estava e grava o ponto como estado automático (`keepPoint`, `writeAutomatic`).
+- O widescreen vale no mapa; abertura, caixas e outras telas têm faixas dos lados. É do FullDex.
+- Mudar o formato da imagem no GBA pode reabrir no último save: o estado só serve na mesma largura. O menu avisa.
+- "Salvar estado" confere se o arquivo mudou antes de dizer que salvou. Enquanto a ponte aperta teclas, as da pessoa não valem.
+
 ## Equipe de agentes
 
 Em `.claude/agents/`, com nomes de gente da franquia (escolha do autor):

@@ -249,6 +249,7 @@ __declspec(dllexport) int SDL_QueueAudio(uint32_t device, const void *data, uint
 }
 
 // ---------- Menu ----------
+static int guarded; // fechar a janela avisa o launcher, que guarda o ponto antes de mandar fechar
 static void *pads[MAX_PADS];
 static Event kept[MAX_KEPT];
 static int kept_count;
@@ -300,7 +301,7 @@ static int anything_held(void) {
 static void drain(void) {
     Event event;
     while (real_poll(&event)) {
-        if (event.type == QUIT) { quitting = 1; continue; }
+        if (event.type == QUIT) { if (guarded) tell("closing"); else quitting = 1; continue; }
         if (event.type == KEYDOWN || event.type == PADDOWN || event.type == PADAXIS || event.type == TEXT || (event.type >= MOUSE_FIRST && event.type <= MOUSE_LAST)) continue;
         if (kept_count < MAX_KEPT) kept[kept_count++] = event;
     }
@@ -315,6 +316,7 @@ static int command(char *line) {
     if (!strcmp(line, "resume")) return 1;
     if (!strcmp(line, "menu")) menu_wanted = 1;
     else if (!strcmp(line, "quit")) { quitting = 1; return 1; }
+    else if (sscanf(line, "guard %d", &value) == 1) guarded = value;
     else if (sscanf(line, "volume %d", &value) == 1) volume = value;
     else if (sscanf(line, "tap %d %d", &scan, &value) == 2) { add_step(scan, 1, value); add_step(scan, 0, 90); }
     else if (sscanf(line, "hold %d %d %d", &scan, &value, &wait) == 3) add_step(scan, value, wait);
@@ -364,6 +366,7 @@ static void menu(void) {
     do { drain(); Sleep(8); } while (!quitting && GetTickCount64() - start < RELEASE_TIMEOUT_MS && anything_held());
     drain();
     menu_after = GetTickCount64() + 100;
+    menu_wanted = 0; // um pedido que chegou com o menu já aberto
     tell("closed");
 }
 
@@ -375,7 +378,9 @@ __declspec(dllexport) const uint8_t *SDL_GetKeyboardState(int *count) {
     const uint8_t *real = real_keys(&total);
     if (count) *count = total;
     if (!real) return real;
-    memcpy(keys, real, total < 512 ? total : 512);
+    // Enquanto o launcher aperta teclas, as da pessoa não valem: juntas, poderiam escolher outra coisa no menu do FullDex.
+    if (step_count) memset(keys, 0, sizeof keys);
+    else memcpy(keys, real, total < 512 ? total : 512);
     if (linked()) keys[SCAN_ESCAPE] = 0;
     for (int i = 0; i < 512; i++) keys[i] |= forced[i];
     return keys;
@@ -387,7 +392,7 @@ static int menu_button(int button) {
 
 __declspec(dllexport) uint8_t SDL_GameControllerGetButton(void *pad, int button) {
     for (int i = 0; i < MAX_PADS && pads[i] != pad; i++) if (!pads[i]) { pads[i] = pad; break; }
-    if (linked() && (menu_button(button) || (engine == GBA && button == PAD_X))) return 0;
+    if (linked() && (step_count || menu_button(button) || (engine == GBA && button == PAD_X))) return 0;
     return real_button(pad, button);
 }
 
@@ -398,7 +403,7 @@ __declspec(dllexport) int SDL_PollEvent(Event *event) {
     if (!announced && game_window()) { announced = 1; take_focus(game_window()); tell("ready"); }
     check_state();
     while (next_command(line, sizeof line)) command(line);
-    if (menu_wanted) menu();
+    if (menu_wanted && !step_count) menu();
     if (kept_count) {
         *event = kept[0];
         memmove(kept, kept + 1, --kept_count * sizeof *kept);
@@ -419,8 +424,13 @@ __declspec(dllexport) int SDL_PollEvent(Event *event) {
         return 1;
     }
     while (real_poll(event)) {
-        if (event->type == QUIT) { if (!quitting) quitting = 1; return 0; }
+        if (event->type == QUIT) {
+            if (guarded && linked()) { if (!step_count) tell("closing"); continue; }
+            if (!quitting) quitting = 1;
+            return 0;
+        }
         if (!linked()) return 1;
+        if (step_count && (event->type == KEYDOWN || event->type == PADDOWN || event->type == PADAXIS || event->type == TEXT || (event->type >= MOUSE_FIRST && event->type <= MOUSE_LAST))) continue;
         int asks = (event->type == KEYDOWN && event->key.scancode == SCAN_ESCAPE && !event->key.repeat) || (event->type == PADDOWN && menu_button(event->pad.button));
         if (asks) {
             if (GetTickCount64() > menu_after) { menu_wanted = 1; return 0; }

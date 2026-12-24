@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import type { CompanionData, DexEntry } from '../domain/bridge';
-import { LanguageContext, translate } from '../domain/i18n';
+import { LanguageContext, translate, type TextKey } from '../domain/i18n';
 import { connectedPads, keyboardCommand, PadReader, type Device } from '../domain/input';
 import type { EngineCheat, EngineOption, OverlayInfo } from './bridge';
 import { PauseMenu, type MenuHandle } from './PauseMenu';
 
-interface Opened { fast: boolean; volume: number; hasState: boolean; options: EngineOption[]; cheats: EngineCheat[] }
+interface Opened { fast: boolean; volume: number; hasState: boolean; options: EngineOption[]; cheats: EngineCheat[]; /** O Quick Resume vai guardar o ponto ao fechar? */ keep: boolean; }
 
 /** As cores do jogo, já reduzidas pela ponte a 16 × 9 pontos, viram o fundo desfocado. */
 function backdropOf(colors: string): Promise<ImageBitmap> | null {
@@ -22,7 +22,7 @@ export function OverlayScreen() {
   const [info, setInfo] = useState<OverlayInfo | null>(null);
   const [opened, setOpened] = useState<Opened | null>(null);
   const [visit, setVisit] = useState(0);
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState<TextKey | null>(null);
   const [changed, setChanged] = useState(false);
   const [device, setDevice] = useState<Device>('keyboard');
   const [backdrop, setBackdrop] = useState<ImageBitmap | null>(null);
@@ -36,11 +36,11 @@ export function OverlayScreen() {
 
   useEffect(() => {
     void window.overlay.info().then(next => { setInfo(next); if (next) document.documentElement.lang = next.language; });
-    const offOpen = window.overlay.onOpen(({ colors, ...next }) => {
+    const offOpen = window.overlay.onOpen(({ colors, changed: waiting, ...next }) => {
       const turn = ++reading.current;
       reader.current.waitRelease(performance.now());
-      setBusy(false);
-      setChanged(false);
+      setBusy(null);
+      setChanged(waiting);
       setOpened(next);
       setVisit(count => count + 1);
       setCompanion(undefined);
@@ -87,7 +87,7 @@ export function OverlayScreen() {
           backdrop={backdrop}
           canResume
           hasState={opened.hasState}
-          quickResume
+          quickResume={opened.keep}
           fast={opened.fast}
           dex={companion ? { caught: new Set(companion.caught), seen: new Set(companion.seen) } : null}
           guide={window.overlay.guide as () => Promise<DexEntry[] | null>}
@@ -117,7 +117,7 @@ export function OverlayScreen() {
           onClose={() => act('resume')}
           onQuit={() => act('quit')}
         />
-        {busy && <p className="overlay-busy">{translate(info.language, 'optApplying')}</p>}
+        {busy && <p className="overlay-busy" role="status">{translate(info.language, busy)}</p>}
       </main>
     </LanguageContext.Provider>
   );

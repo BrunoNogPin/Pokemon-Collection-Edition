@@ -13,7 +13,7 @@ const { installShim } = require('./shim.cjs');
 const { openOverlay, registerOverlayChannels } = require('./overlay.cjs');
 const { groups: catalog } = require('../src/data/catalog.json');
 const { engineExecutable } = require('./engines.cjs');
-const { recordOpen, recordClose, canResume, listResumable } = require('./resume.cjs');
+const { leftState, recordOpen, recordClose, canResume, listResumable } = require('./resume.cjs');
 const { musicDirectory, listMusic, readMusic } = require('./music.cjs');
 
 const root = path.join(__dirname, '..');
@@ -207,11 +207,10 @@ handle('launcher:launch-game', async (window, request) => {
   const minimizeLater = game => setTimeout(() => { if (running === game) minimize(); }, overlay ? 20_000 : 3000);
   /** Menu do launcher nos jogos do FullDex. Se algo falhar, o jogo abre com o menu dele. */
   const openMenu = async (engine, folder) => {
-    if (!plan.save) return {};
+    if (!plan.save) return;
     const title = catalog.flatMap(group => group.games).find(game => game.id === request.gameId)?.title ?? '';
-    try { overlay = await openOverlay(root, { gameId: request.gameId, engine, rom: plan.rom, save: plan.save, saves: plan.saves, folder }, { language: request.language, title, onReady: minimize }); }
+    try { overlay = await openOverlay(root, { gameId: request.gameId, engine, rom: plan.rom, save: plan.save, saves: plan.saves, folder }, { language: request.language, title, keep, onReady: minimize }); }
     catch (error) { console.error('[menu]', error); }
-    return overlay?.env ?? {};
   };
   try {
     fs.mkdirSync(plan.saves, { recursive: true });
@@ -223,35 +222,37 @@ handle('launcher:launch-game', async (window, request) => {
       return { ok: true, engine: plan.engine, resumed: resume };
     }
     if (plan.n3ds) {
-      const env = await openMenu('3ds', n3ds.gameFolder(plan.executable, request.gameId));
-      const resumed = await n3ds.play(plan.executable, { ...request, rom: plan.rom, save: plan.save, keep, resume, env }, child => { running = child; }, finished);
+      await openMenu('3ds', n3ds.gameFolder(plan.executable, request.gameId));
+      const resumed = await n3ds.play(plan.executable, { ...request, rom: plan.rom, save: plan.save, keep, resume, env: () => overlay?.env() ?? {} }, child => { running = child; }, finished);
       minimizeLater(running);
       return { ok: true, engine: plan.engine, resumed };
     }
     const folder = path.dirname(plan.executable);
     const fulldex = plan.engineId === 'fulldex';
-    // reopened: fechou só para aplicar mudanças do menu, e volta para o mesmo ponto de qualquer jeito.
-    const configure = reopened => {
-      const quick = reopened ? { keep: true, resume: true } : { keep: keep || overlay !== null, resume };
+    const openedAt = Date.now();
+    // back: volta ao ponto guardado. Fechar só para aplicar mudanças do menu volta de qualquer jeito.
+    const configure = back => {
+      const quick = { keep: keep || overlay !== null, resume: back };
       if (plan.gba) applyGbaSettings(folder, plan.saves, request.fullscreen, quick);
       else if (fulldex) applyPlugAndPlay(plan.saves, request.language, quick);
     };
     if (plan.engineId === 'azahar') n3ds.markPlainDump(plan.rom);
     if (plan.gba) adoptGbaSave(plan.saves, plan.rom, request.gameId);
     else if (fulldex) adoptDsSave(plan.save, plan.rom);
-    const env = fulldex && installShim(plan.executable, folder) ? await openMenu(plan.gba ? 'gba' : 'ds', folder) : {};
+    if (fulldex && installShim(plan.executable, folder)) await openMenu(plan.gba ? 'gba' : 'ds', folder);
     // Argumentos em array, sem shell: caminhos com espaços e acentos chegam inteiros.
-    const open = async reopened => {
-      configure(reopened);
-      const child = spawn(plan.executable, plan.args, { cwd: folder, stdio: 'ignore', env: { ...process.env, ...env, ...(overlay ? { LAUNCHER_VOLUME: String(overlay.volume()) } : {}) } });
+    const open = async back => {
+      configure(back);
+      const child = spawn(plan.executable, plan.args, { cwd: folder, stdio: 'ignore', env: { ...process.env, ...overlay?.env() } });
       running = child;
       await new Promise((resolve, reject) => { child.once('spawn', resolve); child.once('error', reject); });
       child.once('exit', code => {
-        if (!overlay?.ended(code)) { finished(code); return; }
-        open(true).catch(error => { console.error('[launch]', error); finished(1); });
+        const next = overlay?.ended(code);
+        if (!next) { finished(code, !fulldex || leftState(root, request.gameId, plan.save, openedAt, resume)); return; }
+        open(next === 'same').catch(error => { console.error('[launch]', error); finished(1); });
       });
     };
-    await open(false);
+    await open(resume);
     minimizeLater(running);
     return { ok: true, engine: plan.engine, resumed: resume };
   } catch (error) {

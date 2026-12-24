@@ -11,7 +11,7 @@
 .menu-note { margin: 0; }
 .menu ul { margin: 0; padding: 4px; list-style: none; }
 .menu button { position: relative; width: 100%; color: inherit; font: inherit; cursor: pointer; background: rgba(20, 28, 30, 0.55); border: 1px solid rgba(255, 255, 255, 0.35); }
-.menu button.is-active { background: rgba(255, 255, 255, 0.28); border-color: #fff; outline: 3px solid #fff; outline-offset: -2px; }
+.menu button.is-active { background: rgba(24, 92, 86, 0.92); border-color: #fff; outline: 3px solid #fff; outline-offset: -2px; }
 .menu button:is([aria-disabled="true"], [data-dim="true"]) > * { opacity: 0.45; }
 .menu-tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1rem; }
 .menu-tiles button {

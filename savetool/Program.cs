@@ -51,7 +51,8 @@ record Moved(Placed[] Placed, string? Swapped, bool Adapted, Warning[] Warnings,
 record BagItem(string Name, int Count);
 record Pouch(string Type, BagItem[] Items);
 /** Live: lido da memória do jogo aberto; senão, do último save. */
-record CompanionView(bool Live, string Trainer, uint Money, int? Badges, string? Location, Mon[] Party, Pouch[] Bag, BoxInfo[] Boxes, ushort[] Caught, ushort[] Seen) { public bool Ok => true; }
+/** Playing: o jogo já passou da tela de título (na memória, o jogador está num lugar). */
+record CompanionView(bool Live, bool Playing, string Trainer, uint Money, int? Badges, string? Location, Mon[] Party, Pouch[] Bag, BoxInfo[] Boxes, ushort[] Caught, ushort[] Seen) { public bool Ok => true; }
 record DexName(ushort Species, string Name, int[] Types, int Height, int Weight);
 /** OldTypes: por geração, só quem tinha outros tipos nela. */
 record DexView(DexName[] Species, ushort[] Registered, Dictionary<string, ushort[]> Caught, Dictionary<string, ushort[]> Seen, Dictionary<int, Dictionary<ushort, int[]>> OldTypes) { public bool Ok => true; }

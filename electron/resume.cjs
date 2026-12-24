@@ -35,6 +35,9 @@ function closingStates(root, gameId, save) {
   ];
 }
 
+/** O motor deixou um estado para retomar? since: quando o jogo abriu; before: já havia um válido antes. */
+const leftState = (root, gameId, save, since, before) => closingStates(root, gameId, save).some(file => modified(file) >= (before ? 1 : since));
+
 /** Anota que o jogo abriu: se o launcher for encerrado antes dele, o estado deixado ainda pode ser reconhecido. */
 function recordOpen(saves, gameId) {
   const record = readRecord(saves);
@@ -72,4 +75,4 @@ function listResumable(root, paths) {
   });
 }
 
-module.exports = { recordOpen, recordClose, canResume, listResumable };
+module.exports = { leftState, recordOpen, recordClose, canResume, listResumable };

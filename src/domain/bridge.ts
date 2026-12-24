@@ -23,7 +23,7 @@ export interface PokemonInfo {
 }
 /** Painel do menu de pausa. live: lido do jogo aberto; senão, do último save. */
 export interface CompanionData {
-  live: boolean; trainer: string; money: number; badges: number | null; location: string | null;
+  live: boolean; playing: boolean; trainer: string; money: number; badges: number | null; location: string | null;
   party: PokemonInfo[]; bag: { type: string; items: { name: string; count: number }[] }[]; boxes: PokemonBox[];
   caught: number[]; seen: number[];
 }

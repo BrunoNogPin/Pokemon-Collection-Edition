@@ -240,6 +240,9 @@ export function PauseMenu({
   const headings: Record<Exclude<Page, 'main' | 'dex' | 'companion'>, TextKey> = { gameplay: 'gameplay', cheats: 'cheats', settings: 'settings', controls: 'controls', video: 'video', restart: 'restartGame', quit: 'quitGame' };
   const heading = page === 'main' || page === 'dex' ? title : t(headings[page]);
   const cheat = page === 'cheats' ? cheats[index] : undefined;
+  // No GBA, um ponto guardado só serve no mesmo formato de imagem: ao mudá-lo, o jogo volta ao último save.
+  const format = engine?.id === 'gba' ? engine.options.find(option => option.id === 'widescreen') : undefined;
+  const fromSave = format !== undefined && (format.value !== format.saved || items[index]?.id === 'widescreen');
   return (
     <MenuView
       testId="pause-menu"
@@ -247,7 +250,7 @@ export function PauseMenu({
       title={heading}
       aside={t('paused')}
       note={page === 'quit' ? t(quickResume ? 'quitResume' : 'quitWarning') : page === 'restart' ? t('quitWarning') : undefined}
-      status={page === 'cheats' ? cheat?.note ?? t(engine ? 'optReopen' : 'cheatsNote') : engine?.changed ? t('optReopen') : page === 'gameplay' ? t('optReopen') : undefined}
+      status={fromSave ? t('optFromSave') : page === 'cheats' ? cheat?.note ?? t(engine ? 'optReopen' : 'cheatsNote') : engine?.changed || page === 'gameplay' ? t('optReopen') : undefined}
       items={items}
       index={index}
       grid={page === 'main'}

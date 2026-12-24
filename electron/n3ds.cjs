@@ -125,7 +125,7 @@ async function play(fulldex, { gameId, rom, save, language, fullscreen, keep, re
   const open = async resuming => {
     const startedAt = Date.now();
     const child = spawn(path.join(folder, PROGRAM), [], {
-      cwd: folder, stdio: 'ignore', env: { ...process.env, ...(shim ? env : {}), OMEGA_NX_SAVE: save, FULLDEX_LANG: LANGUAGES[language] ?? 'en',
+      cwd: folder, stdio: 'ignore', env: { ...process.env, ...(shim ? env() : {}), OMEGA_NX_SAVE: save, FULLDEX_LANG: LANGUAGES[language] ?? 'en',
         ...(shim && fullscreen ? { LAUNCHER_FULLSCREEN: '1' } : {}),
         ...(shim && keep ? { LAUNCHER_STATE: state } : {}),
         ...(shim && resuming ? { LAUNCHER_RESUME: state } : {}) },

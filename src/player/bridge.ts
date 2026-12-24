@@ -1,4 +1,5 @@
 import type { CompanionData, DexEntry } from '../domain/bridge';
+import type { TextKey } from '../domain/i18n';
 import type { Language } from '../domain/settings';
 
 export interface GameData {
@@ -32,7 +33,7 @@ export interface PlayerBridge {
 /** Motor do FullDex em uso. */
 export type EngineId = 'ds' | 'gba' | '3ds';
 export interface OverlayInfo { title: string; gameId: string; engine: EngineId; language: Language }
-export interface EngineOption { id: string; page: 'video' | 'gameplay'; values: string[]; value: string }
+export interface EngineOption { id: string; page: 'video' | 'gameplay'; values: string[]; value: string; /** O que vale no jogo aberto. */ saved: string }
 export interface EngineCheat { id: string; on: boolean; buttons: string | null }
 
 /** API do menu que aparece sobre os jogos do FullDex, exposta por electron/overlay-preload.cjs. */
@@ -41,9 +42,9 @@ export interface OverlayBridge {
   act: (name: string, value?: unknown) => Promise<void>;
   companion: () => Promise<CompanionData | null>;
   guide: () => Promise<DexEntry[] | null>;
-  onOpen: (listener: (state: { colors: string; fast: boolean; volume: number; hasState: boolean; options: EngineOption[]; cheats: EngineCheat[] }) => void) => () => void;
-  /** O jogo está reabrindo para aplicar mudanças. */
-  onBusy: (listener: (busy: boolean) => void) => () => void;
+  onOpen: (listener: (state: { colors: string; fast: boolean; volume: number; hasState: boolean; options: EngineOption[]; cheats: EngineCheat[]; changed: boolean; keep: boolean }) => void) => () => void;
+  /** Texto a mostrar enquanto o jogo reabre ou salva um estado; null quando acaba. */
+  onBusy: (listener: (busy: TextKey | null) => void) => () => void;
 }
 
 declare global {

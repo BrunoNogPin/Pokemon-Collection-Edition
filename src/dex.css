@@ -4,7 +4,7 @@
 .dex h2 { margin: 0; font-size: 1.2rem; font-weight: 500; }
 .dex h3, .dex h4, .dex p { margin: 0; }
 .dex progress { flex: 1; min-width: 60px; height: 8px; accent-color: var(--accent); }
-.dex header button { padding: 0.35rem 0.9rem; border: 1px solid var(--line); border-radius: 99px; background: rgba(11, 27, 26, 0.85); color: inherit; font: inherit; font-size: 0.85rem; }
+.dex header button { margin-left: auto; padding: 0.35rem 0.9rem; border: 1px solid var(--line); border-radius: 99px; background: rgba(11, 27, 26, 0.85); color: inherit; font: inherit; font-size: 0.85rem; }
 .dex-filters { position: relative; z-index: 2; display: flex; flex-wrap: wrap; gap: 0.4rem; }
 .dex-filters > div { position: relative; }
 .dex-filters button { padding: 0.3rem 0.8rem; border: 1px solid var(--line); border-radius: 10px; background: rgba(11, 27, 26, 0.85); color: inherit; font: inherit; font-size: 0.85rem; white-space: nowrap; }
@@ -25,6 +25,7 @@
 .dex-grid small { position: absolute; left: 0.35rem; bottom: 0.1rem; font-size: 0.62rem; opacity: 0.7; }
 .dex-grid button[data-state="caught"] { background: color-mix(in srgb, var(--accent) 26%, transparent); }
 .dex-grid button[data-state="seen"] img { filter: grayscale(1); opacity: 0.75; }
+.dex-grid button[data-state="none"] { background: rgba(255, 255, 255, 0.14); }
 .dex-grid button[data-state="none"] img { filter: brightness(0); opacity: 0.6; }
 .dex-empty { grid-column: 1 / -1; padding: 1rem; }
 .dex-entry { display: flex; flex-direction: column; gap: 0.5rem; padding: 0.9rem; overflow-y: auto; scrollbar-width: thin; border: 1px solid var(--line); border-radius: 18px; background: rgba(11, 27, 26, 0.88); font-size: 0.85rem; text-align: center; }

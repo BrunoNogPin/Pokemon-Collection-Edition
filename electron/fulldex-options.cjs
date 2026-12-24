@@ -106,15 +106,18 @@ const volumeFile = saves => path.join(saves, 'launcher-options.json');
 const writeVolume = (saves, volume) => fs.writeFileSync(volumeFile(saves), JSON.stringify({ volume }));
 const isVolume = value => Number.isFinite(value) && value >= 0 && value <= 100;
 
-/** Volume escolhido. Na primeira vez, traz o do FullDex e deixa o dele no máximo, para não valerem os dois juntos. */
+/** Volume escolhido (na primeira vez, o do FullDex). O do FullDex fica no máximo, para não valerem os dois juntos. */
 function readVolume({ engine, saves, folder }) {
-  try { const { volume } = JSON.parse(read(volumeFile(saves))); if (isVolume(volume)) return volume; } catch { /* ainda não existe */ }
-  if (engine === '3ds') return 100;
+  let volume = null;
+  try { const saved = JSON.parse(read(volumeFile(saves))).volume; if (isVolume(saved)) volume = saved; } catch { /* ainda não existe */ }
+  if (engine === '3ds') return volume ?? 100;
   const file = engine === 'gba' ? path.join(folder, 'settings.cfg') : path.join(saves, 'ssrecomp.cfg');
-  const before = Number(readConfig(file).get('volume') ?? NaN);
-  const volume = isVolume(before) ? before : 100;
-  writeVolume(saves, volume);
-  fs.writeFileSync(file, mergeConfig(read(file), { volume: '100' }));
+  const own = Number(readConfig(file).get('volume') ?? NaN);
+  if (volume === null) {
+    volume = isVolume(own) ? own : 100;
+    writeVolume(saves, volume);
+  }
+  if (own !== 100) fs.writeFileSync(file, mergeConfig(read(file), { volume: '100' }));
   return volume;
 }
 
