@@ -424,6 +424,25 @@ __declspec(dllexport) int SDL_PollEvent(Event *event) {
     return 0;
 }
 
+// O FullDex avisa na tela que retomou o jogo. Com o texto vazio ele não desenha nada; os avisos de erro ficam.
+static void silence(const char *text) {
+    uint8_t *base = (uint8_t *)GetModuleHandleW(NULL);
+    IMAGE_NT_HEADERS *nt = (IMAGE_NT_HEADERS *)(base + ((IMAGE_DOS_HEADER *)base)->e_lfanew);
+    IMAGE_SECTION_HEADER *part = IMAGE_FIRST_SECTION(nt);
+    size_t size = strlen(text) + 1;
+    for (int i = 0; i < nt->FileHeader.NumberOfSections; i++, part++) {
+        if (memcmp(part->Name, ".rdata", 7)) continue;
+        uint8_t *at = base + part->VirtualAddress, *end = at + part->Misc.VirtualSize;
+        while (at + size < end && (at = memchr(at + 1, text[0], end - at - size))) {
+            if (at[-1] || memcmp(at, text, size)) continue;
+            DWORD old;
+            if (!VirtualProtect(at, 1, PAGE_READWRITE, &old)) return;
+            *at = 0;
+            VirtualProtect(at, 1, old, &old);
+        }
+    }
+}
+
 BOOL WINAPI DllMain(HINSTANCE self, DWORD reason, LPVOID reserved) {
     (void)self; (void)reserved;
     if (reason != DLL_PROCESS_ATTACH) return TRUE;
@@ -446,6 +465,7 @@ BOOL WINAPI DllMain(HINSTANCE self, DWORD reason, LPVOID reserved) {
     if (GetEnvironmentVariableW(L"LAUNCHER_STATE", state_file, 1000) >= 1000) state_file[0] = 0;
     DWORD length = GetEnvironmentVariableW(L"LAUNCHER_PIPE", text, 1000);
     if (length && length < 1000) channel = CreateFileW(text, GENERIC_READ | GENERIC_WRITE, 0, NULL, OPEN_EXISTING, 0, NULL);
+    silence("AUTO STATE RESUMED - IN-GAME SAVE KEPT");
     if (engine == N3DS) {
         hook_import("GetEnvironmentVariableW", hooked_getenv);
         hook_import("CreateProcessW", hooked_process);

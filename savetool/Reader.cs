@@ -107,7 +107,7 @@ static class Reader
                     return new Champion((int)Math.Min(999, s.GetRecord(10)), last?.Team.Where(p => p.Species is > 0 and <= 386)
                         .Select((p, i) => Winner(i, p.Species, p.Nickname, p.Level, p.IsShiny)).ToArray() ?? []);
                 }
-                case SAV4 s: return (s.ProgressFlags & 1) != 0 || s.SecondsToFame > 0 ? new Champion(null, []) : null;
+                case SAV4 s: return (s.ProgressFlags & 1) != 0 || s.SecondsToFame > 0 ? Sinnoh(s) ?? new Champion(null, []) : null;
                 case SAV5 s:
                 {
                     var wins = s.Records.GetRecord16(71 - Record5.Record32);
@@ -115,9 +115,10 @@ static class Reader
                     // Unova só libera a Pokédex Nacional depois da batalha final (N e Ghetsis) e dos créditos.
                     return s.Zukan.IsNationalDexUnlocked ? new Champion(null, [], s is SAV5BW) : null;
                 }
-                case SAV6 { SecondsToFame: > 0 }: return new Champion(null, []);
+                case SAV6 { SecondsToFame: > 0 } s: return Kalos(s) ?? new Champion(null, []);
                 case SAV7 s:
                 {
+                    // Alola só guarda as espécies; o nível 0 não aparece na tela.
                     var team = Enumerable.Range(6, 6).Select(i => s.EventWork.Fame.GetEntry(i)).Where(species => species > 0).ToArray();
                     return team.Length == 0 && s.SecondsToFame == 0 ? null
                         : new Champion(null, team.Select((species, i) => Winner(i, species, GameInfo.Strings.Species[species], 0)).ToArray());
@@ -130,6 +131,40 @@ static class Reader
             Console.Error.WriteLine($"campeões: {error.Message}");
             return null;
         }
+    }
+
+    /** Diamond a SoulSilver: bloco próprio, com uma cópia em cada metade do save; vale a gravada por último. */
+    static Champion? Sinnoh(SAV4 save)
+    {
+        const int Size = 0x3000, Half = 0x40000;
+        var start = save is SAV4HGSS ? 0x23000 : 0x20000;
+        var block = new[] { start, start + Half }.Where(at => at + Size <= save.Data.Length)
+            .Select(at => new Dendou4(save.Data.Slice(at, Size).ToArray(), save.Language))
+            .Where(entry => entry is { IsValid: true, ClearCount: > 0 }).MaxBy(entry => entry.Revision);
+        if (block is null) return null;
+        var record = block[(int)((block.IndexNextOverwrite + Dendou4.MaxRecords - 1) % Dendou4.MaxRecords)];
+        var team = new List<Mon>();
+        for (var i = 0; i < Dendou4Record.Count; i++)
+        {
+            var member = record[i];
+            if (member.Species is 0 or > 493) continue;
+            team.Add(Winner(i, member.Species, member.Nickname, member.Level));
+        }
+        return team.Count == 0 ? null : new Champion((int)Math.Min(block.ClearCount, 9999), team.ToArray());
+    }
+
+    static Champion? Kalos(SAV6 save)
+    {
+        var hall = (save as SAV6XY)?.HallOfFame ?? (save as SAV6AO)?.HallOfFame;
+        if (hall is null) return null;
+        var next = (int)hall.GetInsertIndex(out var clears);
+        var team = new List<Mon>();
+        for (var i = 0; i < 6 && next > 0; i++)
+        {
+            var member = new HallFame6Entity(hall.GetEntity(next - 1, i), save.Language);
+            if (member.Species is > 0 and <= 721) team.Add(Winner(i, member.Species, member.Nickname, (int)member.Level, member.IsShiny));
+        }
+        return team.Count == 0 ? null : new Champion((int)clears, team.ToArray());
     }
 
     // sHallOfFame (pret): vitórias, seis de 16 bytes (espécie, ID, DVs, nível, apelido) e terminador; a mais recente vem primeiro.

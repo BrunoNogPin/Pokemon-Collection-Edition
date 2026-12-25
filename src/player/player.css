@@ -9,7 +9,6 @@ html, body, #root { margin: 0; height: 100%; overflow: hidden; user-select: none
 }
 .player-tip { z-index: 3; }
 .player-error { z-index: 4; border-bottom: 0.25rem solid var(--pick); }
-.player-tip strong { display: block; }
 .player-fast { position: fixed; top: 1rem; right: 1.2rem; margin: 0; padding: 0.2rem 0.7rem; border-radius: 99px; background: color-mix(in srgb, var(--panel) 80%, transparent); font-size: 1.2rem; }
 .game-backdrop { position: absolute; inset: -12%; width: 124%; height: 124%; filter: blur(36px) saturate(1.25) brightness(0.55); }
 .player > canvas[data-testid="game"] { position: relative; box-shadow: 0 0 60px rgba(0, 0, 0, 0.65); }

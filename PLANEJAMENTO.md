@@ -62,6 +62,8 @@ alternam com os Pokémon da área; ← entra nos cartões e A abre a ficha.
   ponto (cerca de 1 segundo). O volume muda na hora e fica em `saves/launcher-options.json`.
 - **Equipe, área, mochila e caixas** (`src/player/TeamSide.tsx`, `BagAndBoxes.tsx`, dados de `savetool/Companion.cs`): só para consulta.
   Lê a memória do jogo; sem jogo carregado, usa o último save e avisa na tela. Sem Fly, por decisão do autor.
+- **Avisos na tela:** sem a dica "Continuando de onde você parou" no nosso player e sem "Estado automático retomado" do FullDex (a ponte esvazia esse
+  texto na memória; os avisos de erro continuam). Quem abre um jogo do início ainda vê a dica dos botões.
 - **Conquistas:** fora do menu e desligadas. O item só existe no menu do FullDex, em Configurações → Opções avançadas.
 - **Limites:** no 3DS os dados são sempre do último save e o lugar não aparece; não há trapaças nem opções de vídeo próprias. Trocar botões nos
   jogos do FullDex ainda abre o menu dele.
@@ -69,6 +71,15 @@ alternam com os Pokémon da área; ← entra nos cartões e A abre a ficha.
 **Validado em 24/12/2026** com cópias dos saves e o visual novo: Emerald, FireRed, Black, SoulSilver, Platinum, Ultra Moon, Yellow e Crystal, com o jogo
 visível atrás do menu. O lugar foi reconhecido em Emerald, FireRed, SoulSilver, Black e Yellow; no Platinum e no Crystal falta uma partida com Pokémon
 para conferir. Falta o controle físico.
+
+#### O que ainda só existe no menu do FullDex (levantamento de 24/12/2026)
+
+| Situação | Itens |
+|---|---|
+| Já no nosso menu | Estados, cheats, avanço rápido, volume, Pokédex, equipe, mochila, caixas, área, imagem e regras do jogo |
+| Trazido agora | DS: nitidez 3D, 60 quadros, nitidez em cena pesada, volume da música e dos efeitos, som no avanço rápido, avanço inteligente, repetir A. GBA: som no avanço rápido, velocidade das conversas, da bicicleta e do Surf, avisos de shiny e de item |
+| Vale trazer (a decidir) | Trocar botões (único motivo para abrir o menu dele), 10 espaços de estado e desfazer o carregamento, voltar no tempo, câmera lenta, próximo chefe e vantagens de tipo, registro de Nuzlocke, zoom, restaurar backup do save |
+| Sem motivo para trazer | Conquistas, jogo pela internet, relógio FullDex Nav, painéis sobre o jogo, segunda tela, ajustes de placa de vídeo |
 
 ### Quick Resume
 
@@ -100,7 +111,8 @@ No GBA, um estado fechado na tela de título volta sem widescreen (limite do Ful
 - **Pokédex do launcher:** soma os saves e as caixas; o registro não se perde quando o Pokémon sai. Mostra tipos, atributos, evoluções, golpes e onde encontrar.
   Também abre a Pokédex de cada jogo, na ordem regional (`src/domain/regionalDex.json`, dados da PokeAPI, BSD-3), com vistos e
   capturados do save. Filtros: situação, tipo, letra, região e ordem (número, nome, peso, altura).
-- **Campeão:** card dourado com a equipe do Hall da Fama quando o save registra a vitória. Black/White mostram "História concluída" depois da
+- **Campeão:** card dourado com a equipe do Hall da Fama quando o save registra a vitória, com níveis até a 6ª geração (Diamond a SoulSilver e X a
+  Alpha Sapphire desde 24/12/2026). Sun a Ultra Moon só guardam as espécies: sem nível na tela. Black/White mostram "História concluída" depois da
   batalha final (a Pokédex Nacional é liberada ali); a Liga de Unova só vem depois.
 - **Segurança:** os saves são copiados para `saves/backups/launcher/` antes da primeira troca (e de novo a cada 5 minutos ou se
   o arquivo mudar por fora); nenhum Pokémon pode sumir ou se repetir (contagem antes e depois); o resultado é relido antes de gravar;
@@ -206,7 +218,8 @@ Contém as artes de `Assets/`, então não deve ser tornado público. Saves, ROM
 ## Artes de personagens
 
 `scripts/sync-assets.mjs` corta a sobra transparente de Pokémon e treinadores ao copiar para
-`public/assets`, para centralizar e manter a escala. Os originais não são alterados.
+`public/assets`, para centralizar e manter a escala. Em 24/12/2026 os recortes de Gold (partes brancas furadas), Lucas e Hilbert (contorno
+branco) foram refeitos em `Assets/_standard/trainers`; as versões antigas estão no histórico do Git.
 
 ## Código
 
@@ -236,6 +249,7 @@ Também pendente: revisar datas, sinopses e créditos do catálogo (marcados com
 
 ## Próximos passos
 
+0. Aguardando aprovação das prévias: abertura, Start e carregamento no visual novo, e a ficha completa do Pokémon (tudo junto ou dois cartões com LB/RB).
 1. Testar o menu de pausa com o controle físico, principalmente o X como START no Emerald e no FireRed.
 2. Testar em batalha as trapaças ainda sem teste no jogo, e as da 2ª geração.
 3. Testar X, Y, Omega Ruby e Alpha Sapphire quando houver ROM.

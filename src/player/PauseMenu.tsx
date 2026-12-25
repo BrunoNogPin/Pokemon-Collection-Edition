@@ -123,7 +123,7 @@ export function PauseMenu({
     const label = `opt_${option.id}`;
     const own = `val_${option.id}_${option.value}`;
     const shown = isTextKey(own) ? t(own) : option.values.join() === '0,1' || option.values.join() === '1,0' ? t(option.value === '1' ? 'on' : 'off')
-      : option.id.endsWith('speed') ? `${option.value}×` : option.value === 'auto' ? t('optAuto') : option.value;
+      : option.id === 'wide_lines' ? `${option.value}p` : option.id === 'music' || option.id === 'effects' ? `${option.value}%` : option.id.endsWith('speed') ? `${option.value}×` : option.value === 'auto' ? t('optAuto') : option.value;
     // Na ordem natural, para ← diminuir e → aumentar.
     const ordered = option.values.every(value => Number.isFinite(Number(value))) ? [...option.values].sort((a, b) => Number(a) - Number(b)) : option.values;
     return { id: option.id, label: isTextKey(label) ? t(label) : option.id, value: shown, change: step => engine?.onOption(option.id, cycle(ordered, option.value, step)) };

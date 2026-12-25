@@ -28,7 +28,7 @@ export function PlayerScreen() {
   const [paused, setPaused] = useState(false);
   const [device, setDevice] = useState<Device>('keyboard');
   const [running, setRunning] = useState(false);
-  // A dica some depois do prazo e, num jogo aberto do início, só quando a pessoa já achou o botão A.
+  // A dica só aparece num jogo aberto do início: some depois do prazo, quando a pessoa já achou o botão A.
   const [tipExpired, setTipExpired] = useState(false);
   const [foundA, setFoundA] = useState(false);
   const [menuUsed, setMenuUsed] = useState(false);
@@ -200,7 +200,7 @@ export function PlayerScreen() {
     ? { menu: 'Esc', fast: FAST_KEY, a: keyName(config.keys.a), b: keyName(config.keys.b), start: keyName(config.keys.start), select: keyName(config.keys.select) }
     : { menu: buttonName(device, config.pad.menu), fast: buttonName(device, config.pad.fast), a: buttonName(device, config.pad.a), b: buttonName(device, config.pad.b), start: buttonName(device, config.pad.start), select: buttonName(device, config.pad.select) };
 
-  const tip = !menuUsed && !(tipExpired && (resumed || foundA));
+  const tip = !resumed && !menuUsed && !(tipExpired && foundA);
 
   return (
     <LanguageContext.Provider value={language}>
@@ -208,10 +208,7 @@ export function PlayerScreen() {
         {config.backdrop && config.size !== 'stretch' && <GameBackdrop game={canvas} active={running && !paused} />}
         <canvas ref={canvas} data-testid="game" style={{ ...picture, imageRendering: config.filter === 'sharp' ? 'pixelated' : 'auto' }} />
         {running && tip && !paused && !notice && (
-          <p className="player-tip">
-            {resumed && <strong>{t('resumedTip')}</strong>}
-            {resumed ? t('restartTip', tipNames) : t('menuTip', tipNames)}
-          </p>
+          <p className="player-tip">{t('menuTip', tipNames)}</p>
         )}
         {(fast || holdingFast) && !paused && <p className="player-fast" aria-label={t('fastForward')}>▶▶</p>}
         {notice && !error && <p className="player-tip">{t(notice)}</p>}

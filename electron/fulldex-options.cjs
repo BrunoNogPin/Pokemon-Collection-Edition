@@ -7,14 +7,24 @@ const { readGameCode } = require('./roms.cjs');
 const DS_CHEATS = require('../src/data/fulldex-cheats.json');
 
 const ON_OFF = ['0', '1'];
+const SPEEDS = ['1', '2', '3', '4'];
+const LOUDNESS = ['100', '90', '80', '70', '60', '50', '40', '30', '20', '10', '0'];
 /** Configuração do FullDex: chave, página do menu, valores (o primeiro é o padrão) e jogos em que existe. */
 const DS_OPTIONS = [
   { id: 'aspect', page: 'video', values: ['auto', '16:9', '16:10', '4:3'] },
   { id: 'wide', page: 'video', values: ['1', '0'] },
+  { id: 'wide_lines', page: 'video', values: ['720', '192', '288', '384', '540', '1080', '1440', '2160'] },
+  { id: 'fps60', page: 'video', values: ['1', '0'] },
+  { id: 'busy_detail', page: 'video', values: ON_OFF },
   { id: 'smooth', page: 'video', values: ON_OFF },
   { id: 'screen_filter', page: 'video', values: ['0', '1', '2'] },
   { id: 'battle_buttons', page: 'video', values: ['sunmoon', 'strip', 'panel', 'corner', 'classic'], games: ['black', 'white', 'black2', 'white2'] },
+  { id: 'music', page: 'video', values: LOUDNESS },
+  { id: 'effects', page: 'video', values: LOUDNESS },
+  { id: 'ff_mute', page: 'video', values: ON_OFF },
   { id: 'fast_speed', page: 'gameplay', values: ['4', '5', '6', '7', '8', '2', '3'] },
+  { id: 'smart_fast', page: 'gameplay', values: ON_OFF },
+  { id: 'turbo_a', page: 'gameplay', values: ON_OFF },
   { id: 'hm_anywhere', page: 'gameplay', values: ON_OFF },
   { id: 'both_versions', page: 'gameplay', values: ON_OFF, games: ['heartgold', 'soulsilver'] },
 ];
@@ -25,9 +35,13 @@ const GBA_OPTIONS = [
   { id: 'lcd', page: 'video', values: ON_OFF, host: 'gba_lcd' },
   { id: 'colour', page: 'video', values: ON_OFF },
   { id: 'day_night', page: 'video', values: ON_OFF },
+  { id: 'ff_mute', page: 'video', values: ON_OFF, host: 'ff_mute' },
   { id: 'follower', page: 'gameplay', values: ON_OFF },
   { id: 'ff_speed', page: 'gameplay', values: ['3', '4', '8', '2'] },
-  { id: 'battle_speed', page: 'gameplay', values: ['1', '2', '3', '4'] },
+  { id: 'battle_speed', page: 'gameplay', values: SPEEDS },
+  { id: 'text_speed', page: 'gameplay', values: SPEEDS },
+  { id: 'bike_speed', page: 'gameplay', values: SPEEDS },
+  { id: 'surf_speed', page: 'gameplay', values: SPEEDS },
   { id: 'instant_text', page: 'gameplay', values: ON_OFF },
   { id: 'run_indoors', page: 'gameplay', values: ON_OFF, games: ['emerald', 'firered', 'leafgreen'] },
   { id: 'reusable_tms', page: 'gameplay', values: ON_OFF },
@@ -36,6 +50,8 @@ const GBA_OPTIONS = [
   { id: 'wild_encounters', page: 'gameplay', values: ['100', '75', '50', '25', '0'] },
   { id: 'shiny_odds', page: 'gameplay', values: ['8192', '4096', '1024', '512', '128'] },
   { id: 'level_cap', page: 'gameplay', values: ON_OFF },
+  { id: 'shiny_alert', page: 'gameplay', values: ['1', '0'] },
+  { id: 'item_popups', page: 'gameplay', values: ['1', '0'] },
 ];
 
 const GBA_CHEATS = {
