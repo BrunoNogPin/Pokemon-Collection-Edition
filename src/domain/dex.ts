@@ -19,12 +19,19 @@ const REGIONAL: [string[], RegionalId[]][] = [
   [['black', 'white'], ['unova']], [['black2', 'white2'], ['unova2']],
   [['x', 'y'], ['kalosCentral', 'kalosCoastal', 'kalosMountain']], [['omega-ruby', 'alpha-sapphire'], ['hoennRemake']],
   [['sun', 'moon'], ['alola']], [['ultra-sun', 'ultra-moon'], ['alolaUltra']],
+  [['lets-go-pikachu', 'lets-go-eevee'], ['kantoLetsGo']], [['sword', 'shield'], ['galar', 'galarArmor', 'galarCrown']],
+  [['brilliant-diamond', 'shining-pearl'], ['sinnohRemake']], [['legends-arceus'], ['hisui']],
+  [['scarlet', 'violet'], ['paldea', 'kitakami', 'blueberry']], [['legends-za'], ['lumiose', 'hyperspace']],
 ];
 const LABELS: Record<RegionalId, TextKey> = {
   kanto: 'areaKanto', johto: 'areaJohto', johtoRemake: 'areaJohto', hoenn: 'areaHoenn', hoennRemake: 'areaHoenn', sinnoh: 'areaSinnoh', sinnohPlatinum: 'areaSinnoh',
   unova: 'areaUnova', unova2: 'areaUnova', kalosCentral: 'areaKalosCentral', kalosCoastal: 'areaKalosCoastal', kalosMountain: 'areaKalosMountain', alola: 'areaAlola', alolaUltra: 'areaAlola',
+  kantoLetsGo: 'areaKanto', galar: 'dexGalar', galarArmor: 'dexArmor', galarCrown: 'dexCrown', sinnohRemake: 'areaSinnoh', hisui: 'dexHisui',
+  paldea: 'areaPaldea', kitakami: 'dexKitakami', blueberry: 'dexBlueberry', lumiose: 'dexLumiose', hyperspace: 'dexHyperspace',
 };
 const NATIONAL_LAST = [0, 151, 251, 386, 493, 649, 721, 807];
+/** Nos jogos de Switch só os remakes de Sinnoh têm a Nacional. */
+const NO_NATIONAL = /^(lets-go-.*|sword|shield|legends-.*|scarlet|violet)$/;
 /** Primeiro número nacional de cada região. */
 const REGIONS: [TextKey, number][] = [
   ['areaKanto', 1], ['areaJohto', 152], ['areaHoenn', 252], ['areaSinnoh', 387], ['areaUnova', 494], ['areaKalos', 650], ['areaAlola', 722], ['areaGalar', 810], ['areaPaldea', 906],
@@ -35,8 +42,9 @@ const range = (from: number, to: number) => Array.from({ length: Math.max(0, to 
 export function gameAreas(gameId: string, generation: number): DexArea[] {
   const regionalAreas = (REGIONAL.find(([games]) => games.includes(gameId))?.[1] ?? []).map(id => ({ id, label: LABELS[id], ...regional[id] }));
   // Em Kanto e na Johto original a lista regional já é tudo o que existe no jogo.
-  if (generation <= 2) return regionalAreas;
-  return [...regionalAreas, { id: 'national', label: 'areaNational', species: range(1, NATIONAL_LAST[generation]), first: 1 }];
+  if (generation <= 2 || NO_NATIONAL.test(gameId)) return regionalAreas;
+  const last = regionalAreas[0]?.id === 'sinnohRemake' ? NATIONAL_LAST[4] : NATIONAL_LAST[generation];
+  return [...regionalAreas, { id: 'national', label: 'areaNational', species: range(1, last), first: 1 }];
 }
 
 /** Listas da Pokédex do launcher: tudo, ou uma região por vez. */

@@ -18,6 +18,9 @@ const VERSIONS = [
   [['black', 'white'], ['B', 'W', 'BW']], [['black2', 'white2'], ['B2', 'W2', 'B2W2']],
   [['x', 'y'], ['X', 'Y', 'XY']], [['omega-ruby', 'alpha-sapphire'], ['OR', 'AS', 'ORAS']],
   [['sun', 'moon'], ['SN', 'MN', 'SM']], [['ultra-sun', 'ultra-moon'], ['US', 'UM', 'USUM']],
+  [['lets-go-pikachu', 'lets-go-eevee'], ['GP', 'GE', 'GG']], [['sword', 'shield'], ['SW', 'SH', 'SWSH']],
+  [['brilliant-diamond', 'shining-pearl'], ['BD', 'SP', 'BDSP']], [['legends-arceus'], ['PLA']],
+  [['scarlet', 'violet'], ['SL', 'VL', 'SV']], [['legends-za'], ['ZA']],
 ];
 
 // Um pedido de cada vez: dois não podem gravar o mesmo arquivo ao mesmo tempo.
@@ -126,6 +129,8 @@ const GUIDE_VERSION = {
   ruby: 'R', sapphire: 'S', emerald: 'E', firered: 'FR', leafgreen: 'LG',
   diamond: 'D', pearl: 'P', platinum: 'Pt', heartgold: 'HG', soulsilver: 'SS', black: 'B', white: 'W', black2: 'B2', white2: 'W2',
   x: 'X', y: 'Y', 'omega-ruby': 'OR', 'alpha-sapphire': 'AS', sun: 'SN', moon: 'MN', 'ultra-sun': 'US', 'ultra-moon': 'UM',
+  'lets-go-pikachu': 'GP', 'lets-go-eevee': 'GE', sword: 'SW', shield: 'SH', 'brilliant-diamond': 'BD', 'shining-pearl': 'SP',
+  'legends-arceus': 'PLA', scarlet: 'SL', violet: 'VL', 'legends-za': 'ZA',
 };
 
 /** Ficha de um Pokémon em cada jogo; sem species, todas as fichas de um jogo só. */

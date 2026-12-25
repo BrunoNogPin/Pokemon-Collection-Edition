@@ -182,6 +182,15 @@ if ((await readdir(spritesDir)).length < 800) {
   await copyFile(path.join(icons, 'unknown.png'), path.join(spritesDir, 'unknown.png'));
 }
 
+// 9ª geração: o pokesprite não tem; feitos das artes da PKHeX. Sem arte brilhante, vale a comum.
+const newest = path.join(root, 'Assets', '_standard', 'icones-gen9');
+for (let species = 906; species <= 1025; species++) {
+  const regular = path.join(newest, `${species}.png`);
+  const shiny = path.join(newest, 'shiny', `${species}.png`);
+  await copyFile(regular, path.join(spritesDir, `${species}.png`));
+  await copyFile(await stat(shiny).then(() => shiny, () => regular), path.join(spritesDir, 'shiny', `${species}.png`));
+}
+
 // Ícones dos itens (mochila), com o nome que domain/items.ts calcula: items/potion.png, items/poke-ball.png.
 const SHORT_NAMES = new Set(['ball', 'gem', 'plate', 'flute', 'incense', 'shard', 'fossil']);
 const itemsDir = path.join(root, 'public', 'items');

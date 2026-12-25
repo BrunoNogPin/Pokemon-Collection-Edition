@@ -37,7 +37,7 @@ static partial class Reader
             if (save is null) return new Failure("NO_SAVE", file);
             var party = Enumerable.Range(0, save.PartyCount).Select(i => Describe(save.GetPartySlotAtIndex(i), i, boxes)).OfType<Mon>().ToArray();
             var stored = Enumerable.Range(0, save.BoxCount).Select(box => new BoxInfo(
-                save is IBoxDetailNameRead named ? named.GetBoxName(box) : $"Box {box + 1}", save.BoxSlotCount,
+                BoxName(save, box), save.BoxSlotCount,
                 save.GetBoxData(box).Select((pk, i) => Describe(pk, i, boxes)).OfType<Mon>().ToArray())).ToArray();
             return new Card(file, save.Generation, save.Version.ToString(), save.OT, save.DisplayTID.ToString(save.Generation >= 7 ? "D6" : "D5"),
                 $"{save.PlayedHours}:{save.PlayedMinutes:00}", save.Money, Badges(save), save.CaughtCount, save.SeenCount,
@@ -107,8 +107,13 @@ static partial class Reader
         return pk.HeldItem < items.Length ? items[pk.HeldItem] : null;
     }
 
+    /** Sword, Shield e Legends: Arceus deixam em branco o nome da caixa que ninguém renomeou. */
+    public static string BoxName(SaveFile save, int box) =>
+        save is IBoxDetailNameRead named && named.GetBoxName(box) is { Length: > 0 } name ? name : $"Box {box + 1}";
+
     public static int? Badges(SaveFile save) => save switch
     {
+        SAV8SWSH s => BitOperations.PopCount((uint)s.Badges),
         SAV1 s => BitOperations.PopCount((uint)s.Badges),
         SAV2 s => BitOperations.PopCount((uint)s.Badges),
         SAV3 s => BitOperations.PopCount((uint)s.Badges),

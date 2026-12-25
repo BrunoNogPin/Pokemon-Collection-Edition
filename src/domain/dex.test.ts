@@ -18,12 +18,14 @@ describe('Pokédex', () => {
     expect(names({ order: 'heavy' })).toEqual(['Snorlax', 'Charmander', 'Bulbasaur']);
     expect(names({ order: 'short' })).toEqual(['Charmander', 'Bulbasaur', 'Snorlax']);
   });
-  it('tem a lista regional de todos os jogos até Alola', () => {
-    for (const group of catalog.filter(entry => entry.generation <= 7 && !entry.platform.includes('Switch'))) {
+  it('tem a lista regional de todos os jogos', () => {
+    for (const group of catalog) {
       for (const game of group.games) expect(gameAreas(game.id, group.generation)[0]?.id, game.id).not.toBe('national');
     }
     const [unova] = gameAreas('black', 5);
     expect([unova.first, unova.species[0], unova.species.length]).toEqual([0, 494, 156]); // Victini é o número 0
+    expect(gameAreas('scarlet', 9).map(area => area.species.length)).toEqual([400, 200, 243]);
+    expect(gameAreas('shining-pearl', 8).at(-1)?.species).toHaveLength(493);
   });
   it('divide a do launcher por região', () => {
     const areas = launcherAreas(1025);

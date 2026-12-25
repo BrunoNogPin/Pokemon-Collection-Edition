@@ -120,6 +120,17 @@ static class Dex
         return item < items.Length ? items[item] : null;
     }
 
+    /** Os jogos de Switch separam o mesmo encontro em muitos tipos; aqui ficam os que mudam o jeito de procurar. */
+    static string SwitchMethod(string? type) => type switch
+    {
+        null => "Wild",
+        _ when type.StartsWith("Surfing") => "Surf",
+        "OnlyFishing" => "Rod",
+        _ when type.StartsWith("MassOutbreak") => "Outbreak",
+        "Distortion" => "Distortion",
+        _ => "Wild",
+    };
+
     static Place[] Places(GameVersion version, ushort species)
     {
         var pk = EntityBlank.GetBlank(version.Context);
@@ -129,16 +140,28 @@ static class Dex
         var found = new List<Place>();
         foreach (var encounter in EncounterMovesetGenerator.GenerateEncounters(pk, ReadOnlyMemory<ushort>.Empty, version))
         {
+            // Distribuições e eventos já encerrados não servem para achá-lo.
+            if (encounter is MysteryGift or EncounterDist9 or EncounterMight9 or EncounterStatic8ND or EncounterStatic8NC) continue;
             // Só o próprio Pokémon e neste jogo; ovos e trocas de outras versões não ajudam a achá-lo.
             if (encounter.Species != species || encounter.IsEgg || !encounter.Version.Contains(version) || encounter is not ILocation { Location: > 0 } place) continue;
             var location = GameInfo.GetLocationName(false, place.Location, (byte)pk.Format, encounter.Generation, version);
             if (string.IsNullOrWhiteSpace(location) || location.StartsWith('(')) continue;
             var type = encounter.GetType().GetProperty("Type")?.GetValue(encounter)?.ToString();
-            var method = encounter.GetType().Name.StartsWith("EncounterSlot") ? type ?? "Wild"
-                : encounter.GetType().Name.StartsWith("EncounterTrade") ? "Trade" : "Special";
+            var method = encounter switch
+            {
+                EncounterTera9 or EncounterStatic8N or EncounterStatic8U => "Raid",
+                EncounterOutbreak9 => "Outbreak",
+                EncounterFixed9 => "Wild",
+                EncounterSlot8 or EncounterSlot8a or EncounterSlot9a => SwitchMethod(type),
+                _ when encounter.GetType().Name.StartsWith("EncounterSlot") => type ?? "Wild",
+                _ when encounter.GetType().Name.StartsWith("EncounterTrade") => "Trade",
+                _ => "Special",
+            };
             found.Add(new Place(location, encounter.LevelMin, encounter.LevelMax, method));
         }
         return found.GroupBy(place => (place.Location, place.Method))
-            .Select(group => new Place(group.Key.Location, group.Min(place => place.Min), group.Max(place => place.Max), group.Key.Method)).ToArray();
+            .Select(group => new Place(group.Key.Location, group.Min(place => place.Min), group.Max(place => place.Max), group.Key.Method))
+            // Primeiro onde ele anda solto, depois reides e casos únicos.
+            .OrderBy(place => place.Method switch { "Special" or "Trade" => 2, "Raid" or "Outbreak" or "Distortion" or "SOS" => 1, _ => 0 }).ToArray();
     }
 }

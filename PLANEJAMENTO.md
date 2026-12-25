@@ -19,7 +19,7 @@
 | Gerações 1 e 2 | mGBA dentro do launcher (`@thenick775/mgba-wasm` 2.7.1) | Sim (`<nome-da-rom>.sav`) |
 | X, Y, Omega Ruby, Alpha Sapphire, Ultra Sun, Ultra Moon | FullDex (parte de 3DS) | Sim, copiado na abertura e no fechamento |
 | Sun, Moon | Azahar 2127.1.1 (o FullDex não os suporta) | Não: o Azahar usa a pasta dele |
-| Switch | sem suporte | — |
+| Switch | o emulador que a pessoa escolher (o launcher não traz nem baixa) | arquivo escolhido à mão: `.xci`, `.nsp` |
 
 Os motores são baixados dos releases oficiais para `engines/`, com versão e SHA-256 fixados em
 `electron/engines.cjs`. Nada é redistribuído com o launcher.
@@ -118,7 +118,7 @@ No GBA, um estado fechado na tela de título volta sem widescreen (limite do Ful
   o arquivo mudar por fora); nenhum Pokémon pode sumir ou se repetir (contagem antes e depois); o resultado é relido antes de gravar;
   o destino é gravado primeiro (uma queda duplica, nunca apaga); nada muda com um jogo aberto.
 - Estados salvos antigos desfazem a troca: os nossos vão para os backups; os do FullDex ficam e a tela avisa.
-- Ícones: `pokesprite-images` (MIT), até a 8ª geração.
+- Ícones: `pokesprite-images` (MIT) até a 8ª geração; a 9ª fica em `Assets/_standard/icones-gen9`, feita das artes da PKHeX (sem arte brilhante, vale a comum).
 
 ### Pontos do GBA que o FullDex não guarda
 
@@ -247,10 +247,24 @@ branco) foram refeitos em `Assets/_standard/trainers`; as versões antigas estã
 
 Também pendente: revisar datas, sinopses e créditos do catálogo (marcados como não verificados).
 
+## Jogos de Switch
+
+O launcher está preparado, mas nenhum jogo de Switch foi aberto: os testes usaram saves sintéticos gerados com a PKHeX.
+
+- **Pronto:** escolher arquivo e emulador, importar save (até 16 MB), card, ficha, Pokédex regional, lugares e Bank nos dez jogos.
+- **Let's Go:** a equipe são casas das caixas. O Bank recusa mexer nela (`PARTY_SHARED`) e fecha os vãos como o jogo faz.
+- **Insígnias:** só Sword e Shield; os outros não mostram o campo.
+- **Emulador externo:** guarda o save na pasta dele, e o Bank mexe na cópia importada. Sem menu de pausa nem Quick Resume.
+- **Regra do projeto:** o launcher não baixa nem indica jogos, chaves, firmware ou emulador de Switch.
+
+Rotas para jogar:
+
+1. **Switch físico com placa de captura:** a imagem do console aparece dentro do launcher. Usa os cartuchos e o console sem modificação; não dá acesso ao save. Ainda não feita, depende da aprovação do autor.
+2. **Cópias próprias em emulador:** exige extrair jogo e chaves do próprio console, o que um Switch sem modificação não permite.
+
 ## Próximos passos
 
-0. Aguardando aprovação da prévia clara da abertura e do Start: fundo branco e posições atuais, com a fonte dos menus e o aviso de fã em quadro.
 1. Testar o menu de pausa com o controle físico, principalmente o X como START no Emerald e no FireRed.
 2. Testar em batalha as trapaças ainda sem teste no jogo, e as da 2ª geração.
 3. Testar X, Y, Omega Ruby e Alpha Sapphire quando houver ROM.
-4. Switch: Pokédex e Bank dependem de um motor próprio; hoje sem suporte.
+4. Switch: decidir a rota para jogar (ver "Jogos de Switch") e conferir a leitura com um save de verdade.

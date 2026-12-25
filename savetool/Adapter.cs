@@ -19,6 +19,8 @@ static class Adapter
         {
             if (official.Format > 1 && official.GetType() != pk.GetType() || official.HeldItem > save.MaxItemID) official.HeldItem = SameItem(pk, save);
             official.RefreshChecksum();
+            // O HOME só devolve ao Let's Go quem veio dele.
+            adapted = save is SAV7b && pk.Context != save.Context;
             var gone = Enumerable.Range(0, 4).Select(pk.GetMove).Where(move => move != 0 && !Enumerable.Range(0, 4).Select(official.GetMove).Contains(move)).ToArray();
             if (gone.Length > 0) warnings.Add(new Warning("MOVES", string.Join(", ", gone.Select(move => GameInfo.Strings.Move[move]))));
             return new(official, null);

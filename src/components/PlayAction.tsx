@@ -9,6 +9,9 @@ import { keyNames } from './ui';
 import { LoadingScreen } from './LoadingScreen';
 import { isTextKey, useI18n, type TextKey } from '../domain/i18n';
 
+/** O que falta e o próprio botão Jogar resolve. */
+const FIXABLE = ['ENGINE_MISSING', 'ROM_MISSING', 'EMULATOR_MISSING'];
+
 type Status = { key: TextKey; values?: Record<string, string | number> } | null;
 
 export interface PlayHandle { play: () => void; restart: () => void }
@@ -46,6 +49,14 @@ export const PlayAction = forwardRef<PlayHandle, { game: Game; logo?: string; ma
           setStatus({ key: 'gameChosen' });
           return;
         }
+        if (missing?.code === 'EMULATOR_MISSING') {
+          const file = await bridge.chooseProgram();
+          if (!file) return;
+          onSettings({ ...settings, paths: { ...settings.paths, emulators: { ...settings.paths.emulators, switch: file } } });
+          setMissing(null);
+          setStatus({ key: 'emulatorChosen' });
+          return;
+        }
         if (missing?.engineId) {
           setStatus({ key: 'downloading' });
           const installed = await bridge.installEngine(missing.engineId);
@@ -78,7 +89,7 @@ export const PlayAction = forwardRef<PlayHandle, { game: Game; logo?: string; ma
         }
         const { code, engine, sizeMb } = result.error;
         setStatus({ key: isTextKey(code) ? code : 'LAUNCH_FAILED', values: { engine: engine ?? '', size: sizeMb ?? '' } });
-        setMissing(result.error.code === 'ENGINE_MISSING' || result.error.code === 'ROM_MISSING' ? result.error : null);
+        setMissing(FIXABLE.includes(code ?? '') ? result.error : null);
       } catch {
         music.setGameRunning(false);
         onPlaying(null);
@@ -93,7 +104,7 @@ export const PlayAction = forwardRef<PlayHandle, { game: Game; logo?: string; ma
 
     const message = !bridge ? t('desktopOnly') : status ? t(status.key, status.values)
       : mine && (mine.done ? t(mine.error ? 'prepareFailed' : 'prepareDone') : t('preparing', { percent: mine.percent ?? 0 }));
-    const label = t(missing ? (missing.code === 'ROM_MISSING' ? 'chooseRom' : 'installAndPlay') : resumable ? 'continueGame' : 'play');
+    const label = t(missing ? (missing.code === 'ROM_MISSING' ? 'chooseRom' : missing.code === 'EMULATOR_MISSING' ? 'chooseEmulator' : 'installAndPlay') : resumable ? 'continueGame' : 'play');
     return (
       <div className="panel actions">
         {loading && <LoadingScreen {...loading} message="opening" />}

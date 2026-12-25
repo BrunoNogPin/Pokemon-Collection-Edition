@@ -58,6 +58,7 @@ export const EMULATOR_SLOTS = [
   { platform: 'gba', label: 'Game Boy / GBC / GBA', suggestion: 'mGBA' },
   { platform: 'nds', label: 'Nintendo DS', suggestion: 'melonDS' },
   { platform: '3ds', label: 'Nintendo 3DS', suggestion: 'Azahar' },
+  // Sem motor próprio: só abre com o emulador que a pessoa escolher.
   { platform: 'switch', label: 'Nintendo Switch', suggestion: '—' },
 ] as const;
 

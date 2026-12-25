@@ -2,7 +2,7 @@
 const path = require('node:path');
 const fs = require('node:fs');
 
-const MAX_SAVE_BYTES = 4 * 1024 * 1024; // estados salvos são maiores que saves
+const MAX_SAVE_BYTES = 16 * 1024 * 1024; // estados salvos e os saves de Scarlet/Violet passam de 4 MB
 
 function readSave(file) {
   return fs.existsSync(file) ? fs.readFileSync(file) : null;

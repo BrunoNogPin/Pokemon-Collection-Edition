@@ -2,7 +2,7 @@ const { app, BrowserWindow, dialog, ipcMain, shell } = require('electron');
 const path = require('node:path');
 const fs = require('node:fs');
 const { spawn } = require('node:child_process');
-const { ROM_EXTENSIONS } = require('./roms.cjs');
+const { ROM_EXTENSIONS, SWITCH_EXTENSIONS } = require('./roms.cjs');
 const { engineExecutable, listEngines, installEngine } = require('./engines.cjs');
 const { availableRoms, planLaunch } = require('./launch.cjs');
 const { applyPlugAndPlay, applyGbaSettings, adoptGbaSave, adoptDsSave } = require('./fulldex-config.cjs');
@@ -117,7 +117,7 @@ handle('window:apply', (window, graphics) => {
 handle('dialog:choose-rom', async window => {
   const result = await dialog.showOpenDialog(window, {
     properties: ['openFile'],
-    filters: [{ name: 'ROMs', extensions: ROM_EXTENSIONS.map(extension => extension.slice(1)) }],
+    filters: [{ name: 'ROMs', extensions: [...ROM_EXTENSIONS, ...SWITCH_EXTENSIONS].map(extension => extension.slice(1)) }],
   });
   return result.filePaths[0] ?? null;
 });

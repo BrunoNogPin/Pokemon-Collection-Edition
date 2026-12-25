@@ -12,8 +12,7 @@ const DETAIL_DELAY_MS = 180; // só busca a ficha quando a seleção para
 const MAX_PLACES = 2;
 const MAX_GAME_PLACES = 8;
 const LAUNCHER = 'launcher';
-// Os de Switch ficam de fora: o launcher não lê os saves deles.
-const games = catalog.filter(group => !group.platform.includes('Switch')).flatMap(group => group.games.map(game => ({ ...game, generation: group.generation })));
+const games = catalog.flatMap(group => group.games.map(game => ({ ...game, generation: group.generation })));
 
 /** Pokédex do launcher, que junta as caixas e todos os saves, ou a de um jogo só. */
 export function DexPanel({ ref, settings, device, cards, onBack }: { ref: Ref<PanelHandle>; settings: AppSettings; device: Device; cards: Record<string, TrainerCard> | null; onBack: () => void }) {

@@ -19,6 +19,8 @@ const GB_TITLES = [
 ];
 
 const ROM_EXTENSIONS = ['.gb', '.gbc', '.gba', '.nds', '.3ds', '.cci', '.cxi'];
+// O conteúdo dos jogos de Switch é cifrado: não dá para reconhecê-los sozinho, só pela escolha da pessoa.
+const SWITCH_EXTENSIONS = ['.xci', '.nsp'];
 
 /** gameId do catálogo a partir do cabeçalho, ou null. */
 function identifyHeader(header, extension) {
@@ -69,4 +71,4 @@ function scanRoms(directories) {
   return found;
 }
 
-module.exports = { ROM_EXTENSIONS, identifyHeader, readGameCode, scanRoms };
+module.exports = { ROM_EXTENSIONS, SWITCH_EXTENSIONS, identifyHeader, readGameCode, scanRoms };

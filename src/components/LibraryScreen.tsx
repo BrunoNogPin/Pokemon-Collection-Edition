@@ -117,7 +117,7 @@ export function LibraryScreen({
             <PlayAction ref={playRef} game={game} logo={art.logo} mascot={art.mascot} device={device} settings={settings} resumable={resumable.includes(game.id)} onSettings={onSettings} onPlaying={onPlaying} />
             {cards?.[game.id]
               ? <TrainerCard card={cards[game.id]} />
-              : cards && window.launcher && !group.platform.includes('Switch') && <ImportSave key={`import-${game.id}`} gameId={game.id} settings={settings} onSavesChanged={onSavesChanged} />}
+              : cards && window.launcher && <ImportSave key={`import-${game.id}`} gameId={game.id} settings={settings} onSavesChanged={onSavesChanged} />}
           </div>
         </section>
       )}

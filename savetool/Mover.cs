@@ -23,6 +23,10 @@ static class Mover
             return pk.Species == 0 ? null : pk;
         }
 
+        /** Let's Go: a equipe são casas das caixas; mexer numa delas mudaria a equipe. */
+        public bool InParty(int box, int index) => Save is SAV7b save && box != Reader.Party && save.Blocks.Storage.IsParty(box * save.BoxSlotCount + index);
+        public bool SharedParty => Save is SAV7b;
+
         public bool Locked(int box, int index) => Save is not null && box != Reader.Party && Save.IsBoxSlotLocked(box, index);
 
         public void Remove(int box, int index)
@@ -59,9 +63,21 @@ static class Mover
             return null;
         }
 
-        /** Game Boy: a caixa é uma lista sem buracos. Fecha os vãos e corrige onde cada um ficou. */
+        /** Game Boy e Let's Go: a caixa é uma lista sem buracos. Fecha os vãos e corrige onde cada um ficou. */
         public void Compact(List<Placed> placed)
         {
+            if (Save is SAV7b shared)
+            {
+                var size = shared.BoxSlotCount;
+                var filled = Enumerable.Range(0, shared.BoxCount * size).Where(at => Get(at / size, at % size) is not null).ToList();
+                for (var i = 0; i < placed.Count; i++)
+                {
+                    var at = filled.IndexOf(placed[i].Box * size + placed[i].Index);
+                    placed[i] = placed[i] with { Box = at / size, Index = at % size };
+                }
+                shared.Blocks.Storage.CompressStorage();
+                return;
+            }
             if (Save is not { Generation: <= 2 }) return;
             foreach (var box in touched.Where(box => box != Reader.Party))
             {
@@ -121,6 +137,8 @@ static class Mover
         }
         var toParty = to.Box == Reader.Party;
         if (toParty && target.Save is null) return new Failure("BAD_REQUEST");
+        if (toParty && target.SharedParty || from.Any(slot => source.SharedParty && slot.Box == Reader.Party || source.InParty(slot.Box, slot.Index))
+            || same && to.Index >= 0 && source.InParty(to.Box, to.Index)) return new Failure("PARTY_SHARED");
         var before = same ? source.Census() : source.Census().Concat(target.Census()).Order().ToArray();
 
         var taken = new List<(Slot Slot, PKM Pokemon)>();

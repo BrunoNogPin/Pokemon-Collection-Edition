@@ -29,9 +29,7 @@ interface SettingsProps {
 }
 
 const RESOLUTIONS = ['1280x720', '1600x900', '1920x1080', '2560x1440'];
-// Jogos de Switch ainda não abrem pelo launcher.
-const games = catalog.filter(group => !group.platform.includes('Switch'))
-  .flatMap(group => group.games.map(game => ({ id: game.id, title: game.title, platform: group.platform })));
+const games = catalog.flatMap(group => group.games.map(game => ({ id: game.id, title: game.title, platform: group.platform })));
 const fileName = (file: string) => file.split(/[\\/]/).pop() ?? file;
 
 export function SettingsScreen({ ref, settings, cards, device, onChange, onClose, onCredits, onSavesChanged }: SettingsProps) {
@@ -169,7 +167,7 @@ export function SettingsScreen({ ref, settings, cards, device, onChange, onClose
         id: engine.id, label: engine.name, value: engine.installed ? `✔ ${t('installed')}` : t('install', { size: engine.sizeMb }),
         confirm: () => { if (!engine.installed) void install(engine); },
       })),
-      ...EMULATOR_SLOTS.filter(slot => slot.platform !== 'switch').flatMap((slot): MenuItem[] => {
+      ...EMULATOR_SLOTS.flatMap((slot): MenuItem[] => {
         const custom = settings.paths.emulators[slot.platform];
         const clear = () => {
           const emulators = { ...settings.paths.emulators };
@@ -177,7 +175,8 @@ export function SettingsScreen({ ref, settings, cards, device, onChange, onClose
           setPaths({ emulators });
         };
         return [{
-          id: `custom-${slot.platform}`, label: t('otherEmulator', { platform: slot.label }), value: custom ? `${fileName(custom)} ✕` : t('launcherDefault'),
+          id: `custom-${slot.platform}`, label: t(slot.platform === 'switch' ? 'yourEmulator' : 'otherEmulator', { platform: slot.label }),
+          value: custom ? `${fileName(custom)} ✕` : t(slot.platform === 'switch' ? 'chooseFile' : 'launcherDefault'),
           disabled: !bridge, confirm: () => (custom ? clear() : void pickEmulator(slot.platform)),
         }];
       }),

@@ -182,9 +182,21 @@ describe('abertura de jogos', () => {
     expect(readMusic(root, '../Roms/vermelho.gb')).toBeNull();
   });
 
+  it('abre jogos de Switch só com o emulador e o arquivo que a pessoa escolheu', () => {
+    const rom = path.join(root, 'meu jogo.xci');
+    const emulator = path.join(root, 'emulador.exe');
+    writeFileSync(rom, 'x');
+    writeFileSync(emulator, '');
+    const paths = { roms: { sword: rom } };
+    expect(planLaunch(root, { gameId: 'sword', paths }).error.code).toBe('EMULATOR_MISSING');
+    expect(planLaunch(root, { gameId: 'sword', paths: { ...paths, emulators: { switch: emulator } } })).toMatchObject({ ok: true, engine: 'emulador', args: [rom] });
+    // Um arquivo de Switch não serve para um jogo de outro console, nem o contrário.
+    expect(planLaunch(root, { gameId: 'white', paths: { roms: { white: rom } } }).error.code).toBe('ROM_MISSING');
+  });
+
   it('avisa sobre ROM ausente, Switch e jogo desconhecido', () => {
     expect(planLaunch(root, { gameId: 'white', paths: {} }).error.code).toBe('ROM_MISSING');
-    expect(planLaunch(root, { gameId: 'sword', paths: {} }).error.code).toBe('UNSUPPORTED');
+    expect(planLaunch(root, { gameId: 'sword', paths: {} }).error.code).toBe('ROM_MISSING');
     expect(planLaunch(root, { gameId: '../x', paths: {} }).error.code).toBe('UNKNOWN_GAME');
   });
 });

@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const { groups: catalog } = require('../src/data/catalog.json');
 const { ENGINES, engineExecutable } = require('./engines.cjs');
 const { TITLES: FULLDEX_3DS_GAMES, dumpState, isPrepared } = require('./n3ds.cjs');
-const { ROM_EXTENSIONS, readGameCode, scanRoms } = require('./roms.cjs');
+const { ROM_EXTENSIONS, SWITCH_EXTENSIONS, readGameCode, scanRoms } = require('./roms.cjs');
 
 // Jogos que o FullDex v1.9.3 (versão fixada) lista no README do pacote.
 const FULLDEX_GAMES = new Set(['diamond', 'pearl', 'platinum', 'heartgold', 'soulsilver', 'black', 'white', 'black2', 'white2']);
@@ -42,7 +42,8 @@ function availableRoms(root, paths) {
   if (custom && path.isAbsolute(custom)) directories.unshift(custom);
   const roms = scanRoms(directories);
   for (const [gameId, file] of Object.entries(paths?.roms ?? {})) {
-    if (platformOf(gameId) && text(file) && ROM_EXTENSIONS.includes(path.extname(file).toLowerCase()) && isFile(file)) {
+    const platform = platformOf(gameId);
+    if (platform && text(file) && (platform === 'switch' ? SWITCH_EXTENSIONS : ROM_EXTENSIONS).includes(path.extname(file).toLowerCase()) && isFile(file)) {
       roms[gameId] = file;
     }
   }
@@ -98,7 +99,6 @@ function planLaunch(root, request) {
   const { gameId, paths, fullscreen } = request ?? {};
   const platform = typeof gameId === 'string' ? platformOf(gameId) : null;
   if (!platform) return fail('UNKNOWN_GAME', 'Jogo desconhecido.');
-  if (platform === 'switch') return fail('UNSUPPORTED', 'Jogos de Switch ainda não podem ser abertos pelo launcher.');
 
   const rom = availableRoms(root, paths)[gameId];
   if (!rom) return fail('ROM_MISSING', 'ROM não encontrada. Coloque-a na pasta Roms ou escolha o arquivo nas Configurações (F1).');
@@ -114,6 +114,9 @@ function planLaunch(root, request) {
     }
     return { ok: true, engine: path.basename(custom, '.exe'), executable: custom, args: [rom], rom, saves };
   }
+
+  // Switch: o launcher não baixa emulador, chaves nem firmware; abre o que a pessoa já tem.
+  if (platform === 'switch') return fail('EMULATOR_MISSING', 'Escolha o seu emulador de Switch.');
 
   if (platform === '3ds' && dumpState(rom).state === 'encrypted') return fail('ROM_ENCRYPTED', 'Este arquivo de 3DS está criptografado.');
 
