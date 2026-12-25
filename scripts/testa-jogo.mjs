@@ -49,17 +49,19 @@ let failed = 0;
 const check = (name, ok, detail = '') => { if (!ok) failed++; console.log(`${ok ? 'OK   ' : 'FALHA'} ${name}${detail ? ` — ${detail}` : ''}`); };
 const shot = async (page, name) => { const file = path.join(work, `${gameId}-${name}.png`); await page.screenshot({ path: file }).catch(() => {}); console.log(`foto  ${file}`); };
 const powershell = script => spawnSync('powershell', ['-NoProfile', '-Command', script], { encoding: 'utf8' }).stdout.trim();
-const IN_FRONT = `Add-Type 'using System;using System.Runtime.InteropServices;public class K{[DllImport("user32.dll")]public static extern IntPtr GetForegroundWindow();[DllImport("user32.dll")]public static extern uint GetWindowThreadProcessId(IntPtr h,out uint p);[DllImport("user32.dll")]public static extern void keybd_event(byte k,byte s,uint f,IntPtr e);}';$i=0;[void][K]::GetWindowThreadProcessId([K]::GetForegroundWindow(),[ref]$i);$p=Get-Process -Id $i;`;
+const IN_FRONT = `Add-Type 'using System;using System.Runtime.InteropServices;public class K{[DllImport("user32.dll")]public static extern IntPtr GetForegroundWindow();[DllImport("user32.dll")]public static extern uint GetWindowThreadProcessId(IntPtr h,out uint p);[DllImport("user32.dll")]public static extern void keybd_event(byte k,byte s,uint f,IntPtr e);[DllImport("user32.dll")]public static extern uint MapVirtualKey(uint k,uint t);}';$i=0;[void][K]::GetWindowThreadProcessId([K]::GetForegroundWindow(),[ref]$i);$p=Get-Process -Id $i;`;
 const inApp = `$p.Path -like '${app.replaceAll("'", "''")}\\*'`;
 const gameInFront = () => powershell(`${IN_FRONT}${inApp}`) === 'True';
-/** Aperta Esc, só se o jogo desta cópia estiver na frente. */
-const escape = () => powershell(`${IN_FRONT}if(${inApp}){[K]::keybd_event(27,1,0,0);Start-Sleep -Milliseconds 110;[K]::keybd_event(27,1,2,0);'ok'}else{'sem foco: '+$p.ProcessName}`);
+/** Aperta teclas, só se o jogo desta cópia estiver na frente. */
+const tap = (keys, pause = 0) => powershell(`${IN_FRONT}if(${inApp}){foreach($k in ${keys.join()}){[void][K]::GetWindowThreadProcessId([K]::GetForegroundWindow(),[ref]$i);$p=Get-Process -Id $i;if(${inApp}){[K]::keybd_event($k,[K]::MapVirtualKey($k,0),0,0);Start-Sleep -Milliseconds 110;[K]::keybd_event($k,[K]::MapVirtualKey($k,0),2,0);Start-Sleep -Milliseconds ${pause}}};'ok'}else{'sem foco: '+$p.ProcessName}`);
+const escape = () => tap([27]);
 /** Foto da tela inteira, só se o jogo desta cópia (ou o menu por cima dele) estiver na frente. */
-const photo = (name, menu = false) => { const file = path.join(work, `${gameId}-${name}.png`); console.log(`foto  ${powershell(`${IN_FRONT}if(${menu ? `$p.Id -eq ${electron.process().pid}` : inApp}){Add-Type -A System.Windows.Forms,System.Drawing;$b=[Windows.Forms.Screen]::PrimaryScreen.Bounds;$m=New-Object Drawing.Bitmap $b.Width,$b.Height;[Drawing.Graphics]::FromImage($m).CopyFromScreen(0,0,0,0,$m.Size);$m.Save('${file.replaceAll("'", "''")}');'${file.replaceAll("'", "''")}'}else{'sem foco'}`)}`); };
+const photo = (name, menu = false) => { const file = path.join(work, `${gameId}-${name}.png`); console.log(`foto  ${powershell(`${IN_FRONT}if(${menu ? `$p.Id -eq ${mainPid}` : inApp}){Add-Type -A System.Windows.Forms,System.Drawing;$b=[Windows.Forms.Screen]::PrimaryScreen.Bounds;$m=New-Object Drawing.Bitmap $b.Width,$b.Height;[Drawing.Graphics]::FromImage($m).CopyFromScreen(0,0,0,0,$m.Size);$m.Save('${file.replaceAll("'", "''")}');'${file.replaceAll("'", "''")}'}else{'sem foco: '+$p.ProcessName+' '+$i}`)}`); };
 const running = () => Number(powershell(`@(Get-Process|?{${inApp.replaceAll('$p.', '$_.')}}).Count`));
 
 const { _electron } = require('playwright');
 const electron = await _electron.launch({ executablePath: require('electron'), args: [app, `--user-data-dir=${path.join(work, `perfil-${Date.now()}`)}`], cwd: app });
+const mainPid = await electron.evaluate(() => process.pid);
 const page = await electron.firstWindow();
 page.setDefaultTimeout(6000);
 const errors = [];
@@ -113,45 +115,72 @@ try {
   await menu.waitForTimeout(1200);
   const fullscreen = await menu.evaluate(() => window.innerWidth === screen.width && window.innerHeight === screen.height);
   check('tela cheia', fullscreen);
-  if (overlay) photo('menu', true); // com o jogo parado atrás
-  else await shot(menu, 'menu');
   const team = menu.getByTestId('team');
-  await press(menu, 5);
-  check('RB mostra os Pokémon da área', await until(async () => await team.getAttribute('data-tab') === 'here', 2000));
-  await menu.waitForTimeout(2500);
-  console.log(`--    área: ${(await team.innerText()).replaceAll('\n', ' ').slice(0, 220)}`);
-  await shot(menu, 'area');
-  await press(menu, 4);
+  const area = async () => {
+    if (await team.getAttribute('data-tab') !== 'here') await press(menu, 5);
+    await menu.waitForTimeout(2500);
+    return (await team.innerText()).replaceAll('\n', ' ');
+  };
+  const escapeToMenu = async () => { escape(); const shown = await until(menuShown, 5000); await page.waitForTimeout(1200); return shown; };
+  let here = await area();
+  check('RB mostra os Pokémon da área', await team.getAttribute('data-tab') === 'here');
+  // Na abertura ainda não há lugar nem mapa atrás do menu: entra na partida salva antes de seguir.
+  const ENTER = [[13, 'Enter'], [88, 'x'], [13, 'Enter'], [88, 'x'], [88, 'x'], [90, 'z'], [90, 'z']];
+  for (let round = 0; !title && round < 3 && /continuar o jogo salvo|Dados do último save/.test(here); round++) {
+    await press(menu, 1);
+    await page.waitForTimeout(700);
+    if (overlay) { tap(ENTER.map(([code]) => code), 1600); await escapeToMenu(); }
+    else {
+      for (const [, key] of ENTER) { await menu.keyboard.press(key, { delay: 110 }); await menu.waitForTimeout(1300); }
+      await menu.keyboard.press('Escape');
+      await until(() => menu.locator('.menu').isVisible(), 3000);
+      await page.waitForTimeout(1200);
+    }
+    here = await area();
+  }
+  console.log(`--    área: ${here.slice(0, 220)}`);
+  const view = name => (overlay ? photo(name, true) : shot(menu, name)); // a tela real, com o jogo atrás
+  await view('area');
+  if (await team.getAttribute('data-tab') === 'here') await press(menu, 4);
+  check('LB volta para a equipe', await team.getAttribute('data-tab') === 'party');
+  await menu.waitForTimeout(300);
+  await view('menu');
+  /** O maior intervalo entre dois quadros em 1 segundo: acima de 100 ms, um toque rápido no controle se perde. */
+  const slowest = () => menu.evaluate(() => new Promise(done => { let last = performance.now(), worst = 0, count = 0; const end = last + 1000; const tick = now => { worst = Math.max(worst, now - last); last = now; count++; if (now < end) requestAnimationFrame(tick); else done([Math.round(worst), count]); }; requestAnimationFrame(tick); }));
   await press(menu, 14);
-  await press(menu, 0);
+  if (await team.locator('.card').count() > 0) await press(menu, 0);
   check('ficha de quem está na equipe', await menu.getByTestId('mon-details').isVisible() || await team.locator('.card').count() === 0);
   await press(menu, 15);
-  const active = () => menu.evaluate(() => document.querySelector('.menu .is-active')?.dataset.item);
+  const active = () => menu.evaluate(() => document.querySelector('.menu [data-item].is-active')?.dataset.item);
   const go = async id => { for (let step = 0; step < 12; step++) { if (await active() === id) return true; await press(menu, 13); } return false; };
   const disabled = async id => await menu.locator(`[data-item="${id}"]`).getAttribute('aria-disabled') === 'true';
-  for (const [id, view] of [['bag', 'bag'], ['boxes', 'boxes'], ['dex', 'dex']]) {
+  for (const [id, screen] of [['bag', 'bag'], ['boxes', 'boxes'], ['dex', 'dex']]) {
     if (await disabled(id)) { console.log(`--    ${id} indisponível (sem jogo salvo?)`); continue; }
     check(`controle chega em ${id}`, await go(id));
     await press(menu, 0);
-    check(`${id} abre`, await until(() => menu.getByTestId(view).isVisible(), 3000));
+    check(`${id} abre`, await until(() => menu.getByTestId(screen).isVisible(), 3000));
     await menu.waitForTimeout(900);
-    await shot(menu, id);
+    await view(id);
+    if (overlay) check(`${id} com o jogo parado`, await menuShown());
+    const [worst, frames] = await slowest();
+    check(`${id} sem travar`, worst < 100, `${frames} quadros em 1 s, pior intervalo ${worst} ms`);
     await press(menu, 1);
     check(`B volta de ${id} ao mesmo item`, await active() === id);
   }
   if (overlay) {
     const click = async (...ids) => { for (const id of ids) { await menu.locator(`[data-item="${id}"]`).click(); await menu.waitForTimeout(200); } };
-    const reopenMenu = async () => { await page.waitForTimeout(900); escape(); return until(menuShown, 5000); };
+    const reopenMenu = async () => { await page.waitForTimeout(900); return escapeToMenu(); };
     await click('save-state');
     check('estado salvo, com aviso', await until(async () => (await menu.locator('.overlay-busy').innerText({ timeout: 100 }).catch(() => '')) === 'Estado salvo.', 9000));
     check('volta ao jogo sozinho', await until(async () => !await menuShown(), 5000) && await until(gameInFront, 3000));
     photo('salvo');
     check('menu abre depois de salvar', await reopenMenu());
+    await view('menu2');
     if (!title) { // no 3DS não há configurações que peçam para reabrir
       const option = process.argv[4] ?? ((await menu.evaluate(() => window.overlay.info())).engine === 'gba' ? 'lcd' : 'smooth');
       await click('settings');
       await menu.locator(`[data-item="${option}"]`).click();
-      await shot(menu, 'mudanca');
+      await view('mudanca');
       await press(menu, 1);
       await click('resume');
       check('jogo reabre com a mudança', await until(async () => !await menuShown(), 22_000) && await until(gameInFront, 5000) && running() === 1);

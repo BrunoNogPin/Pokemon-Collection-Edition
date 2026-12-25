@@ -24,8 +24,6 @@ enum { PAD_X = 2, PAD_BACK = 4, PAD_GUIDE = 5, PAD_START = 6, PAD_LSTICK = 7, PA
 #define MAX_KEPT 64
 #define MAX_STEPS 64
 #define MAX_PADS 8
-#define BACKDROP_W 16
-#define BACKDROP_H 9
 
 typedef union {
     uint32_t type;
@@ -267,28 +265,6 @@ static HWND game_window(void) {
     return window;
 }
 
-/** A imagem do jogo reduzida a poucos pontos, para o fundo desfocado do menu. */
-static void backdrop(HWND window, char *hex) {
-    RECT box = { 0 };
-    POINT corner = { 0, 0 };
-    GetClientRect(window, &box);
-    ClientToScreen(window, &corner);
-    HDC screen = GetDC(NULL), memory = CreateCompatibleDC(screen);
-    BITMAPINFO info = { .bmiHeader = { sizeof(BITMAPINFOHEADER), BACKDROP_W, -BACKDROP_H, 1, 32, BI_RGB } };
-    uint8_t *bits = NULL;
-    HBITMAP bitmap = CreateDIBSection(memory, &info, DIB_RGB_COLORS, (void **)&bits, NULL, 0);
-    HGDIOBJ old = SelectObject(memory, bitmap);
-    SetStretchBltMode(memory, HALFTONE);
-    StretchBlt(memory, 0, 0, BACKDROP_W, BACKDROP_H, screen, corner.x, corner.y, box.right, box.bottom, SRCCOPY);
-    GdiFlush();
-    for (int i = 0; bits && i < BACKDROP_W * BACKDROP_H; i++) hex += sprintf(hex, "%02x%02x%02x", bits[i * 4 + 2], bits[i * 4 + 1], bits[i * 4]);
-    *hex = 0;
-    SelectObject(memory, old);
-    DeleteObject(bitmap);
-    DeleteDC(memory);
-    ReleaseDC(NULL, screen);
-}
-
 static int anything_held(void) {
     static const int keys[] = { VK_RETURN, VK_ESCAPE, VK_SPACE, VK_BACK, 'X', 'Z', VK_LBUTTON };
     for (int i = 0; i < (int)(sizeof keys / sizeof *keys); i++) if (GetAsyncKeyState(keys[i]) & 0x8000) return 1;
@@ -326,7 +302,6 @@ static int command(char *line) {
     return 0;
 }
 
-/** O jogo fica parado aqui dentro, no meio da leitura de eventos, enquanto o menu do launcher está aberto. */
 /** Volta para a frente. O Windows só aceita o pedido de quem divide a entrada com a janela que está lá. */
 static void take_focus(HWND window) {
     HWND front = GetForegroundWindow();
@@ -338,8 +313,9 @@ static void take_focus(HWND window) {
     if (joined) AttachThreadInput(mine, other, FALSE);
 }
 
+/** O jogo fica parado aqui dentro, no meio da leitura de eventos, enquanto o menu do launcher está aberto. */
 static void menu(void) {
-    char line[1100], colors[BACKDROP_W * BACKDROP_H * 6 + 1];
+    char line[1100];
     HWND window = game_window();
     RECT box = { 0 };
     POINT corner = { 0, 0 };
@@ -348,10 +324,9 @@ static void menu(void) {
     if (!window || channel == INVALID_HANDLE_VALUE) return;
     GetClientRect(window, &box);
     ClientToScreen(window, &corner);
-    backdrop(window, colors);
     // Só quem está na frente pode dar a vez a outra janela.
     if (GetNamedPipeServerProcessId(channel, &server)) AllowSetForegroundWindow(server);
-    tell("menu %ld %ld %ld %ld %s", corner.x, corner.y, box.right, box.bottom, colors);
+    tell("menu %ld %ld %ld %ld", corner.x, corner.y, box.right, box.bottom);
     int done = 0;
     window_thread = GetCurrentThreadId();
     paused = 1;

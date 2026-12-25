@@ -143,7 +143,7 @@ export function Boxes({ ref, data, device, onBack }: ViewProps) {
           </>
         )}
       </div>
-      <div className="menu-content">{data && <div className="panel mon-panel">{chosen && <MonDetails mon={chosen} />}</div>}</div>
+      <div className="menu-content">{chosen && <div className="panel mon-panel"><MonDetails mon={chosen} /></div>}</div>
       <HintBar device={device} hints={[{ keys: keyNames(device, [4, 5], ['Q', 'E']), label: t('hintBox') }, { keys: keyNames(device, [1], ['Esc']), label: t('back'), onClick: onBack }]} />
     </section>
   );

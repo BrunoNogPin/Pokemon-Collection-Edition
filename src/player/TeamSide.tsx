@@ -70,10 +70,10 @@ export function TeamSide({ tab, data, wild, empty, index, keys, onTab, onPick }:
             ))}
         </ul>
       )}
-      <SavedNote data={data} />
+      {tab === 'here' && <SavedNote data={data} />}
       {data && (
         <p className="card-foot">
-          <span>{place}</span>
+          <span>{tab === 'party' && data.live === false ? t('compSaved') : place}</span>
           <span>{tab === 'party' ? `₽ ${data.money.toLocaleString(language)}` : wild.length > 0 && t('areaCaught', { count: wild.filter(item => item.caught).length, total: wild.length })}</span>
         </p>
       )}

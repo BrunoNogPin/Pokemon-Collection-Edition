@@ -72,14 +72,14 @@ async function openOverlay(root, game, { language, title, keep, onReady }) {
   const cheatsNow = () => readCheats(game).map(cheat => ({ ...cheat, on: pending.cheats ? pending.cheats.includes(cheat.id) : cheat.on }));
 
   const link = createLink({
-    onMenu: ({ x, y, width, height, colors }) => {
+    onMenu: ({ x, y, width, height }) => {
       if (window.isDestroyed()) { link.send('resume'); return; }
       clearTimeout(timer);
       state.stopped = true;
       if (state.saving) { window.focus(); return; } // só parou para mostrar se o estado foi salvo
       state.reopening = false;
       window.setBounds(screen.screenToDipRect(null, { x, y, width, height }));
-      tell('overlay:open', { colors, fast: state.fast, volume: state.volume, hasState: states().length > 0, options: optionsNow(), cheats: cheatsNow(), changed: changed(), keep });
+      tell('overlay:open', { fast: state.fast, volume: state.volume, hasState: states().length > 0, options: optionsNow(), cheats: cheatsNow(), changed: changed(), keep });
       window.show();
       window.focus();
     },

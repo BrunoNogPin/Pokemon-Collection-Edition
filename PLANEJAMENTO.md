@@ -66,7 +66,9 @@ alternam com os Pokémon da área; ← entra nos cartões e A abre a ficha.
 - **Limites:** no 3DS os dados são sempre do último save e o lugar não aparece; não há trapaças nem opções de vídeo próprias. Trocar botões nos
   jogos do FullDex ainda abre o menu dele.
 
-**Validado em 24/12/2026** com cópias dos saves: Black, SoulSilver, Platinum, Emerald, FireRed, Ultra Moon e Yellow. Falta o controle físico.
+**Validado em 24/12/2026** com cópias dos saves e o visual novo: Emerald, FireRed, Black, SoulSilver, Platinum, Ultra Moon, Yellow e Crystal, com o jogo
+visível atrás do menu. O lugar foi reconhecido em Emerald, FireRed, SoulSilver, Black e Yellow; no Platinum e no Crystal falta uma partida com Pokémon
+para conferir. Falta o controle físico.
 
 ### Quick Resume
 

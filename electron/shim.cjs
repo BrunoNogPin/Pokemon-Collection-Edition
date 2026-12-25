@@ -69,7 +69,7 @@ function installShim(fulldex, folder) {
     const built = path.join(folder, 'launcher-shim.dll');
     fs.writeFileSync(kept, original);
     fs.writeFileSync(definitions, ['EXPORTS', ...exportNames(kept).map(name => (OWN.includes(name) ? name : `${name} = SDL2_fulldex.${name}`)), ''].join('\n'));
-    withCompiler(fulldex, compiler => execFileSync(path.join(compiler, 'gcc.exe'), ['-shared', '-O2', '-s', '-o', built, SOURCE, definitions, '-lgdi32', '-luser32'], {
+    withCompiler(fulldex, compiler => execFileSync(path.join(compiler, 'gcc.exe'), ['-shared', '-O2', '-s', '-o', built, SOURCE, definitions, '-luser32'], {
       windowsHide: true, timeout: 30_000, env: { ...process.env, PATH: `${compiler};${process.env.PATH ?? ''}` },
     }));
     fs.renameSync(built, target);
@@ -84,7 +84,7 @@ function installShim(fulldex, folder) {
 }
 
 /**
- * Canal com um jogo. onMenu recebe { x, y, width, height, colors } quando ele para para mostrar o menu.
+ * Canal com um jogo. onMenu recebe { x, y, width, height } quando ele para para mostrar o menu.
  * send manda uma ordem; ask manda e espera a resposta que começa com a palavra dada (null se não vier).
  */
 function createLink({ onMenu, onReady, onClosing, onLost }) {
@@ -93,7 +93,7 @@ function createLink({ onMenu, onReady, onClosing, onLost }) {
   let socket = null;
   const receive = line => {
     const [word, ...values] = line.split(' ');
-    if (word === 'menu') onMenu({ x: Number(values[0]), y: Number(values[1]), width: Number(values[2]), height: Number(values[3]), colors: values[4] ?? '' });
+    if (word === 'menu') onMenu({ x: Number(values[0]), y: Number(values[1]), width: Number(values[2]), height: Number(values[3]) });
     else if (word === 'ready') onReady?.();
     else if (word === 'closing') onClosing?.();
     waiting.get(word)?.(values);
