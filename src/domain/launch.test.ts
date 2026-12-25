@@ -286,6 +286,36 @@ describe('abertura de jogos', () => {
     expect(needsFolder('scarlet', {})).toBe(false);
   });
 
+  it('avisa que o .nup é de outra versão antes de preparar', () => {
+    // Jogo base 1.0.0 com uma atualização: vale a atualização. Cada pacote traz o ID de compilação nos dados extras.
+    const withBuilds = (...packages: [kind: number, version: number, build: string][]) => {
+      const data = Buffer.concat([nup(...packages.map(() => 0x0100f43008c44000n)), Buffer.alloc(48 * packages.length)]);
+      packages.forEach(([kind, version, build], index) => {
+        const at = 0x80 + 0x30 + 0x40 * index;
+        const meta = 0x80 + 0x30 + 0x40 * packages.length + 48 * index;
+        data.writeUInt32LE(version, at + 0x14);
+        data[at + 0x18] = kind;
+        data.writeBigUInt64LE(BigInt(meta), at + 0x20);
+        data.writeUInt32LE(48, at + 0x28);
+        data.writeUInt16LE(4, meta); // versão para exibir, antes do ID
+        data.writeUInt32LE(2, meta + 4);
+        data.writeUInt16LE(7, meta + 10);
+        data.writeUInt32LE(30, meta + 14);
+        Buffer.from(build, 'hex').copy(data, meta + 18);
+      });
+      return data;
+    };
+    const file = path.join(root, 'za.nup');
+    const paths = { roms: { 'legends-za': file } };
+    writeFileSync(file, withBuilds([0, 0, '7222e13ecf6adb32'], [1, 0x50000, 'bce5d5393b5aa3a8']));
+    expect(fileProblem('legends-za', file, {})).toBe('OTHER_VERSION');
+    expect(planLaunch(root, { gameId: 'legends-za', paths }).error).toMatchObject({ code: 'OTHER_VERSION', version: '1.0.0, 2.0.0, 2.0.2' });
+    writeFileSync(file, withBuilds([0, 0, '7222e13ecf6adb32'], [1, 0x60000, 'b1f12fd919eae86a']));
+    expect(fileProblem('legends-za', file, {})).toBeNull();
+    writeFileSync(file, withBuilds([0, 0, '7222e13ecf6adb32']));
+    expect(fileProblem('legends-za', file, {})).toBeNull();
+  });
+
   it('leva o save mais novo entre a pasta do jogo e saves/', () => {
     const save = path.join(root, 'sync', 'violet.sav');
     const inner = path.join(root, 'sync', 'jogo', 'save_0', 'main');

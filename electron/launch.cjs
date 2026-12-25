@@ -5,7 +5,7 @@ const { groups: catalog } = require('../src/data/catalog.json');
 const { ENGINES, engineExecutable } = require('./engines.cjs');
 const { TITLES: FULLDEX_3DS_GAMES, dumpState, isPrepared } = require('./n3ds.cjs');
 const recomp = require('./recomp.cjs');
-const { ROM_EXTENSIONS, SWITCH_EXTENSIONS, NUP_EXTENSION, FOLDER_ONLY, readGameCode, scanRoms, switchGamesIn, folderGame } = require('./roms.cjs');
+const { ROM_EXTENSIONS, SWITCH_EXTENSIONS, NUP_EXTENSION, FOLDER_ONLY, readGameCode, scanRoms, switchGamesIn, nupOtherVersion, folderGame } = require('./roms.cjs');
 
 // Jogos que o FullDex v1.9.3 (versão fixada) lista no README do pacote.
 const FULLDEX_GAMES = new Set(['diamond', 'pearl', 'platinum', 'heartgold', 'soulsilver', 'black', 'white', 'black2', 'white2']);
@@ -70,7 +70,7 @@ function fileProblem(gameId, file, paths) {
   }
   const extension = path.extname(file).toLowerCase();
   if (!extensionsFor(gameId).includes(extension)) return 'NOT_A_GAME_FILE';
-  if (extension === NUP_EXTENSION) return switchGamesIn(file).includes(gameId) ? null : 'OTHER_GAME_FILE';
+  if (extension === NUP_EXTENSION) return !switchGamesIn(file).includes(gameId) ? 'OTHER_GAME_FILE' : nupOtherVersion(file, gameId) ? 'OTHER_VERSION' : null;
   if (!(gameId in recomp.GAMES) || text(paths?.emulators?.switch).trim()) return null;
   return FOLDER_ONLY.has(gameId) ? 'SWITCH_NEEDS_FOLDER' : 'SWITCH_NEEDS_OPEN_COPY';
 }
@@ -157,6 +157,7 @@ function planLaunch(root, request) {
       : fail('EMULATOR_MISSING', 'Escolha o seu emulador de Switch.');
   }
   if (open && !switchGamesIn(rom).includes(gameId)) return fail('OTHER_GAME_FILE', 'Este arquivo não é deste jogo.');
+  if (open && nupOtherVersion(rom, gameId)) return fail('OTHER_VERSION', 'Esta cópia é de uma versão que não serve.', { version: recomp.GAMES[gameId].version });
 
   if (platform === '3ds' && dumpState(rom).state === 'encrypted') return fail('ROM_ENCRYPTED', 'Este arquivo de 3DS está criptografado.');
 

@@ -10,7 +10,7 @@ export interface EngineInfo {
   installed: boolean;
 }
 
-export interface LauncherError { code?: string; message: string; engineId?: string; engine?: string; sizeMb?: number }
+export interface LauncherError { code?: string; message: string; engineId?: string; engine?: string; sizeMb?: number; version?: string }
 export type Result = { ok: true; engine?: string; resumed?: boolean } | { ok: false; error: LauncherError };
 
 export interface PokemonInfo {

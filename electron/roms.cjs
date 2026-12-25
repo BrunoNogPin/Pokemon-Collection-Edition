@@ -57,10 +57,10 @@ function identifyHeader(header, extension) {
   return null;
 }
 
-function readHeader(file, size = 0x200) {
+function readHeader(file, size = 0x200, start = 0) {
   const buffer = Buffer.alloc(size);
   const handle = fs.openSync(file, 'r');
-  try { fs.readSync(handle, buffer, 0, buffer.length, 0); }
+  try { fs.readSync(handle, buffer, 0, buffer.length, start); }
   finally { fs.closeSync(handle); }
   return buffer;
 }
@@ -82,17 +82,40 @@ function switchGamesIn(source) {
       // O programa não publica o ID de compilação de Shield 1.3.2: vale o do jogo, e o preparo confere o resto.
       return folderGame(source) === 'shield' ? ['shield'] : [];
     }
-    const start = readHeader(source);
-    if (start.toString('latin1', 0, 4) !== 'NUP\x01') return [];
-    // Depois do cabeçalho vem o índice: 0x30 bytes e um registro de 0x40 por pacote (jogo, atualização ou DLC).
-    const packages = readHeader(source, start.readUInt16LE(4) + 0x30 + 0x40 * Math.min(64, start.readUInt32LE(0x48)));
-    const games = new Set();
-    for (let at = start.readUInt16LE(4) + 0x30; at < packages.length; at += 0x40) {
-      games.add(SWITCH_TITLES[(packages.readBigUInt64LE(at) & ~0x1fffn).toString(16).padStart(16, '0')]);
-    }
-    games.delete(undefined);
-    return [...games];
+    return [...new Set(nupPackages(source).map(entry => entry.game).filter(Boolean))];
   } catch { return []; }
+}
+
+/** Pacotes de um .nup (jogo, atualização ou DLC). Depois do cabeçalho vem o índice: 0x30 bytes e um registro de 0x40 por pacote. */
+function nupPackages(source) {
+  const start = readHeader(source);
+  if (start.toString('latin1', 0, 4) !== 'NUP\x01') return [];
+  const index = readHeader(source, start.readUInt16LE(4) + 0x30 + 0x40 * Math.min(64, start.readUInt32LE(0x48)));
+  const packages = [];
+  for (let at = start.readUInt16LE(4) + 0x30; at < index.length; at += 0x40) {
+    packages.push({
+      game: SWITCH_TITLES[(index.readBigUInt64LE(at) & ~0x1fffn).toString(16).padStart(16, '0')],
+      version: index.readUInt32LE(at + 0x14), kind: index[at + 0x18], // 0: jogo, 1: atualização
+      meta: Number(index.readBigUInt64LE(at + 0x20)), metaSize: index.readUInt32LE(at + 0x28),
+    });
+  }
+  return packages;
+}
+
+/** O .nup diz que é de uma versão que o recompilado não aceita. Sem essa informação, quem confere é o preparo. */
+function nupOtherVersion(source, gameId) {
+  try {
+    // Vale a atualização mais nova; sem nenhuma, o jogo base.
+    const [program] = nupPackages(source).filter(entry => entry.game === gameId && entry.kind <= 1)
+      .sort((a, b) => b.kind - a.kind || b.version - a.version);
+    if (!program?.meta) return false;
+    const meta = readHeader(source, Math.min(program.metaSize, 16 << 20), program.meta);
+    // Registros de tipo (2 bytes), reserva (2) e tamanho (4). O 7 é o ID de compilação.
+    for (let at = 0; at + 8 <= meta.length; at += 8 + meta.readUInt32LE(at + 4)) {
+      if (meta.readUInt16LE(at) === 7) return SWITCH_BUILDS[meta.toString('hex', at + 8, at + 16)] !== gameId;
+    }
+  } catch { /* índice ilegível */ }
+  return false;
 }
 
 /** Código de 4 letras de um jogo de DS (ex.: IRBO). */
@@ -124,4 +147,4 @@ function scanRoms(directories) {
   return found;
 }
 
-module.exports = { ROM_EXTENSIONS, SWITCH_EXTENSIONS, NUP_EXTENSION, FOLDER_ONLY, identifyHeader, switchGamesIn, folderGame, readGameCode, scanRoms };
+module.exports = { ROM_EXTENSIONS, SWITCH_EXTENSIONS, NUP_EXTENSION, FOLDER_ONLY, identifyHeader, switchGamesIn, nupOtherVersion, folderGame, readGameCode, scanRoms };

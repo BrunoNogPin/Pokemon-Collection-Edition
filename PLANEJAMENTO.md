@@ -282,7 +282,8 @@ O launcher baixa só o programa, do release oficial e com SHA-256 fixado; o jogo
   "Tela de título" do menu também reabre o programa: o launcher espera o último fechar antes de trazer o save.
 - **Sword e Shield** não têm preparo por comando: a janela do programa fica oculta, com `LARECOMP_SETUP_DIR`, e o andamento sai dos arquivos dele.
 - **Conferido em 25/12/2026:** instalação, preparo com erro, abertura e save com os programas reais, usando cópias falsas; importação e
-  leitura dos saves reais de `saves-exemplos/`. **Falta abrir um jogo de verdade:** o preparo do Z-A com uma cópia real começou às 19:15 desse dia.
+  leitura dos saves reais de `saves-exemplos/`. **Falta abrir um jogo de verdade:** a primeira cópia real (Z-A, `.nup`) foi lida inteira pelo programa e recusada:
+  a atualização dela (`0x50000`, ID `bce5d539…`) não é nenhuma das aceitas. O launcher passou a conferir isso no cabeçalho do `.nup`, antes do preparo.
 - **Maturidade, segundo os autores:** Shield nunca foi testado e ninguém terminou Sword no SwSh Recomp; o PL:A Recomp para Windows só foi testado no Wine.
 - O ZA Recomp não dá suporte a launchers de terceiros: antes de relatar um erro lá, repetir abrindo o `lasrecomp.exe` direto.
 
