@@ -17,9 +17,24 @@ export interface PokemonInfo {
   index: number; species: number; name: string; nickname: string; level: number;
   shiny: boolean; egg: boolean; item: string | null; trainer: string;
   // Só na leitura das caixas
-  nature?: string | null; ability?: string | null; moves?: string[] | null; gender?: number; types?: number[] | null;
+  nature?: string | null; ability?: string | null; moves?: MoveSlot[] | null; gender?: number; types?: number[] | null;
   // Só na equipe do Companion
   hp?: number | null; maxHp?: number | null; status?: string | null;
+  sheet?: MonSheetData | null;
+}
+export interface MoveSlot { name: string; type: number; pp: number; maxPp: number }
+/** Resto da ficha, na leitura das caixas e do Companion. */
+export interface MonSheetData {
+  /** PS, Ataque, Defesa, Atq. Esp., Def. Esp. e Velocidade; na 1ª geração são cinco, com um só Especial. */
+  stats: number[];
+  /** Atributo que a natureza aumenta e o que ela reduz. */
+  up: number | null; down: number | null;
+  /** expNext é 0 no nível máximo. */
+  exp: number; expLevel: number; expNext: number;
+  trainerId: string; abilityId: number; ball: string | null;
+  metDate: string | null; metPlace: string | null; metLevel: number; hatched: boolean;
+  /** Frase de personalidade; o texto não existe em português na biblioteca. */
+  trait: number | null; traitText: string | null;
 }
 /** Painel do menu de pausa. live: lido do jogo aberto; senão, do último save. */
 export interface CompanionData {

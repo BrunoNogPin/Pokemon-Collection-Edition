@@ -24,7 +24,7 @@ export function HintBar({ hints, device }: { hints: Hint[]; device: Device }) {
 interface TabsProps<T extends string> {
   tabs: { id: T; label: string }[];
   active: T | null;
-  keys: string[];
+  keys: string[] | null;
   onTab: (id: T) => void;
   onStep: (step: number) => void;
 }
@@ -33,11 +33,11 @@ interface TabsProps<T extends string> {
 export function Tabs<T extends string>({ tabs, active, keys, onTab, onStep }: TabsProps<T>) {
   return (
     <div className="tabs" role="tablist">
-      <button type="button" tabIndex={-1} className="key" aria-hidden="true" onClick={() => onStep(-1)}>{keys[0]}</button>
+      {keys && <button type="button" tabIndex={-1} className="key" aria-hidden="true" onClick={() => onStep(-1)}>{keys[0]}</button>}
       {tabs.map(({ id, label }) => (
         <button key={id} type="button" role="tab" tabIndex={-1} aria-selected={id === active} className={id === active ? 'is-active' : ''} onClick={() => onTab(id)}>{label}</button>
       ))}
-      <button type="button" tabIndex={-1} className="key" aria-hidden="true" onClick={() => onStep(1)}>{keys[1] ?? keys[0]}</button>
+      {keys && <button type="button" tabIndex={-1} className="key" aria-hidden="true" onClick={() => onStep(1)}>{keys[1] ?? keys[0]}</button>}
     </div>
   );
 }

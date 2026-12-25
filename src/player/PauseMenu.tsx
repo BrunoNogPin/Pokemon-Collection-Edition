@@ -1,6 +1,6 @@
 import { useEffect, useImperativeHandle, useMemo, useRef, useState, type Ref } from 'react';
 import { MenuList, moveIndex, SectionCards, type MenuItem, type Section } from '../components/MenuView';
-import { MonDetails } from '../components/MonCard';
+import { MonSheet, otherCard, type SheetCard } from '../components/MonSheet';
 import { HintBar, keyNames, type Hint } from '../components/ui';
 import { isTextKey, useI18n, type TextKey } from '../domain/i18n';
 import { buttonName, tabStep, type Command, type Device, type PadState } from '../domain/input';
@@ -100,6 +100,7 @@ export function PauseMenu({
   /** Pokémon escolhido no lado esquerdo; null com a seleção no menu. */
   const [mon, setMon] = useState<number | null>(null);
   const [detailed, setDetailed] = useState(false);
+  const [card, setCard] = useState<SheetCard>('summary');
   const [entries, setEntries] = useState<DexEntry[] | null>(null);
   const family = device === 'keyboard' ? 'xbox' : device;
 
@@ -203,6 +204,9 @@ export function PauseMenu({
   const own = page === 'dex' || page === 'bag' || page === 'boxes';
   const items = own ? [] : pages[page]();
   const team = tab === 'party' ? companion?.party ?? [] : wild;
+  const inDetail = page === 'main' && detailed && mon !== null;
+  /** Ficha de um da equipe aberta: LB e RB trocam o cartão dela, não a lista. */
+  const inSheet = inDetail && tab === 'party';
   const activate = (item: MenuItem) => {
     if (item.disabled) return;
     if (item.confirm) item.confirm();
@@ -214,6 +218,7 @@ export function PauseMenu({
       if (capturing) return;
       if (own) { view.current?.command(command); return; }
       const step = tabStep(command);
+      if (step && inSheet) { setCard(otherCard(card)); return; }
       if (step && page === 'main') { openTab(tab === 'party' ? 'here' : 'party'); return; }
       if (step && section >= 0) { openSection(step); return; }
       if (page === 'main' && mon !== null) {
@@ -269,22 +274,22 @@ export function PauseMenu({
   const hints: Hint[] = section >= 0 ? [{ keys: tabKeys, label: t('navPage') }, { keys: ['←', '→'], label: t('navChange') }, select, close]
     : page !== 'main' ? [select, close]
       : mon === null ? [{ keys: tabKeys, label: t('navTeam') }, ...(team.length > 0 ? [{ keys: ['←'], label: t('navMons') }] : []), select, close]
-        : [{ keys: tabKeys, label: t('navTeam') }, { keys: ['→'], label: t('navMenu') }, ...(detailed ? [] : [{ keys: select.keys, label: t('navDetails') }]), close];
-  const inDetail = page === 'main' && detailed && mon !== null;
+        : [{ keys: tabKeys, label: inSheet ? `${t('sheetSummary')} / ${t('sheetBattle')}` : t('navTeam') }, ...(inSheet && team.length > 1 ? [{ keys: ['↑', '↓'], label: t('navOther') }] : []), { keys: ['→'], label: t('navMenu') }, ...(detailed ? [] : [{ keys: select.keys, label: t('navDetails') }]), close];
   return (
-    <section className="menu" data-testid="pause-menu" data-page={page} data-narrow={page === 'main' || page === 'restart' || page === 'quit'}>
+    <section className="menu" data-testid="pause-menu" data-page={page} data-sheet={inSheet} data-narrow={page === 'main' || page === 'restart' || page === 'quit'}>
       {section >= 0
         ? <div className="menu-side"><h2 className="side-title">{t('settings')}</h2><SectionCards sections={sections} open={sections[section].id} focused={false} onOpen={id => { if (!capturing) open(id); }} /></div>
         : (
           <TeamSide
-            tab={tab} data={companion} wild={wild} index={mon} keys={tabKeys} onTab={openTab}
+            tab={tab} data={companion} wild={wild} index={mon} keys={inSheet ? null : tabKeys} onTab={openTab}
             empty={!located ? 'compNoPlace' : !companion?.location ? 'compUnknownPlace' : entries ? 'compNoWild' : 'bankMoving'}
             onPick={position => { if (page !== 'main') return; setMon(position); setDetailed(true); }}
           />
         )}
       <div className="menu-content">
         {inDetail
-          ? <div className="panel mon-panel" data-testid="mon-details">{tab === 'party' ? companion?.party[mon] && <MonDetails mon={companion.party[mon]} /> : wild[mon] && <WildDetails wild={wild[mon]} />}</div>
+          ? tab === 'party' ? companion?.party[mon] && <MonSheet mon={companion.party[mon]} card={card} keys={tabKeys} onCard={setCard} />
+            : <div className="panel mon-panel">{wild[mon] && <WildDetails wild={wild[mon]} />}</div>
           : (
             <MenuList
               title={page === 'main' ? 'Menu' : t(headings[page])}

@@ -48,7 +48,7 @@ export function MonDetails({ mon }: { mon: PokemonInfo }) {
       {mon.types && <p className="type-row">{mon.types.map(type => <TypeBadge key={type} type={type} />)}</p>}
       <Health mon={mon} />
       <dl>{facts.map(([label, value]) => value && <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
-      {mon.moves && mon.moves.length > 0 && <ul>{mon.moves.map(move => <li key={move}>{move}</li>)}</ul>}
+      {mon.moves && mon.moves.length > 0 && <ul>{mon.moves.map(move => <li key={move.name}>{move.name}</li>)}</ul>}
     </div>
   );
 }

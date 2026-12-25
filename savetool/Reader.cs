@@ -1,9 +1,13 @@
 using System.Buffers.Binary;
 using System.Numerics;
+using System.Text.RegularExpressions;
 using PKHeX.Core;
 
-static class Reader
+static partial class Reader
 {
+    /** "Victory Road (B/W)": a biblioteca marca de que jogo é o lugar; na ficha não faz falta. */
+    [GeneratedRegex(@"\s\([^)]*/[^)]*\)$")] private static partial Regex VersionNote();
+
     public const int Party = -1;
 
     /** Lê o arquivo mesmo com o jogo aberto, que o mantém em uso. */
@@ -57,10 +61,43 @@ static class Reader
         {
             Nature = pk.Format > 2 ? strings.Natures[(int)pk.Nature] : null,
             Ability = pk.Format > 2 && pk.Ability > 0 ? strings.Ability[pk.Ability] : null,
-            Moves = Enumerable.Range(0, 4).Select(pk.GetMove).Where(move => move > 0).Select(move => strings.Move[move]).ToArray(),
+            Moves = Enumerable.Range(0, 4).Select(pk.GetMove)
+                .Select((move, i) => new MoveSlot(strings.Move[move], MoveInfo.GetType(move, pk.Context), Pp(pk, i).Now, pk.GetMovePP(move, Pp(pk, i).Ups)))
+                .Where(move => move.MaxPp > 0).ToArray(),
             Gender = pk.Format == 1 ? 2 : pk.Gender,
             Types = Dex.Types(pk.PersonalInfo, pk.Format),
+            Sheet = Sheet(pk),
         };
+    }
+
+    static (int Now, int Ups) Pp(PKM pk, int slot) => slot switch
+    {
+        0 => (pk.Move1_PP, pk.Move1_PPUps), 1 => (pk.Move2_PP, pk.Move2_PPUps), 2 => (pk.Move3_PP, pk.Move3_PPUps), _ => (pk.Move4_PP, pk.Move4_PPUps),
+    };
+
+    // Ordem das naturezas (Ataque, Defesa, Velocidade, Atq. Esp., Def. Esp.) na ordem da ficha.
+    static readonly int[] NatureStats = [1, 2, 5, 3, 4];
+
+    static Sheet Sheet(PKM pk)
+    {
+        var strings = GameInfo.Strings;
+        // Na caixa os atributos não ficam gravados: são calculados.
+        int[] stats;
+        if (pk.Stat_HPMax > 0) stats = [pk.Stat_HPMax, pk.Stat_ATK, pk.Stat_DEF, pk.Stat_SPA, pk.Stat_SPD, pk.Stat_SPE];
+        else { var made = pk.GetStats(pk.PersonalInfo); stats = [made[0], made[1], made[2], made[4], made[5], made[3]]; }
+        if (pk.Format == 1) stats = [stats[0], stats[1], stats[2], stats[3], stats[5]];
+        var (up, down) = ((int)pk.Nature / 5, (int)pk.Nature % 5);
+        var natured = pk.Format > 2 && up != down && (int)pk.Nature < 25;
+        var growth = pk.PersonalInfo.EXPGrowth;
+        var level = pk.CurrentLevel;
+        var place = pk.Format > 1 && pk.MetLocation > 0 ? GameInfo.GetLocationName(false, pk.MetLocation, pk.Format, pk.Generation, pk.Version) : null;
+        var trait = pk.Format > 3 && pk.Characteristic is >= 0 and var id && id < strings.characteristics.Length ? id : (int?)null;
+        return new Sheet(stats, natured ? NatureStats[up] : null, natured ? NatureStats[down] : null,
+            pk.EXP, Experience.GetEXP(level, growth), level < 100 ? Experience.GetEXP((byte)(level + 1), growth) : 0,
+            pk.DisplayTID.ToString(pk.Generation >= 7 ? "D6" : "D5"), pk.Format > 2 ? pk.Ability : 0,
+            pk.Format > 2 && pk.Ball > 0 && pk.Ball < strings.balllist.Length ? strings.balllist[pk.Ball] : null,
+            pk.Format > 3 ? pk.MetDate?.ToString("yyyy-MM-dd") : null, string.IsNullOrWhiteSpace(place) || place.StartsWith('(') ? null : VersionNote().Replace(place, ""),
+            pk.Format > 1 ? pk.MetLevel : 0, pk.Format > 2 && pk.WasEgg, trait, trait is { } at ? strings.characteristics[at] : null);
     }
 
     static string? ItemName(PKM pk)

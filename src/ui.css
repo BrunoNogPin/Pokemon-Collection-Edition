@@ -112,3 +112,48 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .side-title { flex: none; padding: 0.8rem; border-radius: 2.4rem; background: color-mix(in srgb, var(--panel) 88%, transparent); text-align: center; font-size: 1.6rem; font-weight: 500; }
 .menu-dex > .dex { grid-column: 1 / -1; }
 .menu-single > .menu-content { grid-column: 1 / -1; }
+
+/* Ficha em dois cartões. */
+.menu[data-sheet="true"] .menu-content { width: 35rem; }
+.sheet { flex: 0 1 auto; overflow: hidden auto; padding: 1.2rem 1.6rem; font-size: 1.5rem; scrollbar-width: thin; }
+.menu-content > .panel.sheet > * { flex: none; }
+.panel > .sheet-head { justify-content: flex-start; align-items: center; gap: 1.6rem; margin-bottom: 0.7rem; padding: 0; border: 0; }
+.sheet-head .pokemon-icon { flex: none; width: 9rem; height: 8rem; object-fit: contain; transform: scale(1.3) translateY(-0.6rem); }
+.sheet-head > div { min-width: 0; }
+.sheet h3 { font-size: 2.3rem; font-weight: 600; }
+.sheet h3 small { font-size: 1.7rem; font-weight: 500; opacity: 0.85; }
+.sheet-head p { margin-top: 0.4rem; font-size: 1.6rem; }
+.sheet-head p small { font-size: inherit; opacity: 0.7; }
+.sheet-types { display: flex; gap: 0.5rem; }
+.sheet .type-badge { padding: 0.3rem 0.9rem; font-size: 1.2rem; }
+.sheet h4 { margin-bottom: 0.5rem; font-size: 1.4rem; font-weight: 600; letter-spacing: 0.05em; text-transform: uppercase; color: var(--cursor); }
+.sheet section { margin-top: 1rem; line-height: 1.35; }
+.sheet .sheet-head + section { margin-top: 0; }
+.sheet section > p { margin-top: 0.4rem; }
+.sheet dl div { display: flex; justify-content: space-between; gap: 1rem; padding: 0.7rem 0; border-bottom: 0.08rem solid rgba(255, 255, 255, 0.18); }
+.sheet dt { opacity: 0.7; }
+.sheet dd { text-align: right; }
+.is-up { color: #ff8f86; }
+.is-down { color: #8fc0ff; }
+.sheet-exp { margin: 1rem 0 0.4rem; }
+.sheet-exp p { display: flex; justify-content: space-between; gap: 1rem; }
+.sheet-exp span { opacity: 0.7; }
+.sheet-exp > i { display: block; height: 1.1rem; margin: 0.5rem 0; overflow: hidden; border: 0.12rem solid #fff; border-radius: 0.3rem; background: rgba(0, 0, 0, 0.5); }
+.sheet-exp > i > i { display: block; height: 100%; background: #3f9bf0; }
+.sheet-stats li { display: grid; grid-template-columns: 11rem 1fr 3.6rem; align-items: center; gap: 1rem; padding: 0.08rem 0; }
+.sheet-stats i { display: block; height: 0.9rem; overflow: hidden; border-radius: 0.3rem; background: rgba(255, 255, 255, 0.12); }
+.sheet-stats i > i { height: 100%; border-radius: 0; background: #cfd6d6; }
+.sheet-stats .is-up i > i { background: #ff8f86; }
+.sheet-stats .is-down i > i { background: #8fc0ff; }
+.sheet-stats b { text-align: right; }
+.sheet-moves li { display: grid; grid-template-columns: 8.4rem 1fr auto; align-items: center; gap: 1rem; margin-top: 0.4rem; padding: 0.45rem 0.8rem; border-radius: 0.45rem; background: rgba(255, 255, 255, 0.09); }
+.sheet-moves .type-badge { padding-inline: 0; text-align: center; }
+.sheet-moves small { font-size: 1.4rem; opacity: 0.85; }
+:root[data-fit~="medium"] .sheet {
+  padding-block: 0.8rem;
+  .sheet-head { margin-bottom: 0.3rem; }
+  .sheet-head .pokemon-icon { height: 6.6rem; transform: none; }
+  section { margin-top: 0.7rem; line-height: 1.2; }
+  h4 { margin-bottom: 0.3rem; }
+  .sheet-moves li { margin-top: 0.3rem; padding-block: 0.3rem; }
+}

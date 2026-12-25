@@ -40,7 +40,8 @@ interface TeamSideProps {
   empty: TextKey;
   /** Cartão escolhido; null quando a seleção está no menu. */
   index: number | null;
-  keys: string[];
+  /** null quando LB e RB estão trocando outra coisa. */
+  keys: string[] | null;
   onTab: (tab: TeamTab) => void;
   onPick: (index: number) => void;
 }

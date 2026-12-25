@@ -2,7 +2,8 @@ import { useEffect, useImperativeHandle, useRef, useState, type Ref } from 'reac
 import type { CompanionData } from '../domain/bridge';
 import { isTextKey, useI18n } from '../domain/i18n';
 import { tabStep, type Command, type Device } from '../domain/input';
-import { MonCard, MonDetails } from '../components/MonCard';
+import { MonCard } from '../components/MonCard';
+import { MonSheet, otherCard, type SheetCard } from '../components/MonSheet';
 import { PokemonIcon } from '../components/PokemonIcon';
 import { HintBar, ItemIcon, keyNames, Panel, Tabs } from '../components/ui';
 import { SavedNote } from './TeamSide';
@@ -89,6 +90,7 @@ export function Bag({ ref, data, device, onBack }: ViewProps) {
 export function Boxes({ ref, data, device, onBack }: ViewProps) {
   const { t } = useI18n();
   const [boxAt, setBox] = useState(0);
+  const [card, setCard] = useState<SheetCard>('summary');
   const [side, setSide] = useState<'grid' | 'party'>('grid');
   const [index, setIndex] = useState(0);
   const boxes = data?.boxes ?? [];
@@ -104,6 +106,7 @@ export function Boxes({ ref, data, device, onBack }: ViewProps) {
       const count = side === 'grid' ? box?.size ?? 0 : party.length;
       const column = index % columns;
       if (command === 'back') onBack();
+      else if (command === 'confirm') setCard(otherCard(card));
       else if (tabStep(command)) open(boxAt + tabStep(command));
       else if (command === 'left') { if (side === 'grid' && column > 0) setIndex(index - 1); else if (side === 'grid' && party.length) goTo('party', Math.min(party.length - 1, Math.floor(index / columns))); }
       else if (command === 'right') { if (side === 'party') { if (box) goTo('grid', Math.min(index * COLUMNS.boxes, box.size - COLUMNS.boxes)); } else if (column < columns - 1 && index + 1 < count) setIndex(index + 1); }
@@ -143,8 +146,8 @@ export function Boxes({ ref, data, device, onBack }: ViewProps) {
           </>
         )}
       </div>
-      <div className="menu-content">{chosen && <div className="panel mon-panel"><MonDetails mon={chosen} /></div>}</div>
-      <HintBar device={device} hints={[{ keys: keyNames(device, [4, 5], ['Q', 'E']), label: t('hintBox') }, { keys: keyNames(device, [1], ['Esc']), label: t('back'), onClick: onBack }]} />
+      <div className="menu-content">{chosen && <MonSheet mon={chosen} card={card} keys={keyNames(device, [0], ['Enter'])} onCard={setCard} />}</div>
+      <HintBar device={device} hints={[{ keys: keyNames(device, [4, 5], ['Q', 'E']), label: t('hintBox') }, ...(chosen ? [{ keys: keyNames(device, [0], ['Enter']), label: `${t('sheetSummary')} / ${t('sheetBattle')}` }] : []), { keys: keyNames(device, [1], ['Esc']), label: t('back'), onClick: onBack }]} />
     </section>
   );
 }

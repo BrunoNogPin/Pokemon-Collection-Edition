@@ -52,7 +52,7 @@ cerca de 150 MB cada, separados dos slots do usuário.
 O mesmo menu (`src/player/PauseMenu.tsx`) em todos os jogos do launcher, menos Sun e Moon (Azahar): Continuar, Mochila, Caixas, Pokédex,
 Salvar/Carregar estado, Avançar rápido, Cheats, Configurações, Reiniciar e Fechar jogo. Abre com Start ou Esc.
 Visual inspirado no de Scarlet/Violet (aprovado por prévias em 24/12/2026): o jogo parado aparece no meio, à esquerda fica a equipe e LB/RB (Q/E)
-alternam com os Pokémon da área; ← entra nos cartões e A abre a ficha.
+alternam com os Pokémon da área; ← entra nos cartões e A abre a ficha. A ficha tem dois cartões, Resumo (experiência, treinador, bola, encontro e natureza) e Batalha (atributos, habilidade e golpes com PP): LB/RB trocam de cartão e ↑↓ de Pokémon. Nas Caixas, onde LB/RB trocam a caixa, quem alterna os cartões é o A. O texto das habilidades é nosso (`src/data/abilities.json`, até a 7ª geração, nos quatro idiomas); os nomes de golpes, naturezas e habilidades vêm da PKHeX, que não tem português.
 
 - **Ponte (`electron/shim.c` + `shim.cjs`):** o launcher compila, com o gcc que vem no FullDex, uma `SDL2.dll` que repassa tudo à original
   (`SDL2_fulldex.dll`). Ao abrir o menu, ela para o jogo e avisa o launcher por um pipe; o menu é uma janela por cima (`electron/overlay.cjs`).
@@ -207,7 +207,7 @@ tela de toque, o analógico direito move um cursor e o gatilho esquerdo toca.
 - Tamanho da interface: Configurações → Tela, ou Ctrl + / Ctrl − / Ctrl 0 (60% a 160%).
 - A música toca só na seleção de jogos (não na abertura nem no Start) e para com um jogo aberto.
 - Música de fundo: arquivos do próprio usuário em `music/` (fora do Git; o projeto não distribui trilhas).
-- Tela de carregamento com logo e Pokémon; botão Jogar na cor da versão.
+- Tela de carregamento com o cenário da região, o Pokémon da capa e um painel com logo e barra na cor do jogo; botão Jogar na cor da versão.
 - **Aguardando decisão do autor:** ano em destaque e faixa de logos (só prévias, não implementados).
 
 ## GitHub
@@ -249,7 +249,7 @@ Também pendente: revisar datas, sinopses e créditos do catálogo (marcados com
 
 ## Próximos passos
 
-0. Aguardando aprovação das prévias: abertura, Start e carregamento no visual novo, e a ficha completa do Pokémon (tudo junto ou dois cartões com LB/RB).
+0. Aguardando aprovação da prévia clara da abertura e do Start: fundo branco e posições atuais, com a fonte dos menus e o aviso de fã em quadro.
 1. Testar o menu de pausa com o controle físico, principalmente o X como START no Emerald e no FireRed.
 2. Testar em batalha as trapaças ainda sem teste no jogo, e as da 2ª geração.
 3. Testar X, Y, Omega Ruby e Alpha Sapphire quando houver ROM.

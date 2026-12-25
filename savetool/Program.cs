@@ -36,8 +36,15 @@ record Slot(string File, int Box, int Index, ushort Species = 0);
 record Request(string Command, string? Language, string[]? Files, bool Boxes, Slot[]? From, Slot? To, bool Confirmed, string? Bank, string[]? Versions, ushort Species, string? Game = null, string? Memory = null, string? Rom = null);
 record Failure(string Error, string? Detail = null) { public bool Ok => false; }
 record Mon(int Index, ushort Species, string Name, string Nickname, int Level, bool Shiny, bool Egg, string? Item, string Trainer,
-    string? Nature = null, string? Ability = null, string[]? Moves = null, int Gender = 2, int[]? Types = null,
-    int? Hp = null, int? MaxHp = null, string? Status = null);
+    string? Nature = null, string? Ability = null, MoveSlot[]? Moves = null, int Gender = 2, int[]? Types = null,
+    int? Hp = null, int? MaxHp = null, string? Status = null, Sheet? Sheet = null);
+record MoveSlot(string Name, int Type, int Pp, int MaxPp);
+/**
+ * Resto da ficha. Stats: PS, Ataque, Defesa, Atq. Esp., Def. Esp. e Velocidade (na 1ª geração, um só Especial).
+ * Up e Down: atributo que a natureza aumenta e reduz. ExpNext é 0 no nível máximo. Trait: frase de personalidade.
+ */
+record Sheet(int[] Stats, int? Up, int? Down, uint Exp, uint ExpLevel, uint ExpNext, string TrainerId, int AbilityId, string? Ball,
+    string? MetDate, string? MetPlace, int MetLevel, bool Hatched, int? Trait, string? TraitText);
 record BoxInfo(string Name, int Size, Mon[] Mons);
 /** Story: a história foi concluída, mas a Liga ainda não (Unova termina antes dela). */
 record Champion(int? Wins, Mon[] Team, bool Story = false);
