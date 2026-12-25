@@ -23,11 +23,21 @@ const ROM_EXTENSIONS = ['.gb', '.gbc', '.gba', '.nds', '.3ds', '.cci', '.cxi'];
 const SWITCH_EXTENSIONS = ['.xci', '.nsp'];
 // Cópia de Switch já aberta, num arquivo só (github.com/a55uka/nup). Diz de que jogos ela é.
 const NUP_EXTENSION = '.nup';
-const SWITCH_TITLES = { '0100a3d008c5c000': 'scarlet', '01008f6008c5e000': 'violet', '0100f43008c44000': 'legends-za' };
+const SWITCH_TITLES = {
+  '0100a3d008c5c000': 'scarlet', '01008f6008c5e000': 'violet', '0100f43008c44000': 'legends-za',
+  '010003f003a34000': 'lets-go-pikachu', '0100187003a36000': 'lets-go-eevee', '01001f5010dfa000': 'legends-arceus',
+  '0100abf008968000': 'sword', '01008db008c2c000': 'shield',
+};
+// Os recompilados destes jogos só leem a pasta extraída, não o .nup.
+const FOLDER_ONLY = new Set(['lets-go-pikachu', 'lets-go-eevee', 'legends-arceus', 'sword', 'shield']);
 // Pasta extraída: início do ID de compilação de exefs/main, só das versões que os recompilados aceitam.
 const SWITCH_BUILDS = {
   '421c5411b487eb4d': 'scarlet', '709bfd6611529864': 'violet', // 4.0.0
   '7222e13ecf6adb32': 'legends-za', '8a1c86c437394b69': 'legends-za', 'b1f12fd919eae86a': 'legends-za', // 1.0.0, 2.0.0 e 2.0.2
+  '1c375692de4f4b87': 'lets-go-pikachu', 'c208db6a4ef4361f': 'lets-go-pikachu', // 1.0.0 e 1.0.2
+  '0a3f0d21e67dad80': 'lets-go-eevee', '5831ec64d6b696fd': 'lets-go-eevee', // 1.0.0 e 1.0.2
+  'aee8f150dda1b5a8': 'legends-arceus', // 1.1.1
+  'a3b75bcd3311385a': 'sword', // 1.3.2
 };
 
 /** gameId do catálogo a partir do cabeçalho, ou null. */
@@ -55,12 +65,22 @@ function readHeader(file, size = 0x200) {
   return buffer;
 }
 
+/** De que jogo é uma pasta extraída, em qualquer versão: o ID em exefs/main.npdm (bloco ACI0). null se não der para saber. */
+function folderGame(folder) {
+  try {
+    const meta = readHeader(path.join(folder, 'exefs', 'main.npdm'), 0x1000);
+    return SWITCH_TITLES[meta.readBigUInt64LE(meta.readUInt32LE(0x70) + 0x10).toString(16).padStart(16, '0')] ?? null;
+  } catch { return null; }
+}
+
 /** Jogos de Switch num .nup ou numa pasta extraída (exefs + romfs); lista vazia se não for nenhum dos dois. */
 function switchGamesIn(source) {
   try {
     if (fs.statSync(source).isDirectory()) {
       const game = SWITCH_BUILDS[readHeader(path.join(source, 'exefs', 'main')).toString('hex', 0x40, 0x48)];
-      return game ? [game] : [];
+      if (game) return [game];
+      // O programa não publica o ID de compilação de Shield 1.3.2: vale o do jogo, e o preparo confere o resto.
+      return folderGame(source) === 'shield' ? ['shield'] : [];
     }
     const start = readHeader(source);
     if (start.toString('latin1', 0, 4) !== 'NUP\x01') return [];
@@ -89,7 +109,10 @@ function scanRoms(directories) {
       const file = path.join(directory, entry.name);
       const extension = path.extname(entry.name).toLowerCase();
       if (extension === NUP_EXTENSION || (entry.isDirectory() && fs.existsSync(path.join(file, 'exefs', 'main')))) {
-        for (const gameId of switchGamesIn(file)) add(gameId, file);
+        for (const gameId of switchGamesIn(file)) {
+          if (entry.isDirectory() && FOLDER_ONLY.has(gameId) && found[gameId]?.toLowerCase().endsWith(NUP_EXTENSION)) delete found[gameId];
+          add(gameId, file);
+        }
         continue;
       }
       if (entry.isDirectory()) { if (depth > 0) visit(file, depth - 1); continue; }
@@ -101,4 +124,4 @@ function scanRoms(directories) {
   return found;
 }
 
-module.exports = { ROM_EXTENSIONS, SWITCH_EXTENSIONS, NUP_EXTENSION, identifyHeader, switchGamesIn, readGameCode, scanRoms };
+module.exports = { ROM_EXTENSIONS, SWITCH_EXTENSIONS, NUP_EXTENSION, FOLDER_ONLY, identifyHeader, switchGamesIn, folderGame, readGameCode, scanRoms };

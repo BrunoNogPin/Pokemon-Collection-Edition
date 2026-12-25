@@ -10,7 +10,8 @@ import { LoadingScreen } from './LoadingScreen';
 import { isTextKey, useI18n, type TextKey } from '../domain/i18n';
 
 /** O que falta e o próprio botão Jogar resolve. */
-const CHOOSE_FILE = ['ROM_MISSING', 'SWITCH_FILE_MISSING', 'SWITCH_NEEDS_OPEN_COPY', 'OTHER_GAME_FILE', 'PREPARE_FAILED'];
+const CHOOSE_FILE = ['ROM_MISSING', 'SWITCH_FILE_MISSING', 'SWITCH_NEEDS_OPEN_COPY', 'SWITCH_FOLDER_MISSING', 'SWITCH_NEEDS_FOLDER', 'OTHER_GAME_FILE', 'PREPARE_FAILED'];
+const CHOOSE_FOLDER = ['SWITCH_FOLDER_MISSING', 'SWITCH_NEEDS_FOLDER'];
 const FIXABLE = ['ENGINE_MISSING', 'EMULATOR_MISSING', ...CHOOSE_FILE];
 
 type Status = { key: TextKey; values?: Record<string, string | number> } | null;
@@ -52,7 +53,7 @@ export const PlayAction = forwardRef<PlayHandle, { game: Game; logo?: string; ma
             if (missing.code === 'PREPARE_FAILED') setMissing(null); // desistiu de trocar: pode tentar com a mesma cópia
             return;
           }
-          if ('error' in choice) { setStatus({ key: isTextKey(choice.error) ? choice.error : 'unexpected', values: { game: game.title } }); return; }
+          if ('error' in choice) { setStatus({ key: isTextKey(choice.error) ? choice.error : 'unexpected', values: { game: game.title, version: choice.version ?? '' } }); return; }
           onSettings({ ...settings, paths: { ...settings.paths, roms: { ...settings.paths.roms, [gameId]: choice.file } } });
           setMissing(null);
           setPreparing(current => (current?.gameId === gameId ? null : current));
@@ -114,7 +115,7 @@ export const PlayAction = forwardRef<PlayHandle, { game: Game; logo?: string; ma
 
     const message = !bridge ? t('desktopOnly') : status ? t(status.key, status.values)
       : mine && (mine.done ? t(!mine.error ? 'prepareDone' : mine.version ? 'prepareFailedSwitch' : 'prepareFailed', { version: mine.version ?? '' }) : t('preparing', { percent: mine.percent ?? 0 }));
-    const label = t(missing ? (CHOOSE_FILE.includes(missing.code ?? '') ? (missing.code === 'PREPARE_FAILED' ? 'chooseOtherRom' : 'chooseRom') : missing.code === 'EMULATOR_MISSING' ? 'chooseEmulator' : 'installAndPlay') : resumable ? 'continueGame' : 'play');
+    const label = t(missing ? (CHOOSE_FILE.includes(missing.code ?? '') ? (missing.code === 'PREPARE_FAILED' ? 'chooseOtherRom' : CHOOSE_FOLDER.includes(missing.code ?? '') ? 'chooseGameFolder' : 'chooseRom') : missing.code === 'EMULATOR_MISSING' ? 'chooseEmulator' : 'installAndPlay') : resumable ? 'continueGame' : 'play');
     return (
       <div className="panel actions">
         {loading && <LoadingScreen {...loading} message="opening" />}

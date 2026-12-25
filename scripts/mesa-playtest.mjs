@@ -39,8 +39,10 @@ fs.writeFileSync(path.join(S, 'documentos', 'notas.txt'), 'lista de compras');
 
 const require = createRequire(import.meta.url);
 const { _electron } = require('playwright');
-const app=await _electron.launch({executablePath:require('electron'),args:[S+'/app',`--user-data-dir=${S}/perfil`],cwd:S+'/app'});
+const app=await _electron.launch({executablePath:require('electron'),args:['--disable-features=CalculateNativeWinOcclusion','--disable-backgrounding-occluded-windows','--disable-renderer-backgrounding',S+'/app',`--user-data-dir=${S}/perfil`],cwd:S+'/app'});
 let page=await app.firstWindow();
+// Fora da área visível: não atrapalha quem está no computador nem é fechada por engano.
+await app.evaluate(({BrowserWindow})=>{const w=BrowserWindow.getAllWindows()[0];w.setSkipTaskbar(true);w.setPosition(-6000,0);w.blur()});
 let n = 0;
 const errors = [];
 app.on('window',p=>{page=p;p.on('close',()=>{page=app.windows()[0]});});
@@ -52,10 +54,10 @@ for(const line of b.split('\n').filter(Boolean)){const [,cmd,arg='']=/^(\w+)\s*(
  if(cmd==='tecla')await page.keyboard.press(arg);else if(cmd==='clique'){const [x,y]=arg.split(/[ ,]+/).map(Number);await page.mouse.move(x,y);await page.mouse.click(x,y)}
  else if(cmd==='arrasta'){const [x,y,a,b]=arg.split(/[ ,]+/).map(Number);await page.mouse.move(x,y);await page.mouse.down();await page.mouse.move(a,b,{steps:12});await page.mouse.up();await page.waitForTimeout(900)}
  else if(cmd==='espera')await page.waitForTimeout(Math.min(8000,Number(arg)*1000));
- else if(cmd==='arquivo'){const f=S+'/documentos/'+arg;if(!fs.existsSync(f))throw new Error('esse arquivo não existe');await app.evaluate((_e,p)=>{globalThis.pick=p},f.replaceAll('/','\\'))}
- else if(cmd==='copiar'&&!collection){fs.mkdirSync(S+'/app/Roms',{recursive:true});fs.copyFileSync(S+'/documentos/'+arg,S+'/app/Roms/'+arg)}
+ else if(cmd==='arquivo'){const f=S+'/documentos/'+arg;if(!fs.existsSync(f))throw new Error('esse arquivo ou pasta não existe');await app.evaluate((_e,p)=>{globalThis.pick=p},f.replaceAll('/','\\'))}
+ else if(cmd==='copiar'&&!collection){fs.mkdirSync(S+'/app/Roms',{recursive:true});fs.cpSync(S+'/documentos/'+arg,S+'/app/Roms/'+arg,{recursive:true})}
  else if(cmd==='fim'){r.end('ok');await app.close();process.exit(0)} else throw new Error('ação desconhecida: '+cmd);await page.waitForTimeout(350)}
- const info=await app.evaluate(()=>{const x={abriuJanelaDeArquivos:globalThis.asked,abriuPasta:globalThis.opened};globalThis.asked='';globalThis.opened='';return x});if(info.abriuJanelaDeArquivos)out.push('O programa abriu uma janela de escolher arquivo.');if(info.abriuPasta)out.push('O programa abriu a pasta: '+info.abriuPasta);
+ const info=await app.evaluate(()=>{const x={abriuJanelaDeArquivos:globalThis.asked,abriuPasta:globalThis.opened};globalThis.asked='';globalThis.opened='';return x});if(info.abriuJanelaDeArquivos)out.push(info.abriuJanelaDeArquivos.includes('openDirectory')?'O programa abriu uma janela de escolher uma pasta.':'O programa abriu uma janela de escolher arquivo.');if(info.abriuPasta)out.push('O programa abriu a pasta: '+info.abriuPasta);
  }catch(e){out.push('ERRO: '+e.message)}
  const f=`${S}/telas/${String(++n).padStart(3,'0')}.png`;try{await page.screenshot({path:f})}catch(e){out.push('sem foto: '+e.message)}
  if(errors.length)out.push('ERROS INTERNOS: '+errors.splice(0).join(' | '));out.push('tela: '+f);r.end(out.join('\n')+'\n')}).listen(Number(process.env.PORTA ?? 8765),'127.0.0.1',()=>console.log('pronta'));

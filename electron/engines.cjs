@@ -70,6 +70,36 @@ const ENGINES = {
     license: 'MIT',
     sizeMb: 192,
   },
+  letsgo: {
+    name: "AnotherLetsGoRecomp (Let's Go)",
+    repo: 'WeslieDE/AnotherLetsGoRecomp',
+    tag: 'v0.8.0',
+    asset: 'AnotherLetsGoRecomp-0.8.0-Windows-x64.zip',
+    sha256: '3eaa7a5e20d1a261a3c51dfdac8d50f711b2b255e531c928f6ff754ddd517ae0',
+    exe: 'AnotherLetsGoRecomp.exe',
+    license: 'MIT',
+    sizeMb: 94,
+  },
+  plarecomp: {
+    name: 'PL:A Recomp (Legends: Arceus)',
+    repo: 'MrWifi1143/PLA-Recomp',
+    tag: 'v1.5.0',
+    asset: 'LZA-Recomp-PLA-windows-x64-v1.5.0.zip',
+    sha256: '9b4e46988da50afdec9ae60aaffae43400ac2b7a9e8926dd1de3c8d7d22363de',
+    exe: 'PLARecomp.exe',
+    license: 'MIT',
+    sizeMb: 104,
+  },
+  swsh: {
+    name: 'SwSh Recomp (Sword, Shield)',
+    repo: 'raulzrrs/swsh-recomp',
+    tag: 'v0.3.3',
+    asset: 'SwShRecomp-0.3.3-windows.zip',
+    sha256: '276b12c869d248e1b38aab1180d03d760962d1f6aa6494e0edd83f793f2b8fec',
+    exe: 'SwShRecomp.exe',
+    license: 'MIT',
+    sizeMb: 120,
+  },
 };
 
 const engineDir = (root, id) => path.join(root, 'engines', id);

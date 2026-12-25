@@ -1,9 +1,9 @@
-// Jogos de Switch recompilados para PC (PokeV-Recomp e ZA Recomp). O programa monta o jogo uma única vez a partir da
-// cópia da pessoa, em .nup ou na pasta extraída (exefs + romfs); os dois são abertos, então não há chaves envolvidas.
+// Jogos de Switch recompilados para PC. O programa monta o jogo uma única vez a partir da cópia da pessoa, em .nup ou na
+// pasta extraída (exefs + romfs; FOLDER_ONLY em roms.cjs); os dois são abertos, então não há chaves envolvidas.
 // Cada jogo tem uma pasta própria em engines/recomp-data/<jogo>; o save fica em saves/<jogo>.sav, como nos demais.
 const path = require('node:path');
 const fs = require('node:fs');
-const { spawn } = require('node:child_process');
+const { execFile, spawn } = require('node:child_process');
 const { ENGINES } = require('./engines.cjs');
 const { prepareGame } = require('./prepare.cjs');
 const { switchGamesIn } = require('./roms.cjs');
@@ -11,16 +11,33 @@ const { syncSave } = require('./saves.cjs');
 
 // Para acrescentar um jogo: o motor em engines.cjs, os IDs em roms.cjs e uma linha aqui. version: as que o motor aceita.
 // files: onde o programa guarda o jogo montado; save: onde ele grava (os dois dentro da pasta do jogo).
+// windowed: o programa só prepara pela janela dele, que fica oculta; o andamento vem dos arquivos que ele gera.
+// restarts: "Tela de título", no menu do jogo, abre o programa de novo e fecha o primeiro.
 const GAMES = {
   scarlet: { engine: 'pokev', version: '4.0.0', args: ['--game-slot=scarlet'], files: 'games/scarlet', save: 'save/scarlet/save_0/main' },
   violet: { engine: 'pokev', version: '4.0.0', args: ['--game-slot=violet'], files: 'extracted', save: 'save/save_0/main' },
   'legends-za': { engine: 'zarecomp', version: '1.0.0, 2.0.0, 2.0.2', args: [], files: 'extracted', save: 'save/save_0/main' },
+  'lets-go-pikachu': { engine: 'letsgo', version: '1.0.0, 1.0.2', args: [], files: 'extracted', save: 'save-pikachu/save_0/savedata.bin' },
+  'lets-go-eevee': { engine: 'letsgo', version: '1.0.0, 1.0.2', args: [], files: 'extracted', save: 'save/save_0/savedata.bin' },
+  'legends-arceus': { engine: 'plarecomp', version: '1.1.1', args: [], files: 'extracted', save: 'save/save_0/main', restarts: true },
+  sword: { engine: 'swsh', version: '1.3.2', args: [], files: 'extracted', save: 'save-sword/save_0/main', windowed: true },
+  shield: { engine: 'swsh', version: '1.3.2', args: [], files: 'extracted', save: 'save-shield/save_0/main', windowed: true },
 };
 const MIN_SAVE_BYTES = 64 * 1024; // os saves desses jogos têm alguns MB: menos que isso é um arquivo pela metade
+
+// Registro do programa com janela: o fim do preparo e a pasta em que faltam exefs ou romfs.
+const WINDOWED_ENDED = /\[setup\] ready/;
+const WINDOWED_FAILED = /\[setup\] (failed|.*: exefs -,|.*romfs -, romfs\.bin -)/;
 
 const dataFolder = (root, gameId) => path.join(root, 'engines', 'recomp-data', gameId);
 const markerFile = (root, gameId) => path.join(dataFolder(root, gameId), '.launcher-ready');
 const engineEnv = (root, gameId) => ({ LARECOMP_DATA_ROOT: dataFolder(root, gameId), LARECOMP_NO_UPDATE_CHECK: '1' });
+// Às vezes o endereço de memória que o jogo pede está ocupado. Estes programas se reabririam num processo solto, fora do
+// alcance do launcher; com as tentativas esgotadas eles só avisam e saem, e quem abre de novo é o launcher.
+const OWN_RETRY = new Set(['letsgo', 'plarecomp', 'swsh']);
+const MAX_ATTEMPTS = 20;
+const retryEnv = gameId => (OWN_RETRY.has(GAMES[gameId].engine) ? { LARECOMP_REEXEC: '20' } : {});
+const addressTaken = text => /FATAL: guest address range .* is not free/.test(text);
 
 /** O que identifica a cópia: trocar de arquivo (por exemplo, por um com a DLC) monta o jogo de novo. */
 function sourceOf(rom) {
@@ -37,6 +54,24 @@ function isPrepared(root, gameId, rom) {
   return marker?.engine === ENGINES[GAMES[gameId].engine].tag && marker.source === sourceOf(rom);
 }
 
+/** Andamento da montagem pelos arquivos de trabalho: funções traduzidas e partes já compiladas. null antes de começar. */
+function buildPercent(folder) {
+  let names;
+  try { names = fs.readdirSync(folder); } catch { return null; }
+  let translated = 0;
+  let written = 0;
+  for (const module of ['main', 'sdk', 'subsdk0', 'subsdk1']) {
+    let log = '';
+    try { log = fs.readFileSync(path.join(folder, `gen_${module}.log`), 'utf8'); } catch { /* ainda não começou */ }
+    const last = [...log.matchAll(/progress (\d+)\/(\d+) files (\d+)/g)].at(-1);
+    const total = /wrote (\d+) chunks/.exec(log);
+    if (total) { translated += 1 / 4; written += Number(total[1]); }
+    else if (last) { translated += Number(last[1]) / Number(last[2]) / 4; written += Number(last[3]); }
+  }
+  const compiled = written ? Math.min(1, names.filter(name => name.endsWith('.o')).length * translated / written) : 0;
+  return 15 + 85 * (0.2 * translated + 0.75 * compiled);
+}
+
 function prepare(root, executable, gameId, rom, onProgress) {
   const game = GAMES[gameId];
   return prepareGame(gameId, () => {
@@ -49,9 +84,11 @@ function prepare(root, executable, gameId, rom, onProgress) {
     fs.rmSync(markerFile(root, gameId), { force: true });
     return {
       program: executable,
-      args: ['--prepare', ...game.args, `--game=${rom}`],
+      args: game.windowed ? [] : ['--prepare', ...game.args, `--game=${rom}`],
       cwd: path.dirname(executable),
-      env: engineEnv(root, gameId),
+      env: { ...engineEnv(root, gameId), ...retryEnv(gameId), ...(game.windowed && { LARECOMP_SETUP_DIR: rom, LARECOMP_HIDDEN: '1' }) },
+      ...(game.windowed && { failed: line => WINDOWED_FAILED.test(line), ended: line => WINDOWED_ENDED.test(line) || WINDOWED_FAILED.test(line), poll: () => buildPercent(path.join(files, '.gamebuild')) }),
+      again: addressTaken,
       percent: line => { const progress = /^progress (\d+(?:\.\d+)?)/.exec(line); return progress ? 100 * Number(progress[1]) : null; },
       ready: () => {
         if (!switchGamesIn(files).includes(gameId)) return false;
@@ -74,7 +111,7 @@ function applySettings(root, executable, gameId, fullscreen) {
   const file = path.join(dataFolder(root, gameId), 'larecomp.ini');
   // Sem configuração ainda: parte da que vem com o programa, como ele mesmo faria.
   const base = [file, path.join(path.dirname(executable), 'za-default.ini')].find(name => fs.existsSync(name));
-  fs.writeFileSync(file, setOptions(base ? fs.readFileSync(base, 'utf8') : '', { fullscreen: fullscreen ? 1 : 0 }));
+  fs.writeFileSync(file, setOptions(base ? fs.readFileSync(base, 'utf8') : '', { fullscreen: fullscreen ? 1 : 0, check_updates: 0 }));
 }
 
 /** Abre o jogo já montado. onExit recebe o código de saída, com o save já de volta em saves/. */
@@ -85,19 +122,43 @@ async function play(root, executable, { gameId, save, fullscreen }, onExit) {
   sync();
   applySettings(root, executable, gameId, fullscreen);
   fs.mkdirSync(path.join(data, 'logs'), { recursive: true });
-  const log = fs.openSync(path.join(data, 'logs', 'launcher.log'), 'w');
-  let child;
-  try {
-    child = spawn(executable, ['--play', ...game.args], {
-      cwd: path.dirname(executable), stdio: ['ignore', log, log], env: { ...process.env, ...engineEnv(root, gameId) },
-    });
-  } finally { fs.closeSync(log); }
-  await new Promise((resolve, reject) => { child.once('spawn', resolve); child.once('error', reject); });
-  child.once('exit', code => {
+  const logFile = path.join(data, 'logs', 'launcher.log');
+  const open = async () => {
+    const log = fs.openSync(logFile, 'w');
+    let child;
+    try {
+      child = spawn(executable, ['--play', ...game.args], {
+        cwd: path.dirname(executable), stdio: ['ignore', log, log],
+        env: { ...process.env, ...engineEnv(root, gameId), ...(game.restarts ? {} : retryEnv(gameId)) },
+      });
+    } finally { fs.closeSync(log); }
+    await new Promise((resolve, reject) => { child.once('spawn', resolve); child.once('error', reject); });
+    return child;
+  };
+  const child = await open();
+  let attempts = 0;
+  const closed = async code => {
+    if (code === 1 && attempts++ < MAX_ATTEMPTS && addressTaken(fs.readFileSync(logFile, 'utf8'))) {
+      try { (await open()).once('exit', closed); return; } catch (error) { console.error('[switch]', error); }
+    }
+    const restarted = game.restarts && await waitProgram(path.basename(executable));
     try { sync(); } catch (error) { console.error('[switch]', error); }
-    onExit(code);
-  });
+    onExit(restarted ? 0 : code);
+  };
+  child.once('exit', closed);
   return child;
 }
 
-module.exports = { GAMES, dataFolder, isPrepared, prepare, play, setOptions };
+/** Espera fechar o programa que se reabriu sozinho. Devolve false se não havia nenhum. */
+async function waitProgram(name) {
+  const isOpen = () => new Promise(resolve => execFile('tasklist', ['/FI', `IMAGENAME eq ${name}`, '/NH', '/FO', 'CSV'], { windowsHide: true },
+    (error, output) => resolve(!error && output.toLowerCase().includes(name.toLowerCase()))));
+  let found = false;
+  while (await isOpen()) {
+    found = true;
+    await new Promise(resolve => setTimeout(resolve, 2000));
+  }
+  return found;
+}
+
+module.exports = { GAMES, dataFolder, buildPercent, isPrepared, prepare, play, setOptions };

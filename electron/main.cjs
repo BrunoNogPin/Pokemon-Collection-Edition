@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const { spawn } = require('node:child_process');
 const { ROM_EXTENSIONS, SWITCH_EXTENSIONS, NUP_EXTENSION } = require('./roms.cjs');
 const { engineExecutable, listEngines, installEngine } = require('./engines.cjs');
-const { availableRoms, fileProblem, planLaunch, unprepared, gameIds } = require('./launch.cjs');
+const { availableRoms, fileProblem, needsFolder, planLaunch, unprepared, gameIds } = require('./launch.cjs');
 const { applyPlugAndPlay, applyGbaSettings, adoptGbaSave, adoptDsSave } = require('./fulldex-config.cjs');
 const { registerPlayerScheme, servePlayer, registerPlayerChannels, openPlayer } = require('./player.cjs');
 const { readCards, readBoxes, readDex, readGuide, movePokemon, importSave } = require('./trainers.cjs');
@@ -118,19 +118,19 @@ handle('window:apply', (window, graphics) => {
 // Um arquivo que não serve é recusado já na escolha, com o motivo.
 handle('dialog:choose-rom', async (window, request) => {
   if (!gameIds.includes(request?.gameId)) return null;
-  const result = await dialog.showOpenDialog(window, {
+  const result = await dialog.showOpenDialog(window, needsFolder(request.gameId, request.paths) ? { properties: ['openDirectory'] } : {
     properties: ['openFile'],
     filters: [{ name: 'ROMs', extensions: [...ROM_EXTENSIONS, ...SWITCH_EXTENSIONS, NUP_EXTENSION].map(extension => extension.slice(1)) }],
   });
   const file = result.filePaths[0];
   if (!file) return null;
   const error = fileProblem(request.gameId, file, request.paths);
-  return error ? { error } : { file };
+  return error ? { error, version: recomp.GAMES[request.gameId]?.version } : { file };
 });
 
 handle('launcher:library', (_window, paths) => {
   const roms = availableRoms(root, paths);
-  return { engines: listEngines(root), roms, unprepared: unprepared(root, roms) };
+  return { engines: listEngines(root), roms, unprepared: unprepared(root, roms), folders: gameIds.filter(id => needsFolder(id, paths)) };
 });
 
 handle('dialog:choose-folder', async window => {

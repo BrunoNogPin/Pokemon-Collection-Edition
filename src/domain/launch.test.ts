@@ -7,7 +7,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 // Testa o processo principal (CommonJS) com ROMs falsas: só o cabeçalho importa.
 const require = createRequire(import.meta.url);
 const { identifyHeader, switchGamesIn } = require('../../electron/roms.cjs');
-const { engineFor, fileProblem, gameIds, planLaunch, unprepared } = require('../../electron/launch.cjs');
+const { engineFor, fileProblem, needsFolder, gameIds, planLaunch, unprepared } = require('../../electron/launch.cjs');
 const { canResume, recordClose, recordOpen } = require('../../electron/resume.cjs');
 const { applyGbaSettings, applyPlugAndPlay, mergeConfig } = require('../../electron/fulldex-config.cjs');
 const recomp = require('../../electron/recomp.cjs');
@@ -189,8 +189,9 @@ describe('abertura de jogos', () => {
     const emulator = path.join(root, 'emulador.exe');
     writeFileSync(rom, 'x');
     writeFileSync(emulator, '');
+    expect(planLaunch(root, { gameId: 'brilliant-diamond', paths: { roms: { 'brilliant-diamond': rom } } }).error.code).toBe('EMULATOR_MISSING');
     const paths = { roms: { sword: rom } };
-    expect(planLaunch(root, { gameId: 'sword', paths }).error.code).toBe('EMULATOR_MISSING');
+    expect(planLaunch(root, { gameId: 'sword', paths }).error.code).toBe('SWITCH_NEEDS_FOLDER');
     expect(planLaunch(root, { gameId: 'sword', paths: { ...paths, emulators: { switch: emulator } } })).toMatchObject({ ok: true, engine: 'emulador', args: [rom] });
     // Um arquivo de Switch não serve para um jogo de outro console, nem o contrário.
     expect(planLaunch(root, { gameId: 'white', paths: { roms: { white: rom } } }).error.code).toBe('ROM_MISSING');
@@ -233,7 +234,7 @@ describe('abertura de jogos', () => {
     expect(fileProblem('violet', file, {})).toBe('OTHER_GAME_FILE');
     expect(fileProblem('violet', locked, {})).toBe('SWITCH_NEEDS_OPEN_COPY');
     expect(fileProblem('violet', locked, { emulators: { switch: emulator } })).toBeNull();
-    expect(fileProblem('sword', locked, {})).toBeNull();
+    expect(fileProblem('brilliant-diamond', locked, {})).toBeNull();
     expect(fileProblem('emerald', path.join(root, 'notas.txt'), {})).toBe('NOT_A_GAME_FILE');
     expect(unprepared(root, { scarlet: file, emerald: 'e.gba' })).toEqual(['scarlet']);
     // Preparado: abre com o save em saves/. Trocar a cópia ou o motor pede o preparo de novo.
@@ -243,6 +244,46 @@ describe('abertura de jogos', () => {
     expect(planLaunch(root, { gameId: 'scarlet', paths: {} })).toMatchObject({ ok: true, recomp: true, save: path.join(root, 'saves', 'scarlet.sav') });
     writeFileSync(file, nup(0x0100a3d008c5c000n));
     expect(planLaunch(root, { gameId: 'scarlet', paths: {} }).error.code).toBe('NEEDS_PREPARE');
+  });
+
+  /** Pasta extraída de mentira: só o ID de compilação e o ID do jogo. */
+  function extracted(folder: string, build: string, title = 0n) {
+    mkdirSync(path.join(folder, 'exefs'), { recursive: true });
+    mkdirSync(path.join(folder, 'romfs'), { recursive: true });
+    const main = Buffer.alloc(0x200);
+    Buffer.from(build, 'hex').copy(main, 0x40);
+    writeFileSync(path.join(folder, 'exefs', 'main'), main);
+    const npdm = Buffer.alloc(0x200);
+    npdm.writeUInt32LE(0x100, 0x70);
+    npdm.writeBigUInt64LE(title, 0x110);
+    writeFileSync(path.join(folder, 'exefs', 'main.npdm'), npdm);
+    return folder;
+  }
+
+  it("abre Let's Go, Arceus, Sword e Shield só pela pasta extraída", () => {
+    const nupFile = path.join(root, 'Roms', 'a-sword.nup');
+    writeFileSync(nupFile, nup(0x0100abf008968000n));
+    expect(planLaunch(root, { gameId: 'sword', paths: {} }).error.code).toBe('SWITCH_NEEDS_FOLDER');
+    const emulator = path.join(root, 'emulador.exe');
+    writeFileSync(emulator, '');
+    expect(planLaunch(root, { gameId: 'sword', paths: { emulators: { switch: emulator } } }).error.code).toBe('ROM_MISSING');
+    // Com o .nup e a pasta juntos, vale a que abre.
+    const sword = extracted(path.join(root, 'Roms', 'z-sword'), 'a3b75bcd3311385a');
+    expect(planLaunch(root, { gameId: 'sword', paths: {} }).error).toMatchObject({ code: 'ENGINE_MISSING', engineId: 'swsh' });
+    const eevee = extracted(path.join(root, 'eevee'), '5831ec64d6b696fd');
+    const shield = extracted(path.join(root, 'shield'), '00', 0x01008db008c2c000n);
+    const other = extracted(path.join(root, 'versao errada'), '00', 0x01001f5010dfa000n);
+    expect([sword, eevee, shield, other].map(folder => switchGamesIn(folder))).toEqual([['sword'], ['lets-go-eevee'], ['shield'], []]);
+    // Escolha à mão: a pasta certa entra; a de outro jogo ou versão e uma pasta qualquer são recusadas.
+    expect(planLaunch(root, { gameId: 'lets-go-eevee', paths: { roms: { 'lets-go-eevee': eevee } } }).error).toMatchObject({ code: 'ENGINE_MISSING', engineId: 'letsgo' });
+    expect(fileProblem('lets-go-eevee', eevee, {})).toBeNull();
+    expect(fileProblem('lets-go-pikachu', eevee, {})).toBe('OTHER_GAME_FOLDER');
+    expect(fileProblem('legends-arceus', other, {})).toBe('OTHER_VERSION');
+    expect(fileProblem('legends-arceus', root, {})).toBe('NOT_A_GAME_FOLDER');
+    // Quem usa emulador continua escolhendo o arquivo dele.
+    expect(needsFolder('sword', {})).toBe(true);
+    expect(needsFolder('sword', { emulators: { switch: 'e.exe' } })).toBe(false);
+    expect(needsFolder('scarlet', {})).toBe(false);
   });
 
   it('leva o save mais novo entre a pasta do jogo e saves/', () => {
@@ -281,6 +322,30 @@ describe('abertura de jogos', () => {
     expect((await run('', false)).at(-1)).toMatchObject({ error: true });
   });
 
+  it('encerra o programa que não se fecha e reabre o que pediu nova tentativa', async () => {
+    const attempts = path.join(root, 'tentativas');
+    const run = (script: string) => new Promise(resolve => prepareGame('x', () => ({
+      program: process.execPath, args: ['-e', script], ready: () => true, percent: () => null,
+      ended: (line: string) => line === 'pronto', again: (line: string) => line === 'de novo',
+    }), (progress: { done?: boolean; error?: boolean }) => { if (progress.done) resolve(progress.error); }));
+    expect(await run('console.log("pronto");setInterval(()=>{},1000)')).toBe(false);
+    const script = `const fs=require('fs'),f=${JSON.stringify(attempts)};fs.appendFileSync(f,'x');if(fs.readFileSync(f).length<3){console.log('de novo');process.exit(1)}console.log('pronto');setInterval(()=>{},1000)`;
+    expect(await run(script)).toBe(false);
+    expect(readFileSync(attempts, 'utf8')).toBe('xxx');
+  });
+
+  it('lê o andamento de Sword e Shield nos arquivos da montagem', () => {
+    const folder = path.join(root, '.gamebuild');
+    expect(recomp.buildPercent(folder)).toBeNull();
+    mkdirSync(folder);
+    expect(recomp.buildPercent(folder)).toBe(15);
+    writeFileSync(path.join(folder, 'gen_main.log'), 'main: progress 10/100 files 1\nmain: progress 50/100 files 4\n');
+    expect(recomp.buildPercent(folder)).toBeCloseTo(15 + 85 * 0.2 * 0.125);
+    for (const [name, chunks] of [['main', 5], ['sdk', 3], ['subsdk0', 1], ['subsdk1', 1]]) writeFileSync(path.join(folder, `gen_${name}.log`), `${name}: wrote ${chunks} chunks, 9s total\n`);
+    for (let part = 0; part < 5; part++) writeFileSync(path.join(folder, `main_00${part}.o`), '');
+    expect(recomp.buildPercent(folder)).toBeCloseTo(15 + 85 * (0.2 + 0.75 / 2));
+  });
+
   it('muda só a opção pedida na configuração do recompilado', () => {
     expect(recomp.setOptions('aspect = original\nfullscreen = 0\nvolume = 0.50\n', { fullscreen: 1 })).toBe('aspect = original\nfullscreen = 1\nvolume = 0.50\n');
     expect(recomp.setOptions('', { fullscreen: 0 })).toBe('fullscreen = 0\n');
@@ -288,7 +353,8 @@ describe('abertura de jogos', () => {
 
   it('avisa sobre ROM ausente, Switch e jogo desconhecido', () => {
     expect(planLaunch(root, { gameId: 'white', paths: {} }).error.code).toBe('ROM_MISSING');
-    expect(planLaunch(root, { gameId: 'sword', paths: {} }).error.code).toBe('ROM_MISSING');
+    expect(planLaunch(root, { gameId: 'brilliant-diamond', paths: {} }).error.code).toBe('ROM_MISSING');
+    expect(planLaunch(root, { gameId: 'legends-arceus', paths: {} }).error.code).toBe('SWITCH_FOLDER_MISSING');
     expect(planLaunch(root, { gameId: '../x', paths: {} }).error.code).toBe('UNKNOWN_GAME');
   });
 });

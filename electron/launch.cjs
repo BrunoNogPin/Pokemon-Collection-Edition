@@ -5,7 +5,7 @@ const { groups: catalog } = require('../src/data/catalog.json');
 const { ENGINES, engineExecutable } = require('./engines.cjs');
 const { TITLES: FULLDEX_3DS_GAMES, dumpState, isPrepared } = require('./n3ds.cjs');
 const recomp = require('./recomp.cjs');
-const { ROM_EXTENSIONS, SWITCH_EXTENSIONS, NUP_EXTENSION, readGameCode, scanRoms, switchGamesIn } = require('./roms.cjs');
+const { ROM_EXTENSIONS, SWITCH_EXTENSIONS, NUP_EXTENSION, FOLDER_ONLY, readGameCode, scanRoms, switchGamesIn, folderGame } = require('./roms.cjs');
 
 // Jogos que o FullDex v1.9.3 (versão fixada) lista no README do pacote.
 const FULLDEX_GAMES = new Set(['diamond', 'pearl', 'platinum', 'heartgold', 'soulsilver', 'black', 'white', 'black2', 'white2']);
@@ -36,11 +36,14 @@ function engineFor(gameId) {
 /** Arquivos que servem para um jogo. */
 function extensionsFor(gameId) {
   if (platformOf(gameId) !== 'switch') return ROM_EXTENSIONS;
-  return gameId in recomp.GAMES ? [...SWITCH_EXTENSIONS, NUP_EXTENSION] : SWITCH_EXTENSIONS;
+  return gameId in recomp.GAMES && !FOLDER_ONLY.has(gameId) ? [...SWITCH_EXTENSIONS, NUP_EXTENSION] : SWITCH_EXTENSIONS;
 }
 
 const text = value => (typeof value === 'string' && value.length <= 1024 && !value.startsWith('<') ? value : '');
 const isFile = file => { try { return fs.statSync(file).isFile(); } catch { return false; } };
+const isFolder = file => { try { return fs.statSync(file).isDirectory(); } catch { return false; } };
+/** Sem emulador de Switch escolhido, estes jogos só abrem pela pasta extraída. */
+const needsFolder = (gameId, paths) => FOLDER_ONLY.has(gameId) && !text(paths?.emulators?.switch).trim();
 
 /** ROMs disponíveis: escolhidas à mão nas Configurações valem mais que as encontradas nas pastas. */
 function availableRoms(root, paths) {
@@ -50,7 +53,8 @@ function availableRoms(root, paths) {
   const roms = scanRoms(directories);
   for (const [gameId, file] of Object.entries(paths?.roms ?? {})) {
     const platform = platformOf(gameId);
-    if (platform && text(file) && extensionsFor(gameId).includes(path.extname(file).toLowerCase()) && isFile(file)) {
+    if (!platform || !text(file)) continue;
+    if (isFolder(file) ? switchGamesIn(file).includes(gameId) : extensionsFor(gameId).includes(path.extname(file).toLowerCase()) && isFile(file)) {
       roms[gameId] = file;
     }
   }
@@ -59,10 +63,16 @@ function availableRoms(root, paths) {
 
 /** Por que um arquivo escolhido à mão não serve para o jogo, ou null. */
 function fileProblem(gameId, file, paths) {
+  if (isFolder(file)) {
+    if (switchGamesIn(file).includes(gameId)) return null;
+    if (folderGame(file) === gameId) return 'OTHER_VERSION';
+    return isFile(path.join(file, 'exefs', 'main')) ? 'OTHER_GAME_FOLDER' : 'NOT_A_GAME_FOLDER';
+  }
   const extension = path.extname(file).toLowerCase();
   if (!extensionsFor(gameId).includes(extension)) return 'NOT_A_GAME_FILE';
   if (extension === NUP_EXTENSION) return switchGamesIn(file).includes(gameId) ? null : 'OTHER_GAME_FILE';
-  return gameId in recomp.GAMES && !text(paths?.emulators?.switch).trim() ? 'SWITCH_NEEDS_OPEN_COPY' : null;
+  if (!(gameId in recomp.GAMES) || text(paths?.emulators?.switch).trim()) return null;
+  return FOLDER_ONLY.has(gameId) ? 'SWITCH_NEEDS_FOLDER' : 'SWITCH_NEEDS_OPEN_COPY';
 }
 
 /** Jogos recompilados que ainda vão passar pelo preparo. */
@@ -121,7 +131,8 @@ function planLaunch(root, request) {
   if (!platform) return fail('UNKNOWN_GAME', 'Jogo desconhecido.');
 
   const rom = availableRoms(root, paths)[gameId];
-  if (!rom && gameId in recomp.GAMES) return fail('SWITCH_FILE_MISSING', 'Falta o arquivo .nup deste jogo.');
+  if (!rom && needsFolder(gameId, paths)) return fail('SWITCH_FOLDER_MISSING', 'Falta a pasta extraída deste jogo.');
+  if (!rom && gameId in recomp.GAMES && !FOLDER_ONLY.has(gameId)) return fail('SWITCH_FILE_MISSING', 'Falta o arquivo .nup deste jogo.');
   if (!rom) return fail('ROM_MISSING', 'ROM não encontrada. Coloque-a na pasta Roms ou escolha o arquivo nas Configurações (F1).');
 
   const saves = savesDirectory(root, paths);
@@ -138,6 +149,8 @@ function planLaunch(root, request) {
     return { ok: true, engine: path.basename(custom, '.exe'), executable: custom, args: [rom], rom, saves };
   }
 
+  // O recompilado destes jogos não lê .nup, e o emulador também não.
+  if (FOLDER_ONLY.has(gameId) && !isFolder(rom)) return fail(custom ? 'ROM_MISSING' : 'SWITCH_NEEDS_FOLDER', 'Este jogo abre pela pasta extraída.');
   // Switch: o launcher não baixa jogos, emulador, chaves nem firmware; abre o que a pessoa já tem.
   if (platform === 'switch' && !open) {
     return gameId in recomp.GAMES ? fail('SWITCH_NEEDS_OPEN_COPY', 'Este jogo abre pelo arquivo .nup ou pela pasta extraída.')
@@ -167,4 +180,4 @@ function planLaunch(root, request) {
   return { ok: true, engineId, gba: FULLDEX_GBA_GAMES.has(gameId), engine: engine.name, executable, args: engineArgs(engineId, { rom, gameId, save, fullscreen, executable }), rom, saves, save };
 }
 
-module.exports = { fileProblem, unprepared, savesDirectory, engineFor, availableRoms, saveFile, planLaunch, gameIds: catalog.flatMap(group => group.games.map(game => game.id)) };
+module.exports = { fileProblem, needsFolder, unprepared, savesDirectory, engineFor, availableRoms, saveFile, planLaunch, gameIds: catalog.flatMap(group => group.games.map(game => game.id)) };

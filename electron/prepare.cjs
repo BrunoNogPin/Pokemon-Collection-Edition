@@ -2,17 +2,22 @@
 // Demora minutos e usa o processador inteiro, então só roda um por vez.
 const { spawn } = require('node:child_process');
 
+const MAX_ATTEMPTS = 20;
 let preparing = null;
 
 /**
  * setup() devolve { program, args, cwd, env, percent, failed, ready }: percent lê o andamento (0 a 100) de uma linha,
- * failed reconhece uma linha de erro e ready confirma o resultado no fim.
+ * failed reconhece uma linha de erro e ready confirma o resultado no fim. Opcionais: ended reconhece a linha final de um
+ * programa que não se fecha sozinho (ele é encerrado ali, ou junto com o launcher); again, a linha que pede para abrir o
+ * programa de novo; poll lê o andamento de quem não o escreve.
  * onProgress recebe { gameId, percent } e, no fim, { gameId, done, error }. Devolve false se há outro jogo em preparo.
  */
 function prepareGame(gameId, setup, onProgress) {
   if (preparing) return preparing === gameId;
   preparing = gameId;
   let finished = false;
+  let shown = 0; // a barra nunca volta
+  const report = value => { shown = Math.max(shown, Math.min(99, Math.floor(value))); onProgress({ gameId, percent: shown }); };
   const finish = error => {
     if (finished) return;
     finished = true;
@@ -20,33 +25,47 @@ function prepareGame(gameId, setup, onProgress) {
     onProgress({ gameId, done: true, error });
   };
   try {
-    const { program, args, cwd, env, percent, failed = () => false, ready } = setup();
-    const child = spawn(program, args, { cwd, env: { ...process.env, ...env }, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
-    let error = false;
-    const last = []; // as últimas linhas explicam a falha
-    const follow = stream => {
-      let pending = '';
-      stream.setEncoding('utf8');
-      stream.on('data', chunk => {
-        const lines = (pending + chunk).split(/\r?\n/);
-        pending = lines.pop();
-        for (const line of lines) {
-          const value = percent(line);
-          if (value !== null) { onProgress({ gameId, percent: Math.min(99, Math.max(0, Math.floor(value))) }); continue; }
-          if (failed(line)) error = true;
-          if (line.trim()) { last.push(line); if (last.length > 20) last.shift(); }
-        }
+    const { program, args, cwd, env, percent, failed = () => false, ended, again = () => false, poll, ready } = setup();
+    let attempts = 0;
+    const start = () => {
+      const child = spawn(program, args, { cwd, env: { ...process.env, ...env }, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
+      const kill = () => child.kill();
+      if (ended) process.once('exit', kill);
+      const timer = poll && setInterval(() => { const value = poll(); if (value !== null) report(value); }, 3000);
+      let retry = false;
+      let error = false;
+      let stopped = false;
+      const last = []; // as últimas linhas explicam a falha
+      const follow = stream => {
+        let pending = '';
+        stream.setEncoding('utf8');
+        stream.on('data', chunk => {
+          const lines = (pending + chunk).split(/\r?\n/);
+          pending = lines.pop();
+          for (const line of lines) {
+            const value = percent(line);
+            if (value !== null) { report(value); continue; }
+            if (again(line)) retry = true;
+            if (failed(line)) error = true;
+            if (!stopped && ended?.(line)) { stopped = true; kill(); }
+            if (line.trim()) { last.push(line); if (last.length > 20) last.shift(); }
+          }
+        });
+      };
+      follow(child.stdout);
+      follow(child.stderr);
+      child.once('error', reason => { clearInterval(timer); console.error('[preparo]', reason); finish(true); });
+      child.once('close', code => {
+        clearInterval(timer);
+        process.off('exit', kill);
+        if (retry && attempts++ < MAX_ATTEMPTS && !finished) { start(); return; }
+        let done = false;
+        try { done = !error && (stopped || code === 0) && ready(); } catch (reason) { console.error('[preparo]', reason); }
+        if (!done) console.error(`[preparo] ${gameId} (código ${code})\n${last.join('\n')}`);
+        finish(!done);
       });
     };
-    follow(child.stdout);
-    follow(child.stderr);
-    child.once('error', reason => { console.error('[preparo]', reason); finish(true); });
-    child.once('close', code => {
-      let done = false;
-      try { done = !error && code === 0 && ready(); } catch (reason) { console.error('[preparo]', reason); }
-      if (!done) console.error(`[preparo] ${gameId} (código ${code})\n${last.join('\n')}`);
-      finish(!done);
-    });
+    start();
     onProgress({ gameId, percent: 0 });
   } catch (reason) {
     console.error('[preparo]', reason);

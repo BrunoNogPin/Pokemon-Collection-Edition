@@ -21,7 +21,10 @@
 | Sun, Moon | Azahar 2127.1.1 (o FullDex não os suporta) | Não: o Azahar usa a pasta dele |
 | Scarlet, Violet | PokeV-Recomp v0.26.0 (recompilado para PC) | Sim, copiado na abertura e no fechamento |
 | Legends: Z-A | ZA Recomp v0.1.33 (recompilado para PC) | Sim, copiado na abertura e no fechamento |
-| Outros de Switch | o emulador que a pessoa escolher (o launcher não traz nem baixa) | arquivo escolhido à mão: `.xci`, `.nsp` |
+| Let's Go, Pikachu!/Eevee! | AnotherLetsGoRecomp v0.8.0 (recompilado para PC) | Sim, copiado na abertura e no fechamento |
+| Legends: Arceus | PL:A Recomp v1.5.0 (recompilado para PC) | Sim, copiado na abertura e no fechamento |
+| Sword, Shield | SwSh Recomp v0.3.3 (recompilado para PC) | Sim, copiado na abertura e no fechamento |
+| Brilliant Diamond, Shining Pearl | o emulador que a pessoa escolher (o launcher não traz nem baixa) | arquivo escolhido à mão: `.xci`, `.nsp` |
 
 Os motores são baixados dos releases oficiais para `engines/`, com versão e SHA-256 fixados em
 `electron/engines.cjs`. Nada é redistribuído com o launcher.
@@ -251,29 +254,43 @@ Também pendente: revisar datas, sinopses e créditos do catálogo (marcados com
 
 ## Jogos de Switch
 
-### Scarlet, Violet e Legends: Z-A (recompilados)
+### Recompilados
 
-`electron/recomp.cjs` abre os três por programas de código aberto (MIT) que montam o jogo no PC a partir da cópia da pessoa.
+`electron/recomp.cjs` abre oito jogos por programas de código aberto (MIT) que montam o jogo no PC a partir da cópia da pessoa.
 O launcher baixa só o programa, do release oficial e com SHA-256 fixado; o jogo nunca.
 
-- **Cópias aceitas:** `.nup` (com o jogo, a atualização e a DLC) ou a pasta extraída (`exefs` + `romfs`). As duas são reconhecidas
-  sozinhas em `Roms/`. Versões: Scarlet/Violet **4.0.0**; Z-A 1.0.0, 2.0.0 ou 2.0.2.
+| Jogo | Projeto | Versão do jogo | Cópia aceita |
+|---|---|---|---|
+| Scarlet, Violet | `didslima/PokeV-Recomp` | 4.0.0 | `.nup` ou pasta extraída |
+| Legends: Z-A | `Hexveil404/PokeZ-ARecomp` | 1.0.0, 2.0.0, 2.0.2 | `.nup` ou pasta extraída |
+| Let's Go, Pikachu!/Eevee! | `WeslieDE/AnotherLetsGoRecomp` | 1.0.0, 1.0.2 | só pasta extraída |
+| Legends: Arceus | `MrWifi1143/PLA-Recomp` | 1.1.1 | só pasta extraída |
+| Sword, Shield | `raulzrrs/swsh-recomp` | 1.3.2 | só pasta extraída |
+
+- **Pasta extraída:** a que tem `exefs` e `romfs`, com a atualização já aplicada. As cópias são reconhecidas sozinhas em `Roms/`.
 - **"Sem chaves" vale só para esses dois formatos**, que já estão abertos. `.xci` e `.nsp` são cifrados: o launcher não lida com chaves e
   pede a outra cópia (ou usa o emulador escolhido em Configurações).
-- **Escolha à mão:** só `.nup`; arquivo de outro jogo ou de tipo errado é recusado na hora, sem perder o anterior (testado com o Ash). A pasta extraída só pela `Roms/`.
-- **Preparo único:** 10 a 30 minutos e cerca de 15 GB por jogo, em `engines/recomp-data/<jogo>/`. Refeito se a cópia ou o motor mudar.
+- **Escolha à mão:** `.nup` para Scarlet, Violet e Z-A; pasta para os demais. A cópia de outro jogo, versão ou tipo é recusada na hora, sem
+  perder a anterior.
+- **Preparo único:** 10 a 40 minutos e de 6 a 18 GB por jogo, em `engines/recomp-data/<jogo>/`. Refeito se a cópia ou o motor mudar.
 - **Save:** `saves/<jogo>.sav`, sincronizado com a pasta do jogo antes de abrir e depois de fechar (vale o mais novo; o outro vai para
   `saves/backups/launcher/`). Card, Pokédex e Bank funcionam como nos demais.
 - **Menu:** o do próprio recompilado (F1). Sem o menu de pausa do launcher nem Quick Resume.
 - **Registro para diagnóstico:** `engines/recomp-data/<jogo>/logs/launcher.log`.
-- **Conferido em 25/12/2026:** instalação, preparo (andamento e erro), abertura e save com os programas reais, usando cópias falsas;
-  importação e leitura dos saves reais de `saves-exemplos/`. **Falta abrir um jogo de verdade:** não há cópia de Switch em `Roms/`.
+- **Programas que se reabrem:** Let's Go, Arceus e Sword/Shield às vezes acham ocupado o endereço de memória de que precisam (no Arceus, 5 de
+  40 aberturas) e se reabririam num processo solto. O launcher impede isso com `LARECOMP_REEXEC=20` e tenta de novo ele mesmo. No Arceus, a
+  "Tela de título" do menu também reabre o programa: o launcher espera o último fechar antes de trazer o save.
+- **Sword e Shield** não têm preparo por comando: a janela do programa fica oculta, com `LARECOMP_SETUP_DIR`, e o andamento sai dos arquivos dele.
+- **Conferido em 25/12/2026:** instalação, preparo com erro, abertura e save com os programas reais, usando cópias falsas; importação e
+  leitura dos saves reais de `saves-exemplos/`. **Falta abrir um jogo de verdade:** o preparo do Z-A com uma cópia real começou às 19:15 desse dia.
+- **Maturidade, segundo os autores:** Shield nunca foi testado e ninguém terminou Sword no SwSh Recomp; o PL:A Recomp para Windows só foi testado no Wine.
 - O ZA Recomp não dá suporte a launchers de terceiros: antes de relatar um erro lá, repetir abrindo o `lasrecomp.exe` direto.
 
-Avaliados e deixados de fora: **Tera Recomp** (exige `prod.keys` e firmware, e está em alfa inicial) e **gabrielsem16-bot/PokeZ-ARecomp**
+Avaliados e deixados de fora: `raulzrrs/letsgo-recomp` (sem preparo por comando), `voerasdotcom/swsh-recomp` (mais antigo),
+`itskimo/LodeStar-Recomp` (Arceus; instalador próprio), **Tera Recomp** (exige `prod.keys` e firmware, e está em alfa inicial) e **gabrielsem16-bot/PokeZ-ARecomp**
 (cópia do ZA Recomp parada em 30/10/2026, sem versões para baixar).
 
-### Demais jogos de Switch
+### Brilliant Diamond, Shining Pearl e o que vale para todos
 
 - **Pronto:** escolher arquivo e emulador, importar save (até 16 MB), card, ficha, Pokédex regional, lugares e Bank nos dez jogos.
 - **Let's Go:** a equipe são casas das caixas. O Bank recusa mexer nela (`PARTY_SHARED`) e fecha os vãos como o jogo faz.
@@ -281,19 +298,12 @@ Avaliados e deixados de fora: **Tera Recomp** (exige `prod.keys` e firmware, e e
 - **Emulador externo:** guarda o save na pasta dele, e o Bank mexe na cópia importada. Sem menu de pausa nem Quick Resume.
 - **Regra do projeto:** o launcher não baixa nem indica jogos, chaves, firmware ou emulador de Switch.
 
-Recompilados encontrados para eles em 25/12/2026, ainda não avaliados (acrescentar um é uma linha em `recomp.cjs`, os IDs em `roms.cjs` e o
-motor em `engines.cjs`, se o programa tiver `--prepare`/`--play` como estes):
-
-| Jogo | Projeto |
-|---|---|
-| Let's Go, Pikachu!/Eevee! | `raulzrrs/letsgo-recomp`, `WeslieDE/AnotherLetsGoRecomp` |
-| Sword, Shield | `raulzrrs/swsh-recomp` |
-| Legends: Arceus | `MrWifi1143/LZA-Recomp`, `itskimo/LodeStar-Recomp` |
-| Brilliant Diamond, Shining Pearl | só `sanixmon/bdsp-linux` (Linux) |
+Brilliant Diamond e Shining Pearl não têm recompilado para Windows: `sanixmon/bdsp-linux` é só para Linux e só Brilliant Diamond, e
+`Deleter08/BDSP-Recomp` é só para celular.
 
 ## Próximos passos
 
 1. Testar o menu de pausa com o controle físico, principalmente o X como START no Emerald e no FireRed.
 2. Testar em batalha as trapaças ainda sem teste no jogo, e as da 2ª geração.
 3. Testar X, Y, Omega Ruby e Alpha Sapphire quando houver ROM.
-4. Switch: abrir Scarlet, Violet ou Z-A com uma cópia de verdade; depois avaliar os recompilados dos demais jogos.
+4. Switch: abrir com uma cópia de verdade cada um dos oito jogos recompilados, começando por Scarlet, Violet ou Z-A.
