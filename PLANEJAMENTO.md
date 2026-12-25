@@ -147,6 +147,7 @@ Em `.claude/agents/`, com nomes de gente da franquia (escolha do autor):
 | Brock | Revisa o código atrás de defeitos; não altera nada | — |
 | Gary | Abre um jogo de cada console e confere menu, tela cheia e controle | `scripts/testa-jogo.mjs <jogo> <pasta>` |
 | Jenny | Limpa e otimiza o código; fora do Git, só lista as sobras | — |
+| Bill | Fecha uma versão (número, notas, etiqueta) e sobe para o GitHub, só quando o autor manda | `scripts/publica-versao.mjs` |
 
 ### Rodadas do Ash
 
@@ -220,6 +221,10 @@ tela de toque, o analógico direito move um cursor e o gatilho esquerdo toca.
 Repositório **privado** `BrunoNogPin/Pokemon-Collection-Launcher` (remoto `origin`, branch `main`).
 Contém as artes de `Assets/`, então não deve ser tornado público. Saves, ROMs, motores e músicas não sobem.
 
+**Versões:** o agente Bill usa `scripts/publica-versao.mjs`. `confere` só olha; `prepara` muda o número em `package.json`, escreve `VERSOES.md`,
+faz o commit e a etiqueta `vX.Y.Z`; `envia` sobe o ramo e a etiqueta juntos. O script recusa repositório público, arquivo proibido em qualquer
+commit novo (mesmo já apagado), arquivo acima de 50 MB e alteração sem commit. Conserto sobe o último número; novidade, o do meio.
+
 ## Artes de personagens
 
 `scripts/sync-assets.mjs` corta a sobra transparente de Pokémon e treinadores ao copiar para
@@ -262,17 +267,23 @@ O launcher baixa só o programa, do release oficial e com SHA-256 fixado; o jogo
 | Jogo | Projeto | Versão do jogo | Cópia aceita |
 |---|---|---|---|
 | Scarlet, Violet | `didslima/PokeV-Recomp` | 4.0.0 | `.nup` ou pasta extraída |
-| Legends: Z-A | `Hexveil404/PokeZ-ARecomp` | 1.0.0, 2.0.0, 2.0.2 | `.nup` ou pasta extraída |
-| Let's Go, Pikachu!/Eevee! | `WeslieDE/AnotherLetsGoRecomp` | 1.0.0, 1.0.2 | só pasta extraída |
-| Legends: Arceus | `MrWifi1143/PLA-Recomp` | 1.1.1 | só pasta extraída |
-| Sword, Shield | `raulzrrs/swsh-recomp` | 1.3.2 | só pasta extraída |
+| Legends: Z-A | `Hexveil404/PokeZ-ARecomp` | 1.0.0, 2.0.0, 2.0.2 (e 2.0.1, ver abaixo) | `.nup` ou pasta extraída |
+| Let's Go, Pikachu!/Eevee! | `WeslieDE/AnotherLetsGoRecomp` | 1.0.0, 1.0.2 | `.nup` ou pasta extraída |
+| Legends: Arceus | `MrWifi1143/PLA-Recomp` | 1.1.1 | `.nup` ou pasta extraída |
+| Sword, Shield | `raulzrrs/swsh-recomp` | 1.3.2 | `.nup` ou pasta extraída |
 
 - **Pasta extraída:** a que tem `exefs` e `romfs`, com a atualização já aplicada. As cópias são reconhecidas sozinhas em `Roms/`.
 - **"Sem chaves" vale só para esses dois formatos**, que já estão abertos. `.xci` e `.nsp` são cifrados: o launcher não lida com chaves e
   pede a outra cópia (ou usa o emulador escolhido em Configurações).
-- **Escolha à mão:** `.nup` para Scarlet, Violet e Z-A; pasta para os demais. A cópia de outro jogo, versão ou tipo é recusada na hora, sem
-  perder a anterior.
-- **Preparo único:** 10 a 40 minutos e de 6 a 18 GB por jogo, em `engines/recomp-data/<jogo>/`. Refeito se a cópia ou o motor mudar.
+- **Escolha à mão:** o `.nup`. A cópia de outro jogo, versão ou tipo é recusada na hora, sem perder a anterior. A pasta extraída vale pela
+  pasta `Roms/`.
+- **`.nup` em Let's Go, Arceus, Sword e Shield:** os programas deles só leem a pasta, então o launcher abre o `.nup` antes (`electron/nup.cjs`),
+  em `engines/recomp-data/<jogo>/origem/`, apagada no fim. Cada arquivo é conferido pelo SHA-256. Só em Sword e Shield a DLC do `.nup` é copiada
+  para `extracted/aoc/<ID>/`.
+- **Z-A 2.0.1:** o ZA Recomp não a lista, mas todos os endereços que ele usa da 2.0.2 têm o mesmo código na 2.0.1. O launcher importa a cópia com o
+  `zaimport` dele e troca, só na cópia de trabalho, os 8 primeiros bytes do ID de compilação pelos da 2.0.2 (`SAME_ADDRESSES`, em `roms.cjs`).
+  O jogo se apresenta como 2.0.2. O `.nup` da pessoa não é alterado.
+- **Preparo único:** 10 a 40 minutos e de 6 a 18 GB por jogo (com `.nup` em Let's Go, Arceus, Sword e Shield, até o dobro durante o preparo), em `engines/recomp-data/<jogo>/`. Refeito se a cópia ou o motor mudar.
 - **Save:** `saves/<jogo>.sav`, sincronizado com a pasta do jogo antes de abrir e depois de fechar (vale o mais novo; o outro vai para
   `saves/backups/launcher/`). Card, Pokédex e Bank funcionam como nos demais.
 - **Menu:** o do próprio recompilado (F1). Sem o menu de pausa do launcher nem Quick Resume.
@@ -282,8 +293,11 @@ O launcher baixa só o programa, do release oficial e com SHA-256 fixado; o jogo
   "Tela de título" do menu também reabre o programa: o launcher espera o último fechar antes de trazer o save.
 - **Sword e Shield** não têm preparo por comando: a janela do programa fica oculta, com `LARECOMP_SETUP_DIR`, e o andamento sai dos arquivos dele.
 - **Conferido em 25/12/2026:** instalação, preparo com erro, abertura e save com os programas reais, usando cópias falsas; importação e
-  leitura dos saves reais de `saves-exemplos/`. **Falta abrir um jogo de verdade:** a primeira cópia real (Z-A, `.nup`) foi lida inteira pelo programa e recusada:
-  a atualização dela (`0x50000`, ID `bce5d539…`) não é nenhuma das aceitas. O launcher passou a conferir isso no cabeçalho do `.nup`, antes do preparo.
+  leitura dos saves reais de `saves-exemplos/`. O `.nup` real de Z-A
+  extraído pelo `nup.cjs` ficou idêntico ao que o `zaimport` extrai.
+- **Primeiro jogo de Switch rodando (25/12/2026):** Z-A 2.0.1 com a DLC, na RTX 2060: montagem em 15 minutos, primeira abertura com cerca de 2 minutos
+  de preparo dos efeitos gráficos, 30 quadros estáveis do menu até a estação de Lumiose. O save automático voltou para fora do jogo e o card o leu.
+  **Ainda não testado:** os outros sete jogos com uma cópia real, partidas longas de Z-A e a DLC em Sword e Shield.
 - **Maturidade, segundo os autores:** Shield nunca foi testado e ninguém terminou Sword no SwSh Recomp; o PL:A Recomp para Windows só foi testado no Wine.
 - O ZA Recomp não dá suporte a launchers de terceiros: antes de relatar um erro lá, repetir abrindo o `lasrecomp.exe` direto.
 

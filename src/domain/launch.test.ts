@@ -1,13 +1,16 @@
+import { createHash } from 'node:crypto';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { zstdCompressSync } from 'node:zlib';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 // Testa o processo principal (CommonJS) com ROMs falsas: só o cabeçalho importa.
 const require = createRequire(import.meta.url);
 const { identifyHeader, switchGamesIn } = require('../../electron/roms.cjs');
-const { engineFor, fileProblem, needsFolder, gameIds, planLaunch, unprepared } = require('../../electron/launch.cjs');
+const { extract } = require('../../electron/nup.cjs');
+const { engineFor, fileProblem, gameIds, planLaunch, unprepared } = require('../../electron/launch.cjs');
 const { canResume, recordClose, recordOpen } = require('../../electron/resume.cjs');
 const { applyGbaSettings, applyPlugAndPlay, mergeConfig } = require('../../electron/fulldex-config.cjs');
 const recomp = require('../../electron/recomp.cjs');
@@ -191,7 +194,7 @@ describe('abertura de jogos', () => {
     writeFileSync(emulator, '');
     expect(planLaunch(root, { gameId: 'brilliant-diamond', paths: { roms: { 'brilliant-diamond': rom } } }).error.code).toBe('EMULATOR_MISSING');
     const paths = { roms: { sword: rom } };
-    expect(planLaunch(root, { gameId: 'sword', paths }).error.code).toBe('SWITCH_NEEDS_FOLDER');
+    expect(planLaunch(root, { gameId: 'sword', paths }).error.code).toBe('SWITCH_NEEDS_OPEN_COPY');
     expect(planLaunch(root, { gameId: 'sword', paths: { ...paths, emulators: { switch: emulator } } })).toMatchObject({ ok: true, engine: 'emulador', args: [rom] });
     // Um arquivo de Switch não serve para um jogo de outro console, nem o contrário.
     expect(planLaunch(root, { gameId: 'white', paths: { roms: { white: rom } } }).error.code).toBe('ROM_MISSING');
@@ -246,6 +249,91 @@ describe('abertura de jogos', () => {
     expect(planLaunch(root, { gameId: 'scarlet', paths: {} }).error.code).toBe('NEEDS_PREPARE');
   });
 
+  /** .nup completo, com conteúdo. Arquivos maiores vão comprimidos, como nos de verdade. */
+  function fullNup(packages: { title: bigint; kind: number; files: Record<string, Buffer> }[]) {
+    type Folder = { name: string; folders: Folder[]; files: [string, Buffer][] };
+    const folders: Folder[] = [];
+    const add = (name: string, parent?: Folder) => {
+      const known = parent?.folders.find(entry => entry.name === name);
+      if (known) return known;
+      const entry = { name, folders: [], files: [] };
+      parent?.folders.push(entry);
+      folders.push(entry);
+      return entry;
+    };
+    const roots = packages.map(entry => {
+      const top = add('raiz');
+      for (const [name, content] of Object.entries(entry.files)) {
+        const parts = name.split('/');
+        const last = parts.pop()!;
+        parts.reduce((parent, part) => add(part, parent), top).files.push([last, content]);
+      }
+      return top;
+    });
+    const files = folders.flatMap(entry => entry.files);
+    const children = folders.flatMap(entry => [...entry.folders.map(child => folders.indexOf(child)), ...entry.files.map(child => folders.length + files.indexOf(child))]);
+    const poolAt = 0x30 + 0x40 * packages.length + 0x18 * folders.length + 0x50 * files.length + 4 * children.length;
+    const names = [...folders.map(entry => entry.name), ...files.map(([name]) => name)].map(name => Buffer.from(name));
+    const pool = Buffer.concat(names);
+    const nameAt = names.map((_, index) => names.slice(0, index).reduce((sum, name) => sum + name.length, 0));
+    const toc = Buffer.alloc(poolAt + pool.length);
+    pool.copy(toc, poolAt);
+    toc.writeUInt32LE(packages.length, 4);
+    toc.writeBigUInt64LE(BigInt(folders.length), 8);
+    toc.writeBigUInt64LE(BigInt(files.length), 0x10);
+    toc.writeBigUInt64LE(BigInt(poolAt), 0x18);
+    let at = 0x30;
+    packages.forEach((entry, index) => {
+      const child = (name: string) => { const folder = roots[index].folders.find(item => item.name === name); return folder ? folders.indexOf(folder) : 0xffffffff; };
+      toc.writeBigUInt64LE(entry.title, at);
+      toc.writeUInt32LE(child('exefs'), at + 0x0c);
+      toc.writeUInt32LE(child('romfs'), at + 0x10);
+      toc[at + 0x18] = entry.kind;
+      at += 0x40;
+    });
+    let slot = 0;
+    folders.forEach((entry, index) => {
+      toc.writeUInt32LE(nameAt[index], at);
+      toc.writeUInt32LE(names[index].length, at + 4);
+      toc.writeUInt32LE(slot, at + 8);
+      toc.writeUInt32LE(entry.folders.length + entry.files.length, at + 0x0c);
+      slot += entry.folders.length + entry.files.length;
+      at += 0x18;
+    });
+    const align = (value: number) => Math.ceil(value / 16) * 16;
+    const blobAt = align(0x80 + toc.length);
+    const blobs: Buffer[] = [];
+    let end = blobAt;
+    files.forEach(([, content], index) => {
+      const packed = content.length > 1024;
+      const stored = packed ? zstdCompressSync(content) : content;
+      const name = folders.length + index;
+      toc.writeUInt32LE(nameAt[name], at);
+      toc.writeUInt32LE(names[name].length, at + 4);
+      toc.writeBigUInt64LE(BigInt(content.length), at + 8);
+      toc.writeBigUInt64LE(BigInt(stored.length ? end : 0), at + 0x10);
+      toc.writeBigUInt64LE(BigInt(stored.length), at + 0x18);
+      createHash('sha256').update(content).digest().copy(toc, at + 0x20);
+      toc[at + 0x40] = packed ? 1 : 0;
+      at += 0x50;
+      // Sem sobra no fim: o último byte do arquivo é conteúdo.
+      const padded = index < files.length - 1 ? align(stored.length) : stored.length;
+      blobs.push(stored, Buffer.alloc(padded - stored.length));
+      end += padded;
+    });
+    children.forEach(child => { toc.writeUInt32LE(child, at); at += 4; });
+    const header = Buffer.alloc(blobAt);
+    header.write('NUP\x01', 0, 'latin1');
+    header.writeUInt16LE(0x80, 4);
+    header.writeBigUInt64LE(0x80n, 8);
+    header.writeBigUInt64LE(BigInt(toc.length), 0x10);
+    createHash('sha256').update(toc).digest().copy(header, 0x18);
+    header.writeBigUInt64LE(BigInt(end), 0x40);
+    header.writeUInt32LE(packages.length, 0x48);
+    toc.copy(header, 0x80);
+    return Buffer.concat([header, ...blobs]);
+  }
+
   /** Pasta extraída de mentira: só o ID de compilação e o ID do jogo. */
   function extracted(folder: string, build: string, title = 0n) {
     mkdirSync(path.join(folder, 'exefs'), { recursive: true });
@@ -260,30 +348,46 @@ describe('abertura de jogos', () => {
     return folder;
   }
 
-  it("abre Let's Go, Arceus, Sword e Shield só pela pasta extraída", () => {
-    const nupFile = path.join(root, 'Roms', 'a-sword.nup');
-    writeFileSync(nupFile, nup(0x0100abf008968000n));
-    expect(planLaunch(root, { gameId: 'sword', paths: {} }).error.code).toBe('SWITCH_NEEDS_FOLDER');
-    const emulator = path.join(root, 'emulador.exe');
-    writeFileSync(emulator, '');
-    expect(planLaunch(root, { gameId: 'sword', paths: { emulators: { switch: emulator } } }).error.code).toBe('ROM_MISSING');
-    // Com o .nup e a pasta juntos, vale a que abre.
+  it("abre Let's Go, Arceus, Sword e Shield pelo .nup ou pela pasta extraída", () => {
+    const file = path.join(root, 'Roms', 'a-sword.nup');
+    writeFileSync(file, nup(0x0100abf008968000n));
+    const engine = { code: 'ENGINE_MISSING', engineId: 'swsh' };
+    expect(planLaunch(root, { gameId: 'sword', paths: {} }).error).toMatchObject(engine);
+    expect(fileProblem('sword', file, {})).toBeNull();
+    rmSync(file);
     const sword = extracted(path.join(root, 'Roms', 'z-sword'), 'a3b75bcd3311385a');
-    expect(planLaunch(root, { gameId: 'sword', paths: {} }).error).toMatchObject({ code: 'ENGINE_MISSING', engineId: 'swsh' });
+    expect(planLaunch(root, { gameId: 'sword', paths: {} }).error).toMatchObject(engine);
     const eevee = extracted(path.join(root, 'eevee'), '5831ec64d6b696fd');
     const shield = extracted(path.join(root, 'shield'), '00', 0x01008db008c2c000n);
     const other = extracted(path.join(root, 'versao errada'), '00', 0x01001f5010dfa000n);
     expect([sword, eevee, shield, other].map(folder => switchGamesIn(folder))).toEqual([['sword'], ['lets-go-eevee'], ['shield'], []]);
-    // Escolha à mão: a pasta certa entra; a de outro jogo ou versão e uma pasta qualquer são recusadas.
-    expect(planLaunch(root, { gameId: 'lets-go-eevee', paths: { roms: { 'lets-go-eevee': eevee } } }).error).toMatchObject({ code: 'ENGINE_MISSING', engineId: 'letsgo' });
-    expect(fileProblem('lets-go-eevee', eevee, {})).toBeNull();
-    expect(fileProblem('lets-go-pikachu', eevee, {})).toBe('OTHER_GAME_FOLDER');
-    expect(fileProblem('legends-arceus', other, {})).toBe('OTHER_VERSION');
-    expect(fileProblem('legends-arceus', root, {})).toBe('NOT_A_GAME_FOLDER');
-    // Quem usa emulador continua escolhendo o arquivo dele.
-    expect(needsFolder('sword', {})).toBe(true);
-    expect(needsFolder('sword', { emulators: { switch: 'e.exe' } })).toBe(false);
-    expect(needsFolder('scarlet', {})).toBe(false);
+  });
+
+  it('extrai o .nup: a atualização por cima do jogo, a DLC à parte e cada arquivo conferido', async () => {
+    const title = 0x0100abf008968000n;
+    const big = Buffer.alloc(9 << 20, 'pokemon '); // acima do limite lido de uma vez
+    const file = path.join(root, 'completo.nup');
+    const folder = path.join(root, 'aberto');
+    const base: { title: bigint; kind: number; files: Record<string, Buffer> } = { title, kind: 0, files: { 'exefs/main': Buffer.from('antigo'), 'romfs/a.bin': Buffer.from('a'), 'romfs/vazio': Buffer.alloc(0), 'romfs/sub/grande': big } };
+    const packages = [base, { title: title + 0x800n, kind: 1, files: { 'exefs/main': Buffer.from('novo') } }, { title: title + 0x1001n, kind: 2, files: { 'romfs/keyfile.dat': Buffer.from('dlc') } }];
+    writeFileSync(file, fullNup(packages));
+    await extract(file, title, folder);
+    expect(readFileSync(path.join(folder, 'exefs', 'main'), 'utf8')).toBe('novo');
+    expect(readFileSync(path.join(folder, 'romfs', 'a.bin'), 'utf8')).toBe('a');
+    expect(readFileSync(path.join(folder, 'romfs', 'vazio')).length).toBe(0);
+    expect(readFileSync(path.join(folder, 'romfs', 'sub', 'grande')).equals(big)).toBe(true);
+    expect(readFileSync(path.join(folder, 'aoc', '0100abf008969001', 'keyfile.dat'), 'utf8')).toBe('dlc');
+    // Conteúdo trocado, arquivo cortado, outro jogo e nome que sairia da pasta: nada disso passa.
+    const damaged = fullNup([base]);
+    damaged[damaged.length - 1] ^= 1;
+    writeFileSync(file, damaged);
+    await expect(extract(file, title, folder)).rejects.toThrow();
+    writeFileSync(file, fullNup([base]).subarray(0, -16));
+    await expect(extract(file, title, folder)).rejects.toThrow('incompleto');
+    writeFileSync(file, fullNup([base]));
+    await expect(extract(file, 0x01008db008c2c000n, folder)).rejects.toThrow('não está');
+    writeFileSync(file, fullNup([{ ...base, files: { ...base.files, 'romfs/..': Buffer.from('x') } }]));
+    await expect(extract(file, title, folder)).rejects.toThrow('nome');
   });
 
   it('avisa que o .nup é de outra versão antes de preparar', () => {
@@ -307,9 +411,12 @@ describe('abertura de jogos', () => {
     };
     const file = path.join(root, 'za.nup');
     const paths = { roms: { 'legends-za': file } };
-    writeFileSync(file, withBuilds([0, 0, '7222e13ecf6adb32'], [1, 0x50000, 'bce5d5393b5aa3a8']));
+    writeFileSync(file, withBuilds([0, 0, '7222e13ecf6adb32'], [1, 0x70000, '00112233445566aa']));
     expect(fileProblem('legends-za', file, {})).toBe('OTHER_VERSION');
-    expect(planLaunch(root, { gameId: 'legends-za', paths }).error).toMatchObject({ code: 'OTHER_VERSION', version: '1.0.0, 2.0.0, 2.0.2' });
+    expect(planLaunch(root, { gameId: 'legends-za', paths }).error).toMatchObject({ code: 'OTHER_VERSION', version: '1.0.0, 2.0.0, 2.0.1, 2.0.2' });
+    // 2.0.1: o programa não a conhece, mas ela abre como 2.0.2.
+    writeFileSync(file, withBuilds([0, 0, '7222e13ecf6adb32'], [1, 0x50000, 'bce5d5393b5aa3a8']));
+    expect(fileProblem('legends-za', file, {})).toBeNull();
     writeFileSync(file, withBuilds([0, 0, '7222e13ecf6adb32'], [1, 0x60000, 'b1f12fd919eae86a']));
     expect(fileProblem('legends-za', file, {})).toBeNull();
     writeFileSync(file, withBuilds([0, 0, '7222e13ecf6adb32']));
@@ -352,6 +459,17 @@ describe('abertura de jogos', () => {
     expect((await run('', false)).at(-1)).toMatchObject({ error: true });
   });
 
+  it('prepara em etapas, e uma falha impede a seguinte', async () => {
+    const trail = path.join(root, 'etapas');
+    const step = (name: string, code = 0) => ({
+      program: process.execPath, args: ['-e', `require('fs').appendFileSync(${JSON.stringify(trail)},'${name}');process.exit(${code})`], ready: () => true, percent: () => null,
+    });
+    const run = (...steps: object[]) => new Promise(resolve => prepareGame('x', () => steps, (progress: { done?: boolean; error?: boolean }) => { if (progress.done) resolve(progress.error); }));
+    expect(await run(step('a'), step('b'))).toBe(false);
+    expect(await run(step('c', 1), step('d'))).toBe(true);
+    expect(readFileSync(trail, 'utf8')).toBe('abc');
+  });
+
   it('encerra o programa que não se fecha e reabre o que pediu nova tentativa', async () => {
     const attempts = path.join(root, 'tentativas');
     const run = (script: string) => new Promise(resolve => prepareGame('x', () => ({
@@ -384,7 +502,7 @@ describe('abertura de jogos', () => {
   it('avisa sobre ROM ausente, Switch e jogo desconhecido', () => {
     expect(planLaunch(root, { gameId: 'white', paths: {} }).error.code).toBe('ROM_MISSING');
     expect(planLaunch(root, { gameId: 'brilliant-diamond', paths: {} }).error.code).toBe('ROM_MISSING');
-    expect(planLaunch(root, { gameId: 'legends-arceus', paths: {} }).error.code).toBe('SWITCH_FOLDER_MISSING');
+    expect(planLaunch(root, { gameId: 'legends-arceus', paths: {} }).error.code).toBe('SWITCH_FILE_MISSING');
     expect(planLaunch(root, { gameId: '../x', paths: {} }).error.code).toBe('UNKNOWN_GAME');
   });
 });

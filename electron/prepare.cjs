@@ -6,10 +6,10 @@ const MAX_ATTEMPTS = 20;
 let preparing = null;
 
 /**
- * setup() devolve { program, args, cwd, env, percent, failed, ready }: percent lê o andamento (0 a 100) de uma linha,
- * failed reconhece uma linha de erro e ready confirma o resultado no fim. Opcionais: ended reconhece a linha final de um
- * programa que não se fecha sozinho (ele é encerrado ali, ou junto com o launcher); again, a linha que pede para abrir o
- * programa de novo; poll lê o andamento de quem não o escreve.
+ * setup() devolve a etapa ou as etapas, na ordem: { program, args, cwd, env, percent, failed, ready }. percent lê o andamento (0 a 100,
+ * do preparo inteiro) de uma linha, failed reconhece uma linha de erro e ready confirma o resultado da etapa. Opcionais:
+ * ended reconhece a linha final de um programa que não se fecha sozinho (ele é encerrado ali, ou junto com o launcher);
+ * again, a linha que pede para abrir o programa de novo; poll lê o andamento de quem não o escreve.
  * onProgress recebe { gameId, percent } e, no fim, { gameId, done, error }. Devolve false se há outro jogo em preparo.
  */
 function prepareGame(gameId, setup, onProgress) {
@@ -25,9 +25,11 @@ function prepareGame(gameId, setup, onProgress) {
     onProgress({ gameId, done: true, error });
   };
   try {
-    const { program, args, cwd, env, percent, failed = () => false, ended, again = () => false, poll, ready } = setup();
+    const steps = [setup()].flat();
+    let step = 0;
     let attempts = 0;
     const start = () => {
+      const { program, args, cwd, env, percent, failed = () => false, ended, again = () => false, poll, ready } = steps[step];
       const child = spawn(program, args, { cwd, env: { ...process.env, ...env }, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
       const kill = () => child.kill();
       if (ended) process.once('exit', kill);
@@ -62,7 +64,8 @@ function prepareGame(gameId, setup, onProgress) {
         let done = false;
         try { done = !error && (stopped || code === 0) && ready(); } catch (reason) { console.error('[preparo]', reason); }
         if (!done) console.error(`[preparo] ${gameId} (código ${code})\n${last.join('\n')}`);
-        finish(!done);
+        if (!done || ++step === steps.length) { finish(!done); return; }
+        try { start(); } catch (reason) { console.error('[preparo]', reason); finish(true); }
       });
     };
     start();

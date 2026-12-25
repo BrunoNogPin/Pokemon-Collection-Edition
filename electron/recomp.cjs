@@ -1,27 +1,30 @@
 // Jogos de Switch recompilados para PC. O programa monta o jogo uma única vez a partir da cópia da pessoa, em .nup ou na
-// pasta extraída (exefs + romfs; FOLDER_ONLY em roms.cjs); os dois são abertos, então não há chaves envolvidas.
+// pasta extraída (exefs + romfs); os dois são abertos, então não há chaves envolvidas.
 // Cada jogo tem uma pasta própria em engines/recomp-data/<jogo>; o save fica em saves/<jogo>.sav, como nos demais.
 const path = require('node:path');
 const fs = require('node:fs');
 const { execFile, spawn } = require('node:child_process');
 const { ENGINES } = require('./engines.cjs');
 const { prepareGame } = require('./prepare.cjs');
-const { switchGamesIn } = require('./roms.cjs');
+const nup = require('./nup.cjs');
+const { NUP_EXTENSION, SAME_ADDRESSES, switchGamesIn, titleOf } = require('./roms.cjs');
 const { syncSave } = require('./saves.cjs');
 
 // Para acrescentar um jogo: o motor em engines.cjs, os IDs em roms.cjs e uma linha aqui. version: as que o motor aceita.
 // files: onde o programa guarda o jogo montado; save: onde ele grava (os dois dentro da pasta do jogo).
+// folder: o programa só lê a pasta extraída; o launcher abre o .nup para ele.
+// importer: o programa que lê o .nup para o motor (ele também monta a DLC).
 // windowed: o programa só prepara pela janela dele, que fica oculta; o andamento vem dos arquivos que ele gera.
 // restarts: "Tela de título", no menu do jogo, abre o programa de novo e fecha o primeiro.
 const GAMES = {
   scarlet: { engine: 'pokev', version: '4.0.0', args: ['--game-slot=scarlet'], files: 'games/scarlet', save: 'save/scarlet/save_0/main' },
   violet: { engine: 'pokev', version: '4.0.0', args: ['--game-slot=violet'], files: 'extracted', save: 'save/save_0/main' },
-  'legends-za': { engine: 'zarecomp', version: '1.0.0, 2.0.0, 2.0.2', args: [], files: 'extracted', save: 'save/save_0/main' },
-  'lets-go-pikachu': { engine: 'letsgo', version: '1.0.0, 1.0.2', args: [], files: 'extracted', save: 'save-pikachu/save_0/savedata.bin' },
-  'lets-go-eevee': { engine: 'letsgo', version: '1.0.0, 1.0.2', args: [], files: 'extracted', save: 'save/save_0/savedata.bin' },
-  'legends-arceus': { engine: 'plarecomp', version: '1.1.1', args: [], files: 'extracted', save: 'save/save_0/main', restarts: true },
-  sword: { engine: 'swsh', version: '1.3.2', args: [], files: 'extracted', save: 'save-sword/save_0/main', windowed: true },
-  shield: { engine: 'swsh', version: '1.3.2', args: [], files: 'extracted', save: 'save-shield/save_0/main', windowed: true },
+  'legends-za': { engine: 'zarecomp', version: '1.0.0, 2.0.0, 2.0.1, 2.0.2', importer: 'zaimport/zaimport.exe', args: [], files: 'extracted', save: 'save/save_0/main' },
+  'lets-go-pikachu': { engine: 'letsgo', version: '1.0.0, 1.0.2', folder: true, args: [], files: 'extracted', save: 'save-pikachu/save_0/savedata.bin' },
+  'lets-go-eevee': { engine: 'letsgo', version: '1.0.0, 1.0.2', folder: true, args: [], files: 'extracted', save: 'save/save_0/savedata.bin' },
+  'legends-arceus': { engine: 'plarecomp', version: '1.1.1', folder: true, args: [], files: 'extracted', save: 'save/save_0/main', restarts: true },
+  sword: { engine: 'swsh', version: '1.3.2', folder: true, args: [], files: 'extracted', save: 'save-sword/save_0/main', windowed: true },
+  shield: { engine: 'swsh', version: '1.3.2', folder: true, args: [], files: 'extracted', save: 'save-shield/save_0/main', windowed: true },
 };
 const MIN_SAVE_BYTES = 64 * 1024; // os saves desses jogos têm alguns MB: menos que isso é um arquivo pela metade
 
@@ -72,31 +75,86 @@ function buildPercent(folder) {
   return 15 + 85 * (0.2 * translated + 0.75 * compiled);
 }
 
+const isNup = rom => path.extname(rom).toLowerCase() === NUP_EXTENSION;
+
 function prepare(root, executable, gameId, rom, onProgress) {
   const game = GAMES[gameId];
+  const data = dataFolder(root, gameId);
+  const files = path.join(data, game.files);
+  const opened = path.join(data, 'origem'); // o .nup aberto, para quem só lê a pasta; some no fim
   return prepareGame(gameId, () => {
-    const data = dataFolder(root, gameId);
-    const files = path.join(data, game.files);
     const source = sourceOf(rom);
     fs.mkdirSync(data, { recursive: true });
     // Mesma cópia com motor novo: aproveita os arquivos já lidos. Outra cópia: começa do zero (o save fica fora daqui).
     if ((readMarker(root, gameId)?.source ?? source) !== source) fs.rmSync(files, { recursive: true, force: true });
     fs.rmSync(markerFile(root, gameId), { force: true });
-    return {
+
+    const opening = opensNup(executable, gameId, rom, files, opened);
+    const input = opening?.input ?? rom;
+    const from = opening ? OPENING_PERCENT : 0;
+    const overall = value => from + (100 - from) * value / 100;
+    return [...(opening ? [opening.step] : []), {
       program: executable,
-      args: game.windowed ? [] : ['--prepare', ...game.args, `--game=${rom}`],
+      args: game.windowed ? [] : ['--prepare', ...game.args, ...(opening?.imported ? [] : [`--game=${input}`])],
       cwd: path.dirname(executable),
-      env: { ...engineEnv(root, gameId), ...retryEnv(gameId), ...(game.windowed && { LARECOMP_SETUP_DIR: rom, LARECOMP_HIDDEN: '1' }) },
-      ...(game.windowed && { failed: line => WINDOWED_FAILED.test(line), ended: line => WINDOWED_ENDED.test(line) || WINDOWED_FAILED.test(line), poll: () => buildPercent(path.join(files, '.gamebuild')) }),
+      env: { ...engineEnv(root, gameId), ...retryEnv(gameId), ...(game.windowed && { LARECOMP_SETUP_DIR: input, LARECOMP_HIDDEN: '1' }) },
+      ...(game.windowed && {
+        failed: line => WINDOWED_FAILED.test(line),
+        ended: line => WINDOWED_ENDED.test(line) || WINDOWED_FAILED.test(line),
+        poll: () => { const value = buildPercent(path.join(files, '.gamebuild')); return value === null ? null : overall(value); },
+      }),
       again: addressTaken,
-      percent: line => { const progress = /^progress (\d+(?:\.\d+)?)/.exec(line); return progress ? 100 * Number(progress[1]) : null; },
+      percent: line => { const progress = /^progress (\d+(?:\.\d+)?)/.exec(line); return progress ? overall(100 * Number(progress[1])) : null; },
       ready: () => {
         if (!switchGamesIn(files).includes(gameId)) return false;
+        // Sword e Shield leem a DLC de extracted/aoc/<ID>, que o preparo deles não preenche.
+        const addons = path.join(opened, 'aoc');
+        if (game.windowed && fs.existsSync(addons)) fs.cpSync(addons, path.join(files, 'aoc'), { recursive: true });
         fs.writeFileSync(markerFile(root, gameId), JSON.stringify({ engine: ENGINES[game.engine].tag, source }));
         return true;
       },
-    };
-  }, progress => onProgress(progress.error ? { ...progress, version: game.version } : progress));
+    }];
+  }, progress => {
+    if (progress.done) try { fs.rmSync(opened, { recursive: true, force: true }); } catch (error) { console.error('[switch]', error); }
+    onProgress(progress.error ? { ...progress, version: game.version } : progress);
+  });
+}
+
+const OPENING_PERCENT = 15;
+
+/** Etapa que abre o .nup antes do motor. null quando ele mesmo dá conta. imported: os arquivos já ficam onde o motor os procura. */
+function opensNup(executable, gameId, rom, files, opened) {
+  const game = GAMES[gameId];
+  if (!isNup(rom)) return null;
+  if (game.folder) {
+    return { input: opened, step: {
+      program: process.execPath, args: [path.join(__dirname, 'nup.cjs'), rom, titleOf(gameId), opened], env: { ELECTRON_RUN_AS_NODE: '1' },
+      percent: line => { const progress = /^progress (\d+)$/.exec(line); return progress ? OPENING_PERCENT * Number(progress[1]) / 100 : null; },
+      ready: () => true,
+    } };
+  }
+  // Versão que o motor não conhece mas consegue abrir: importa como ele faria e põe na cópia de trabalho o ID da versão equivalente.
+  const build = nup.buildOf(rom, BigInt(`0x${titleOf(gameId)}`));
+  const known = SAME_ADDRESSES[build];
+  if (!known) return null;
+  const importer = path.join(path.dirname(executable), game.importer);
+  return { imported: true, step: {
+    program: importer, args: ['--no-keys', files, rom], cwd: path.dirname(importer),
+    percent: line => { const progress = /^progress (\d+) (\d+)$/.exec(line); return progress ? OPENING_PERCENT * Number(progress[1]) / Number(progress[2]) : null; },
+    ready: () => changeBuild(path.join(files, 'exefs', 'main'), build, known),
+  } };
+}
+
+/** Troca o começo do ID de compilação, só se for o esperado. O código do jogo não muda. */
+function changeBuild(file, from, to) {
+  const handle = fs.openSync(file, 'r+');
+  try {
+    const current = Buffer.alloc(8);
+    fs.readSync(handle, current, 0, 8, 0x40);
+    if (current.toString('hex') !== from) return false;
+    fs.writeSync(handle, Buffer.from(to, 'hex'), 0, 8, 0x40);
+    return true;
+  } finally { fs.closeSync(handle); }
 }
 
 /** Troca opções do larecomp.ini sem mexer nas que a pessoa escolheu no menu do jogo (F1). */

@@ -42,7 +42,6 @@ export function SettingsScreen({ ref, settings, cards, device, onChange, onClose
   const [engines, setEngines] = useState<EngineInfo[]>([]);
   const [roms, setRoms] = useState<Record<string, string>>({});
   const [unprepared, setUnprepared] = useState<string[]>([]);
-  const [folders, setFolders] = useState<string[]>([]);
   const [tracks, setTracks] = useState(0);
   const [installing, setInstalling] = useState('');
   const [status, setStatus] = useState('');
@@ -63,7 +62,6 @@ export function SettingsScreen({ ref, settings, cards, device, onChange, onClose
     setEngines(library.engines);
     setRoms(library.roms);
     setUnprepared(library.unprepared ?? []);
-    setFolders(library.folders ?? []);
   }, [bridge, settings.paths]);
   // Voltar do Explorador de Arquivos também atualiza: o jogo recém-colocado na pasta aparece sozinho.
   useEffect(() => {
@@ -129,7 +127,7 @@ export function SettingsScreen({ ref, settings, cards, device, onChange, onClose
   const found = [...games].filter(entry => roms[entry.id]);
   const gameItem = (entry: (typeof games)[number]): MenuItem => ({
     id: entry.id, image: gameArt(entry.id).logo, label: entry.title,
-    value: roms[entry.id] ? `${unprepared.includes(entry.id) ? t('needsSetup') : `✔ ${t('ready')}`} · ${cards?.[entry.id] ? t('withSave', { trainer: cards[entry.id].trainer }) : t('withoutSave')}` : t(folders.includes(entry.id) ? 'chooseFolder' : 'chooseFile'),
+    value: roms[entry.id] ? `${unprepared.includes(entry.id) ? t('needsSetup') : `✔ ${t('ready')}`} · ${cards?.[entry.id] ? t('withSave', { trainer: cards[entry.id].trainer }) : t('withoutSave')}` : t('chooseFile'),
     confirm: () => { setGameId(entry.id); open('game'); },
   });
   const pages: Record<Exclude<Page, 'main'>, () => MenuItem[]> = {
@@ -143,7 +141,7 @@ export function SettingsScreen({ ref, settings, cards, device, onChange, onClose
       ...games.filter(entry => !roms[entry.id]).map((entry, index) => ({ ...gameItem(entry), group: index === 0 })),
     ],
     game: () => [
-      { id: 'rom', label: t(folders.includes(gameId) ? 'chooseGameFolder' : 'chooseRom'), value: roms[gameId] ? fileName(roms[gameId]) : t('noRom'), disabled: !bridge, confirm: () => void pickRom() },
+      { id: 'rom', label: t('chooseRom'), value: roms[gameId] ? fileName(roms[gameId]) : t('noRom'), disabled: !bridge, confirm: () => void pickRom() },
       ...(settings.paths.roms[gameId] ? [{ id: 'remove', label: t('removeRom'), confirm: removeRom }] : []),
       { id: 'import', label: t('importSave'), value: cards?.[gameId] ? t('withSave', { trainer: cards[gameId].trainer }) : t('withoutSave'), disabled: !bridge, confirm: () => void importSave() },
     ],
