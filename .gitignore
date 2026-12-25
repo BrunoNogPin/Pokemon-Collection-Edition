@@ -20,6 +20,7 @@ tools/*.zip
 *.cxi
 *.nsp
 *.xci
+*.nup
 test-results/
 playwright-report/
 *.log

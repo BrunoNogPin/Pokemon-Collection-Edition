@@ -5,7 +5,7 @@ import { EMULATOR_SLOTS, nextScale, type AppSettings, type Language } from '../d
 import { tabStep, type Command, type Device } from '../domain/input';
 import { music } from '../domain/audio';
 import { saveMessage } from '../domain/saveMessages';
-import { LANGUAGES, useI18n } from '../domain/i18n';
+import { LANGUAGES, isTextKey, useI18n } from '../domain/i18n';
 import { gameArt } from '../domain/art';
 import { CreditsList } from './CreditsScreen';
 import { MenuList, moveIndex, SectionCards, type MenuItem, type Section } from './MenuView';
@@ -41,6 +41,7 @@ export function SettingsScreen({ ref, settings, cards, device, onChange, onClose
   const [gameId, setGameId] = useState('');
   const [engines, setEngines] = useState<EngineInfo[]>([]);
   const [roms, setRoms] = useState<Record<string, string>>({});
+  const [unprepared, setUnprepared] = useState<string[]>([]);
   const [tracks, setTracks] = useState(0);
   const [installing, setInstalling] = useState('');
   const [status, setStatus] = useState('');
@@ -60,6 +61,7 @@ export function SettingsScreen({ ref, settings, cards, device, onChange, onClose
     if (!library) return;
     setEngines(library.engines);
     setRoms(library.roms);
+    setUnprepared(library.unprepared ?? []);
   }, [bridge, settings.paths]);
   // Voltar do Explorador de Arquivos também atualiza: o jogo recém-colocado na pasta aparece sozinho.
   useEffect(() => {
@@ -90,9 +92,10 @@ export function SettingsScreen({ ref, settings, cards, device, onChange, onClose
     await refresh();
   };
   const pickRom = async () => {
-    const file = await bridge?.chooseRom();
-    if (!file) return;
-    setPaths({ roms: { ...settings.paths.roms, [gameId]: file } });
+    const choice = await bridge?.chooseRom({ gameId, paths: settings.paths });
+    if (!choice) return;
+    if ('error' in choice) { setStatus(t(isTextKey(choice.error) ? choice.error : 'unexpected', { game: game?.title ?? '' })); return; }
+    setPaths({ roms: { ...settings.paths.roms, [gameId]: choice.file } });
     setStatus(t('gameReady'));
   };
   const removeRom = () => {
@@ -124,7 +127,7 @@ export function SettingsScreen({ ref, settings, cards, device, onChange, onClose
   const found = [...games].filter(entry => roms[entry.id]);
   const gameItem = (entry: (typeof games)[number]): MenuItem => ({
     id: entry.id, image: gameArt(entry.id).logo, label: entry.title,
-    value: roms[entry.id] ? `✔ ${t('ready')} · ${cards?.[entry.id] ? t('withSave', { trainer: cards[entry.id].trainer }) : t('withoutSave')}` : t('chooseFile'),
+    value: roms[entry.id] ? `${unprepared.includes(entry.id) ? t('needsSetup') : `✔ ${t('ready')}`} · ${cards?.[entry.id] ? t('withSave', { trainer: cards[entry.id].trainer }) : t('withoutSave')}` : t('chooseFile'),
     confirm: () => { setGameId(entry.id); open('game'); },
   });
   const pages: Record<Exclude<Page, 'main'>, () => MenuItem[]> = {
@@ -183,7 +186,7 @@ export function SettingsScreen({ ref, settings, cards, device, onChange, onClose
     ],
   };
   const sections: Section<SectionId>[] = [
-    { id: 'games', icon: 'games', label: t('myGames'), hint: found.length ? t('gamesFound', { count: found.length }) : t('chooseFile') },
+    { id: 'games', icon: 'games', label: t('myGames'), hint: found.length ? t('gamesFound', { count: found.filter(entry => !unprepared.includes(entry.id)).length }) : t('chooseFile') },
     { id: 'screen', icon: 'screen', label: t('screen'), hint: t('screenHint') },
     { id: 'sound', icon: 'sound', label: t('sound'), hint: t('soundHint') },
     { id: 'language', icon: 'language', label: t('language'), hint: LANGUAGES[settings.language] },

@@ -4,7 +4,8 @@ const fs = require('node:fs');
 const { groups: catalog } = require('../src/data/catalog.json');
 const { ENGINES, engineExecutable } = require('./engines.cjs');
 const { TITLES: FULLDEX_3DS_GAMES, dumpState, isPrepared } = require('./n3ds.cjs');
-const { ROM_EXTENSIONS, SWITCH_EXTENSIONS, readGameCode, scanRoms } = require('./roms.cjs');
+const recomp = require('./recomp.cjs');
+const { ROM_EXTENSIONS, SWITCH_EXTENSIONS, NUP_EXTENSION, readGameCode, scanRoms, switchGamesIn } = require('./roms.cjs');
 
 // Jogos que o FullDex v1.9.3 (versão fixada) lista no README do pacote.
 const FULLDEX_GAMES = new Set(['diamond', 'pearl', 'platinum', 'heartgold', 'soulsilver', 'black', 'white', 'black2', 'white2']);
@@ -29,7 +30,13 @@ function engineFor(gameId) {
   if (platform === 'nds') return FULLDEX_GAMES.has(gameId) ? 'fulldex' : 'melonds';
   // Sun e Moon ainda não existem no FullDex.
   if (platform === '3ds') return gameId in FULLDEX_3DS_GAMES ? 'fulldex' : 'azahar';
-  return null;
+  return recomp.GAMES[gameId]?.engine ?? null;
+}
+
+/** Arquivos que servem para um jogo. */
+function extensionsFor(gameId) {
+  if (platformOf(gameId) !== 'switch') return ROM_EXTENSIONS;
+  return gameId in recomp.GAMES ? [...SWITCH_EXTENSIONS, NUP_EXTENSION] : SWITCH_EXTENSIONS;
 }
 
 const text = value => (typeof value === 'string' && value.length <= 1024 && !value.startsWith('<') ? value : '');
@@ -43,11 +50,24 @@ function availableRoms(root, paths) {
   const roms = scanRoms(directories);
   for (const [gameId, file] of Object.entries(paths?.roms ?? {})) {
     const platform = platformOf(gameId);
-    if (platform && text(file) && (platform === 'switch' ? SWITCH_EXTENSIONS : ROM_EXTENSIONS).includes(path.extname(file).toLowerCase()) && isFile(file)) {
+    if (platform && text(file) && extensionsFor(gameId).includes(path.extname(file).toLowerCase()) && isFile(file)) {
       roms[gameId] = file;
     }
   }
   return roms;
+}
+
+/** Por que um arquivo escolhido à mão não serve para o jogo, ou null. */
+function fileProblem(gameId, file, paths) {
+  const extension = path.extname(file).toLowerCase();
+  if (!extensionsFor(gameId).includes(extension)) return 'NOT_A_GAME_FILE';
+  if (extension === NUP_EXTENSION) return switchGamesIn(file).includes(gameId) ? null : 'OTHER_GAME_FILE';
+  return gameId in recomp.GAMES && !text(paths?.emulators?.switch).trim() ? 'SWITCH_NEEDS_OPEN_COPY' : null;
+}
+
+/** Jogos recompilados que ainda vão passar pelo preparo. */
+function unprepared(root, roms) {
+  return Object.keys(recomp.GAMES).filter(id => roms[id] && switchGamesIn(roms[id]).includes(id) && !recomp.isPrepared(root, id, roms[id]));
 }
 
 function savesDirectory(root, paths) {
@@ -101,6 +121,7 @@ function planLaunch(root, request) {
   if (!platform) return fail('UNKNOWN_GAME', 'Jogo desconhecido.');
 
   const rom = availableRoms(root, paths)[gameId];
+  if (!rom && gameId in recomp.GAMES) return fail('SWITCH_FILE_MISSING', 'Falta o arquivo .nup deste jogo.');
   if (!rom) return fail('ROM_MISSING', 'ROM não encontrada. Coloque-a na pasta Roms ou escolha o arquivo nas Configurações (F1).');
 
   const saves = savesDirectory(root, paths);
@@ -108,15 +129,21 @@ function planLaunch(root, request) {
   // Emulador escolhido pelo usuário substitui o motor do launcher (GB, GBC e GBA usam o mesmo campo).
   const slot = platform === 'gb' || platform === 'gbc' ? 'gba' : platform;
   const custom = text(paths?.emulators?.[slot]).trim();
-  if (custom) {
+  // Cópia aberta de Switch (.nup ou pasta extraída): só o recompilado a entende, com ou sem emulador escolhido.
+  const open = platform === 'switch' && !SWITCH_EXTENSIONS.includes(path.extname(rom).toLowerCase());
+  if (custom && !open) {
     if (path.extname(custom).toLowerCase() !== '.exe' || !isFile(custom)) {
       return fail('EMULATOR_PATH_INVALID', 'O emulador informado nas Configurações não foi encontrado.');
     }
     return { ok: true, engine: path.basename(custom, '.exe'), executable: custom, args: [rom], rom, saves };
   }
 
-  // Switch: o launcher não baixa emulador, chaves nem firmware; abre o que a pessoa já tem.
-  if (platform === 'switch') return fail('EMULATOR_MISSING', 'Escolha o seu emulador de Switch.');
+  // Switch: o launcher não baixa jogos, emulador, chaves nem firmware; abre o que a pessoa já tem.
+  if (platform === 'switch' && !open) {
+    return gameId in recomp.GAMES ? fail('SWITCH_NEEDS_OPEN_COPY', 'Este jogo abre pelo arquivo .nup ou pela pasta extraída.')
+      : fail('EMULATOR_MISSING', 'Escolha o seu emulador de Switch.');
+  }
+  if (open && !switchGamesIn(rom).includes(gameId)) return fail('OTHER_GAME_FILE', 'Este arquivo não é deste jogo.');
 
   if (platform === '3ds' && dumpState(rom).state === 'encrypted') return fail('ROM_ENCRYPTED', 'Este arquivo de 3DS está criptografado.');
 
@@ -129,6 +156,10 @@ function planLaunch(root, request) {
   if (engine.builtin) {
     return { ok: true, engineId, builtin: true, engine: engine.name, rom, saves, save };
   }
+  if (open) {
+    if (!recomp.isPrepared(root, gameId, rom)) return fail('NEEDS_PREPARE', 'O jogo precisa ser preparado uma vez.', { engine: engine.name });
+    return { ok: true, engineId, recomp: true, engine: engine.name, executable, rom, saves, save };
+  }
   if (platform === '3ds' && engineId === 'fulldex') {
     if (!isPrepared(executable, gameId)) return fail('NEEDS_PREPARE', 'O jogo precisa ser preparado uma vez.', { engine: engine.name });
     return { ok: true, engineId, n3ds: true, engine: engine.name, executable, rom, saves, save };
@@ -136,4 +167,4 @@ function planLaunch(root, request) {
   return { ok: true, engineId, gba: FULLDEX_GBA_GAMES.has(gameId), engine: engine.name, executable, args: engineArgs(engineId, { rom, gameId, save, fullscreen, executable }), rom, saves, save };
 }
 
-module.exports = { savesDirectory, engineFor, availableRoms, saveFile, planLaunch, gameIds: catalog.flatMap(group => group.games.map(game => game.id)) };
+module.exports = { fileProblem, unprepared, savesDirectory, engineFor, availableRoms, saveFile, planLaunch, gameIds: catalog.flatMap(group => group.games.map(game => game.id)) };

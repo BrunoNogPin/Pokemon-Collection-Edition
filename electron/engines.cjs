@@ -50,6 +50,26 @@ const ENGINES = {
     sizeMb: 51,
     marker: 'user/',
   },
+  pokev: {
+    name: 'PokeV-Recomp (Scarlet, Violet)',
+    repo: 'didslima/PokeV-Recomp',
+    tag: 'v0.26.0',
+    asset: 'PokeV-Recomp-windows-x64.zip',
+    sha256: '3cb04fd8ad965143d3cbb96765cd09229e5e338cc0af93de61246a3738bab084',
+    exe: 'PokeV-Recomp.exe',
+    license: 'MIT',
+    sizeMb: 285,
+  },
+  zarecomp: {
+    name: 'ZA Recomp (Legends: Z-A)',
+    repo: 'Hexveil404/PokeZ-ARecomp',
+    tag: 'v0.1.33',
+    asset: 'ZA-Recomp-windows.zip',
+    sha256: '8acf3c077ecd37e692d83a06047074ff8a8981a2d6dde5f0d58da596bebb8161',
+    exe: 'lasrecomp.exe',
+    license: 'MIT',
+    sizeMb: 192,
+  },
 };
 
 const engineDir = (root, id) => path.join(root, 'engines', id);

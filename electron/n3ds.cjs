@@ -3,7 +3,8 @@
 const path = require('node:path');
 const fs = require('node:fs');
 const { spawn } = require('node:child_process');
-const { archiveSave, writeSave } = require('./saves.cjs');
+const { prepareGame } = require('./prepare.cjs');
+const { syncSave } = require('./saves.cjs');
 const { installShim } = require('./shim.cjs');
 
 const TITLES = {
@@ -54,63 +55,29 @@ function makeFolder(fulldex, gameId, rom) {
   return folder;
 }
 
-let preparing = null;
-
 /** Monta o código do jogo. onProgress recebe { gameId, percent } e, no fim, { gameId, done, error }. */
 function prepare(fulldex, gameId, rom, onProgress) {
-  if (preparing) return preparing === gameId;
-  preparing = gameId;
-  const finish = error => { preparing = null; onProgress({ gameId, done: true, error }); };
-  try {
+  return prepareGame(gameId, () => {
     const folder = makeFolder(fulldex, gameId, rom);
-    const child = spawn(path.join(folder, PROGRAM), ['--prepare', rom], { cwd: folder, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
-    let pending = '';
-    let error = false;
-    const read = chunk => {
-      const lines = (pending + chunk).split(/\r?\n/);
-      pending = lines.pop();
-      for (const line of lines) {
-        const progress = /^progress (\d+) (\d+)/.exec(line);
-        if (progress) onProgress({ gameId, percent: Math.min(99, Math.floor((100 * Number(progress[1])) / Math.max(1, Number(progress[2])))) });
-        if (line.startsWith('error ')) { error = true; console.error('[3ds]', line); }
-      }
+    return {
+      program: path.join(folder, PROGRAM), args: ['--prepare', rom], cwd: folder,
+      percent: line => { const progress = /^progress (\d+) (\d+)/.exec(line); return progress ? (100 * Number(progress[1])) / Math.max(1, Number(progress[2])) : null; },
+      failed: line => line.startsWith('error '),
+      ready: () => isPrepared(fulldex, gameId),
     };
-    child.stdout.on('data', read);
-    child.stderr.on('data', read);
-    child.once('error', reason => { console.error('[3ds]', reason); finish(true); });
-    child.once('close', code => finish(error || code !== 0 || !isPrepared(fulldex, gameId)));
-    onProgress({ gameId, percent: 0 });
-    return true;
-  } catch (reason) {
-    console.error('[3ds]', reason);
-    finish(true);
-    return true;
-  }
+  }, onProgress);
 }
 
 const stateFile = folder => path.join(folder, 'launcher.state');
 
 const innerSave = (folder, gameId) => path.join(folder, 'data', 'user', 'savedata', TITLES[gameId], 'main');
-const readValid = file => {
-  if (!fs.existsSync(file)) return null;
-  const data = fs.readFileSync(file);
-  return SAVE_SIZES.includes(data.length) ? data : null;
-};
 
-/** O jogo guarda o save na pasta dele e o launcher na pasta saves/: vale o gravado por último, e o outro vira backup. */
-function syncSave(folder, gameId, save) {
+function syncGameSave(folder, gameId, save) {
   const inner = innerSave(folder, gameId);
-  const [mine, theirs] = [readValid(save), readValid(inner)];
-  if ((!mine && !theirs) || (mine && theirs && mine.equals(theirs))) return;
-  if (theirs && (!mine || fs.statSync(inner).mtimeMs >= fs.statSync(save).mtimeMs)) {
-    archiveSave(save);
-    writeSave(save, theirs);
-    return;
-  }
-  fs.mkdirSync(path.dirname(inner), { recursive: true });
-  const format = `${path.dirname(inner)}.format`;
-  if (!fs.existsSync(format)) fs.writeFileSync(format, SAVE_FORMAT);
-  writeSave(inner, mine);
+  syncSave(save, inner, data => SAVE_SIZES.includes(data.length), () => {
+    const format = `${path.dirname(inner)}.format`;
+    if (!fs.existsSync(format)) fs.writeFileSync(format, SAVE_FORMAT);
+  });
 }
 
 /**
@@ -119,7 +86,7 @@ function syncSave(folder, gameId, save) {
  */
 async function play(fulldex, { gameId, rom, save, language, fullscreen, keep, resume, env }, onStart, onExit) {
   const folder = makeFolder(fulldex, gameId, rom);
-  syncSave(folder, gameId, save);
+  syncGameSave(folder, gameId, save);
   const shim = installShim(fulldex, folder);
   const state = stateFile(folder);
   const open = async resuming => {
@@ -134,7 +101,7 @@ async function play(fulldex, { gameId, rom, save, language, fullscreen, keep, re
     onStart(child);
     child.once('exit', code => {
       if (code === RESTART_CODE) { open(false).catch(error => { console.error('[3ds]', error); onExit(1); }); return; }
-      try { syncSave(folder, gameId, save); } catch (error) { console.error('[3ds]', error); }
+      try { syncGameSave(folder, gameId, save); } catch (error) { console.error('[3ds]', error); }
       onExit(code, shim && fs.existsSync(state) && fs.statSync(state).mtimeMs >= startedAt);
     });
   };

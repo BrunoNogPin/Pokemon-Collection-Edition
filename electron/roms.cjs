@@ -19,8 +19,16 @@ const GB_TITLES = [
 ];
 
 const ROM_EXTENSIONS = ['.gb', '.gbc', '.gba', '.nds', '.3ds', '.cci', '.cxi'];
-// O conteúdo dos jogos de Switch é cifrado: não dá para reconhecê-los sozinho, só pela escolha da pessoa.
+// O conteúdo destes é cifrado: não dá para reconhecê-los sozinho, só pela escolha da pessoa.
 const SWITCH_EXTENSIONS = ['.xci', '.nsp'];
+// Cópia de Switch já aberta, num arquivo só (github.com/a55uka/nup). Diz de que jogos ela é.
+const NUP_EXTENSION = '.nup';
+const SWITCH_TITLES = { '0100a3d008c5c000': 'scarlet', '01008f6008c5e000': 'violet', '0100f43008c44000': 'legends-za' };
+// Pasta extraída: início do ID de compilação de exefs/main, só das versões que os recompilados aceitam.
+const SWITCH_BUILDS = {
+  '421c5411b487eb4d': 'scarlet', '709bfd6611529864': 'violet', // 4.0.0
+  '7222e13ecf6adb32': 'legends-za', '8a1c86c437394b69': 'legends-za', 'b1f12fd919eae86a': 'legends-za', // 1.0.0, 2.0.0 e 2.0.2
+};
 
 /** gameId do catálogo a partir do cabeçalho, ou null. */
 function identifyHeader(header, extension) {
@@ -47,28 +55,50 @@ function readHeader(file, size = 0x200) {
   return buffer;
 }
 
+/** Jogos de Switch num .nup ou numa pasta extraída (exefs + romfs); lista vazia se não for nenhum dos dois. */
+function switchGamesIn(source) {
+  try {
+    if (fs.statSync(source).isDirectory()) {
+      const game = SWITCH_BUILDS[readHeader(path.join(source, 'exefs', 'main')).toString('hex', 0x40, 0x48)];
+      return game ? [game] : [];
+    }
+    const start = readHeader(source);
+    if (start.toString('latin1', 0, 4) !== 'NUP\x01') return [];
+    // Depois do cabeçalho vem o índice: 0x30 bytes e um registro de 0x40 por pacote (jogo, atualização ou DLC).
+    const packages = readHeader(source, start.readUInt16LE(4) + 0x30 + 0x40 * Math.min(64, start.readUInt32LE(0x48)));
+    const games = new Set();
+    for (let at = start.readUInt16LE(4) + 0x30; at < packages.length; at += 0x40) {
+      games.add(SWITCH_TITLES[(packages.readBigUInt64LE(at) & ~0x1fffn).toString(16).padStart(16, '0')]);
+    }
+    games.delete(undefined);
+    return [...games];
+  } catch { return []; }
+}
+
 /** Código de 4 letras de um jogo de DS (ex.: IRBO). */
 const readGameCode = file => readHeader(file).toString('latin1', 0x0c, 0x10).replace(/[^A-Z0-9]/g, '');
 
 /** Procura ROMs nas pastas (e um nível de subpastas). A primeira encontrada vence. */
 function scanRoms(directories) {
   const found = {};
+  const add = (gameId, file) => { if (gameId && !found[gameId]) found[gameId] = file; };
   const visit = (directory, depth) => {
     let entries;
     try { entries = fs.readdirSync(directory, { withFileTypes: true }); } catch { return; }
     for (const entry of entries) {
       const file = path.join(directory, entry.name);
-      if (entry.isDirectory()) { if (depth > 0) visit(file, depth - 1); continue; }
       const extension = path.extname(entry.name).toLowerCase();
+      if (extension === NUP_EXTENSION || (entry.isDirectory() && fs.existsSync(path.join(file, 'exefs', 'main')))) {
+        for (const gameId of switchGamesIn(file)) add(gameId, file);
+        continue;
+      }
+      if (entry.isDirectory()) { if (depth > 0) visit(file, depth - 1); continue; }
       if (!ROM_EXTENSIONS.includes(extension)) continue;
-      try {
-        const gameId = identifyHeader(readHeader(file), extension);
-        if (gameId && !found[gameId]) found[gameId] = file;
-      } catch { /* arquivo ilegível: ignora */ }
+      try { add(identifyHeader(readHeader(file), extension), file); } catch { /* arquivo ilegível: ignora */ }
     }
   };
   for (const directory of directories) visit(directory, 1);
   return found;
 }
 
-module.exports = { ROM_EXTENSIONS, SWITCH_EXTENSIONS, identifyHeader, readGameCode, scanRoms };
+module.exports = { ROM_EXTENSIONS, SWITCH_EXTENSIONS, NUP_EXTENSION, identifyHeader, switchGamesIn, readGameCode, scanRoms };

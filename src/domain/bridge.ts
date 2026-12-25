@@ -88,7 +88,7 @@ export interface DexOverview {
   oldTypes: Record<string, Record<string, number[]>>;
 }
 
-export interface PrepareProgress { gameId: string; percent?: number; done?: boolean; error?: boolean }
+export interface PrepareProgress { gameId: string; percent?: number; done?: boolean; error?: boolean; version?: string }
 
 /** API exposta pelo preload; não existe quando a interface roda no navegador. */
 export interface LauncherBridge {
@@ -97,7 +97,7 @@ export interface LauncherBridge {
   openMusicFolder: () => Promise<boolean>;
   toggleFullscreen: () => Promise<boolean>;
   applyWindow: (graphics: AppSettings['graphics']) => Promise<boolean>;
-  chooseRom: () => Promise<string | null>;
+  chooseRom: (request: { gameId: string; paths: AppSettings['paths'] }) => Promise<{ file: string } | { error: string } | null>;
   chooseFolder: () => Promise<string | null>;
   chooseProgram: () => Promise<string | null>;
   openRomsFolder: () => Promise<boolean>;
@@ -109,7 +109,7 @@ export interface LauncherBridge {
   guide: (request: { language: Language; gameIds: string[]; species: number }) => Promise<Record<string, DexEntry> | null>;
   /** null: o usuário cancelou a escolha do arquivo. */
   importSave: (request: SaveRequest) => Promise<SaveResult | null>;
-  library: (paths: AppSettings['paths']) => Promise<{ engines: EngineInfo[]; roms: Record<string, string> }>;
+  library: (paths: AppSettings['paths']) => Promise<{ engines: EngineInfo[]; roms: Record<string, string>; unprepared?: string[] }>;
   installEngine: (engineId: string) => Promise<Result>;
   launchGame: (request: { gameId: string; paths: AppSettings['paths']; language: Language; fullscreen: boolean; quickResume: boolean; fresh: boolean }) => Promise<Result>;
   /** Jogos que voltariam de onde pararam. */

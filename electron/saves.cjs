@@ -43,4 +43,22 @@ function writeSave(file, data) {
   }
 }
 
-module.exports = { readSave, archiveSave, backupSave, writeSave };
+/**
+ * Jogos que guardam o save na pasta deles, com uma cópia em saves/: vale o gravado por último, e o outro vira backup.
+ * beforeInner prepara a pasta do jogo quando o save vai para lá.
+ */
+function syncSave(save, inner, isValid, beforeInner = () => {}) {
+  const read = file => { const data = readSave(file); return data && isValid(data) ? data : null; };
+  const [mine, theirs] = [read(save), read(inner)];
+  if ((!mine && !theirs) || (mine && theirs && mine.equals(theirs))) return;
+  if (theirs && (!mine || fs.statSync(inner).mtimeMs >= fs.statSync(save).mtimeMs)) {
+    archiveSave(save);
+    writeSave(save, theirs);
+    return;
+  }
+  fs.mkdirSync(path.dirname(inner), { recursive: true });
+  beforeInner();
+  writeSave(inner, mine);
+}
+
+module.exports = { syncSave, readSave, archiveSave, backupSave, writeSave };

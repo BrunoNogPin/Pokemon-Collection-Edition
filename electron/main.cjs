@@ -2,13 +2,14 @@ const { app, BrowserWindow, dialog, ipcMain, shell } = require('electron');
 const path = require('node:path');
 const fs = require('node:fs');
 const { spawn } = require('node:child_process');
-const { ROM_EXTENSIONS, SWITCH_EXTENSIONS } = require('./roms.cjs');
+const { ROM_EXTENSIONS, SWITCH_EXTENSIONS, NUP_EXTENSION } = require('./roms.cjs');
 const { engineExecutable, listEngines, installEngine } = require('./engines.cjs');
-const { availableRoms, planLaunch } = require('./launch.cjs');
+const { availableRoms, fileProblem, planLaunch, unprepared, gameIds } = require('./launch.cjs');
 const { applyPlugAndPlay, applyGbaSettings, adoptGbaSave, adoptDsSave } = require('./fulldex-config.cjs');
 const { registerPlayerScheme, servePlayer, registerPlayerChannels, openPlayer } = require('./player.cjs');
 const { readCards, readBoxes, readDex, readGuide, movePokemon, importSave } = require('./trainers.cjs');
 const n3ds = require('./n3ds.cjs');
+const recomp = require('./recomp.cjs');
 const { installShim } = require('./shim.cjs');
 const { openOverlay, registerOverlayChannels } = require('./overlay.cjs');
 const { groups: catalog } = require('../src/data/catalog.json');
@@ -114,15 +115,23 @@ handle('window:apply', (window, graphics) => {
   return true;
 });
 
-handle('dialog:choose-rom', async window => {
+// Um arquivo que não serve é recusado já na escolha, com o motivo.
+handle('dialog:choose-rom', async (window, request) => {
+  if (!gameIds.includes(request?.gameId)) return null;
   const result = await dialog.showOpenDialog(window, {
     properties: ['openFile'],
-    filters: [{ name: 'ROMs', extensions: [...ROM_EXTENSIONS, ...SWITCH_EXTENSIONS].map(extension => extension.slice(1)) }],
+    filters: [{ name: 'ROMs', extensions: [...ROM_EXTENSIONS, ...SWITCH_EXTENSIONS, NUP_EXTENSION].map(extension => extension.slice(1)) }],
   });
-  return result.filePaths[0] ?? null;
+  const file = result.filePaths[0];
+  if (!file) return null;
+  const error = fileProblem(request.gameId, file, request.paths);
+  return error ? { error } : { file };
 });
 
-handle('launcher:library', (_window, paths) => ({ engines: listEngines(root), roms: availableRoms(root, paths) }));
+handle('launcher:library', (_window, paths) => {
+  const roms = availableRoms(root, paths);
+  return { engines: listEngines(root), roms, unprepared: unprepared(root, roms) };
+});
 
 handle('dialog:choose-folder', async window => {
   const result = await dialog.showOpenDialog(window, { properties: ['openDirectory'] });
@@ -169,15 +178,16 @@ handle('launcher:install-engine', async (_window, engineId) => {
   }
 });
 
-// Montagem única dos jogos de 3DS: demora minutos, então segue em segundo plano e avisa o andamento.
+// Montagem única dos jogos de 3DS e de Switch: demora minutos, então segue em segundo plano e avisa o andamento.
 handle('launcher:prepare-game', (window, request) => {
   const gameId = request?.gameId;
-  const rom = gameId in n3ds.TITLES && availableRoms(root, request.paths)[gameId];
-  const fulldex = engineExecutable(root, 'fulldex');
-  if (!rom || !fulldex) return false;
-  return n3ds.prepare(fulldex, gameId, rom, progress => {
-    if (!window.isDestroyed()) window.webContents.send('launcher:prepare-progress', progress);
-  });
+  const report = progress => { if (!window.isDestroyed()) window.webContents.send('launcher:prepare-progress', progress); };
+  const isSwitch = Object.hasOwn(recomp.GAMES, gameId);
+  if (!isSwitch && !Object.hasOwn(n3ds.TITLES, gameId)) return false;
+  const rom = availableRoms(root, request.paths)[gameId];
+  const executable = engineExecutable(root, isSwitch ? recomp.GAMES[gameId].engine : 'fulldex');
+  if (!rom || !executable) return false;
+  return isSwitch ? recomp.prepare(root, executable, gameId, rom, report) : n3ds.prepare(executable, gameId, rom, report);
 });
 
 handle('launcher:launch-game', async (window, request) => {
@@ -219,6 +229,11 @@ handle('launcher:launch-game', async (window, request) => {
       await openPlayer(plan, { ...request, keep, resume }, finished);
       minimizeLater(plan);
       return { ok: true, engine: plan.engine, resumed: resume };
+    }
+    if (plan.recomp) {
+      running = await recomp.play(root, plan.executable, { gameId: request.gameId, save: plan.save, fullscreen: request.fullscreen }, finished);
+      minimizeLater(running);
+      return { ok: true, engine: plan.engine, resumed: false };
     }
     if (plan.n3ds) {
       await openMenu('3ds', n3ds.gameFolder(plan.executable, request.gameId));

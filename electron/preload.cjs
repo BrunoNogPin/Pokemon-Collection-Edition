@@ -4,7 +4,7 @@ const { contextBridge, ipcRenderer } = require('electron');
 contextBridge.exposeInMainWorld('launcher', {
   toggleFullscreen: () => ipcRenderer.invoke('window:toggle-fullscreen'),
   applyWindow: graphics => ipcRenderer.invoke('window:apply', graphics),
-  chooseRom: () => ipcRenderer.invoke('dialog:choose-rom'),
+  chooseRom: request => ipcRenderer.invoke('dialog:choose-rom', request),
   chooseFolder: () => ipcRenderer.invoke('dialog:choose-folder'),
   chooseProgram: () => ipcRenderer.invoke('dialog:choose-program'),
   openRomsFolder: () => ipcRenderer.invoke('launcher:open-roms-folder'),

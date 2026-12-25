@@ -6,11 +6,13 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 // Testa o processo principal (CommonJS) com ROMs falsas: só o cabeçalho importa.
 const require = createRequire(import.meta.url);
-const { identifyHeader } = require('../../electron/roms.cjs');
-const { engineFor, gameIds, planLaunch } = require('../../electron/launch.cjs');
+const { identifyHeader, switchGamesIn } = require('../../electron/roms.cjs');
+const { engineFor, fileProblem, gameIds, planLaunch, unprepared } = require('../../electron/launch.cjs');
 const { canResume, recordClose, recordOpen } = require('../../electron/resume.cjs');
 const { applyGbaSettings, applyPlugAndPlay, mergeConfig } = require('../../electron/fulldex-config.cjs');
-const { backupSave, readSave, writeSave } = require('../../electron/saves.cjs');
+const recomp = require('../../electron/recomp.cjs');
+const { prepareGame } = require('../../electron/prepare.cjs');
+const { backupSave, readSave, syncSave, writeSave } = require('../../electron/saves.cjs');
 const { readMusic } = require('../../electron/music.cjs');
 
 function header(offset: number, value: string) {
@@ -192,6 +194,96 @@ describe('abertura de jogos', () => {
     expect(planLaunch(root, { gameId: 'sword', paths: { ...paths, emulators: { switch: emulator } } })).toMatchObject({ ok: true, engine: 'emulador', args: [rom] });
     // Um arquivo de Switch não serve para um jogo de outro console, nem o contrário.
     expect(planLaunch(root, { gameId: 'white', paths: { roms: { white: rom } } }).error.code).toBe('ROM_MISSING');
+  });
+
+  /** .nup de mentira: o cabeçalho e o índice de pacotes, sem nenhum conteúdo. */
+  function nup(...titles: bigint[]) {
+    const data = Buffer.alloc(0x80 + 0x30 + 0x40 * titles.length);
+    data.write('NUP\x01', 0, 'latin1');
+    data.writeUInt16LE(0x80, 4);
+    data.writeUInt32LE(titles.length, 0x48);
+    titles.forEach((title, index) => data.writeBigUInt64LE(title, 0x80 + 0x30 + 0x40 * index));
+    return data;
+  }
+
+  it('reconhece cópias abertas de Switch: .nup e pasta extraída', () => {
+    const file = path.join(root, 'Roms', 'jogo.nup');
+    writeFileSync(file, nup(0x0100a3d008c5c800n, 0x0100a3d008c5d001n)); // atualização e DLC de Scarlet
+    expect(switchGamesIn(file)).toEqual(['scarlet']);
+    const folder = path.join(root, 'Roms', 'Z-A extraído');
+    mkdirSync(path.join(folder, 'exefs'), { recursive: true });
+    mkdirSync(path.join(folder, 'romfs'));
+    const main = Buffer.alloc(0x200);
+    Buffer.from('b1f12fd919eae86a', 'hex').copy(main, 0x40);
+    writeFileSync(path.join(folder, 'exefs', 'main'), main);
+    expect(planLaunch(root, { gameId: 'scarlet', paths: {} }).error).toMatchObject({ code: 'ENGINE_MISSING', engineId: 'pokev' });
+    expect(planLaunch(root, { gameId: 'legends-za', paths: {} }).error).toMatchObject({ code: 'ENGINE_MISSING', engineId: 'zarecomp' });
+    // O emulador escolhido para os outros jogos de Switch não entra no caminho.
+    const emulator = path.join(root, 'emulador.exe');
+    writeFileSync(emulator, '');
+    fakeEngine('pokev', 'PokeV-Recomp.exe');
+    expect(planLaunch(root, { gameId: 'scarlet', paths: { emulators: { switch: emulator } } }).error.code).toBe('NEEDS_PREPARE');
+    // Arquivo de outro jogo ou protegido: pede o certo antes de gastar meia hora preparando.
+    expect(planLaunch(root, { gameId: 'violet', paths: { roms: { violet: file } } }).error.code).toBe('OTHER_GAME_FILE');
+    const locked = path.join(root, 'violet.nsp');
+    writeFileSync(locked, 'x');
+    expect(planLaunch(root, { gameId: 'violet', paths: { roms: { violet: locked } } }).error.code).toBe('SWITCH_NEEDS_OPEN_COPY');
+    // A escolha à mão já recusa o que não serve; com emulador escolhido, o arquivo protegido continua valendo.
+    expect(fileProblem('scarlet', file, {})).toBeNull();
+    expect(fileProblem('violet', file, {})).toBe('OTHER_GAME_FILE');
+    expect(fileProblem('violet', locked, {})).toBe('SWITCH_NEEDS_OPEN_COPY');
+    expect(fileProblem('violet', locked, { emulators: { switch: emulator } })).toBeNull();
+    expect(fileProblem('sword', locked, {})).toBeNull();
+    expect(fileProblem('emerald', path.join(root, 'notas.txt'), {})).toBe('NOT_A_GAME_FILE');
+    expect(unprepared(root, { scarlet: file, emerald: 'e.gba' })).toEqual(['scarlet']);
+    // Preparado: abre com o save em saves/. Trocar a cópia ou o motor pede o preparo de novo.
+    const data = recomp.dataFolder(root, 'scarlet');
+    mkdirSync(data, { recursive: true });
+    writeFileSync(path.join(data, '.launcher-ready'), JSON.stringify({ engine: 'v0.26.0', source: `arquivo ${nup(1n, 2n).length}` }));
+    expect(planLaunch(root, { gameId: 'scarlet', paths: {} })).toMatchObject({ ok: true, recomp: true, save: path.join(root, 'saves', 'scarlet.sav') });
+    writeFileSync(file, nup(0x0100a3d008c5c000n));
+    expect(planLaunch(root, { gameId: 'scarlet', paths: {} }).error.code).toBe('NEEDS_PREPARE');
+  });
+
+  it('leva o save mais novo entre a pasta do jogo e saves/', () => {
+    const save = path.join(root, 'sync', 'violet.sav');
+    const inner = path.join(root, 'sync', 'jogo', 'save_0', 'main');
+    mkdirSync(path.dirname(save), { recursive: true });
+    const valid = (data: Buffer) => data.length === 4;
+    writeFileSync(save, 'novo');
+    syncSave(save, inner, valid);
+    expect(readFileSync(inner, 'utf8')).toBe('novo');
+    writeFileSync(inner, 'jogo');
+    utimesSync(inner, new Date(), new Date(Date.now() + 5000));
+    syncSave(save, inner, valid);
+    expect(readFileSync(save, 'utf8')).toBe('jogo');
+    writeFileSync(inner, 'x'); // gravação pela metade: não substitui o save bom
+    utimesSync(inner, new Date(), new Date(Date.now() + 9000));
+    syncSave(save, inner, valid);
+    expect(readFileSync(save, 'utf8')).toBe('jogo');
+    expect(readFileSync(inner, 'utf8')).toBe('jogo');
+  });
+
+  it('prepara um jogo por vez e conta como terminou', async () => {
+    type Progress = { percent?: number; done?: boolean; error?: boolean };
+    const run = (script: string, ready: boolean) => new Promise<Progress[]>(resolve => {
+      const seen: Progress[] = [];
+      const started = prepareGame('x', () => ({
+        program: process.execPath, args: ['-e', script], ready: () => ready, failed: (line: string) => line.startsWith('error '),
+        percent: (line: string) => (line.startsWith('progress ') ? Number(line.slice(9)) : null),
+      }), (progress: Progress) => { seen.push(progress); if (progress.done) resolve(seen); });
+      expect(started).toBe(true);
+      expect(prepareGame('y', () => { throw new Error('não deveria começar'); }, () => {})).toBe(false);
+    });
+    expect((await run('console.log("progress 40");console.log("progress 100")', true)).map(item => item.percent ?? item.error)).toEqual([0, 40, 99, false]);
+    expect((await run('console.log("error sem espaço")', true)).at(-1)).toMatchObject({ done: true, error: true });
+    expect((await run('process.exit(2)', true)).at(-1)).toMatchObject({ error: true });
+    expect((await run('', false)).at(-1)).toMatchObject({ error: true });
+  });
+
+  it('muda só a opção pedida na configuração do recompilado', () => {
+    expect(recomp.setOptions('aspect = original\nfullscreen = 0\nvolume = 0.50\n', { fullscreen: 1 })).toBe('aspect = original\nfullscreen = 1\nvolume = 0.50\n');
+    expect(recomp.setOptions('', { fullscreen: 0 })).toBe('fullscreen = 0\n');
   });
 
   it('avisa sobre ROM ausente, Switch e jogo desconhecido', () => {
