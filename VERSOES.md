@@ -1,5 +1,11 @@
 # Versões do launcher
 
+## 0.7.1 (26/12/2026)
+
+- O `.zip` do programa agora vem com o guia completo, com fotos: abra `GUIA.html`, na pasta do launcher. Funciona sem internet.
+- README novo, feito para quem vai jogar: instalação em 4 passos, o que o computador precisa ter e dúvidas comuns.
+- A partir desta versão, o programa pronto para baixar fica em Releases, no GitHub.
+
 ## 0.7.0 (26/12/2026)
 
 - Cada Pokémon aparece com o desenho da forma dele no Bank, no card do treinador, na ficha, no mapa e no menu de pausa. São 350 formas, comuns e brilhantes.
