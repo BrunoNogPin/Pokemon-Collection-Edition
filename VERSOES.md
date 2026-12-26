@@ -1,5 +1,14 @@
 # Versões do launcher
 
+## 0.7.0 (26/12/2026)
+
+- Cada Pokémon aparece com o desenho da forma dele no Bank, no card do treinador, na ficha, no mapa e no menu de pausa. São 350 formas, comuns e brilhantes.
+- Entraram as formas de Alola, Galar, Hisui e Paldea, as letras do Unown, os padrões do Vivillon, Rotom, Arceus, Lycanroc, os bonés do Pikachu, as megas e outras.
+- Unfezant, Frillish, Jellicent e Pyroar mostram a fêmea com o desenho dela.
+- O Unown brilhante ficou mais fiel à cor oficial.
+- Ainda sem desenho próprio, com o ícone comum da espécie: Silvally por tipo, Scatterbug e Spewpa por padrão, Sinistea e Polteageist raros e Dudunsparce de três partes. A Pokédex mostra só a forma comum.
+- Ainda não testado: as formas no menu de pausa, com um jogo aberto.
+
 ## 0.6.0 (26/12/2026)
 
 - Ícones novos para os 1025 Pokémon, no estilo do Pokémon HOME e do Scarlet/Violet, no lugar da pixel art: Bank, Pokédex, mapa, ficha, card do treinador e menu de pausa.
