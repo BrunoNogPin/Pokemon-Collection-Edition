@@ -1,0 +1,220 @@
+import { useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState, type CSSProperties, type Ref } from 'react';
+import { gameArt } from '../domain/art';
+import { playNavigate } from '../domain/audio';
+import type { TrainerCard } from '../domain/bridge';
+import { orderedGroups, selectedGame, wrap, type ReleaseGroup, type Selection } from '../domain/catalog';
+import { groupTexts, useI18n, type TextKey } from '../domain/i18n';
+import { WORLD_TEXTS } from '../domain/i18nMap';
+import type { AppSettings } from '../domain/settings';
+import { loadPlaces, savePlaces } from '../domain/storage';
+import { ART, camera, coast, HALVES, landBox, onRight, regionOf, REGION_IDS, REGIONS, travel, type RegionId } from '../domain/world';
+import type { PanelHandle } from './BankPanel';
+import { Icon } from './Icon';
+import { SpeciesIcon } from './PokemonIcon';
+
+type Progress = 'champion' | 'started' | 'ready' | 'missing';
+const RANK: Progress[] = ['champion', 'started', 'ready', 'missing'];
+const best = (list: Progress[]) => RANK.find(progress => list.includes(progress)) ?? 'missing';
+const CARD_LABEL: Record<Progress, TextKey> = { champion: 'mapChampion', started: 'mapContinue', ready: 'mapReady', missing: 'mapMissing' };
+
+const groupsOf = Object.fromEntries(REGION_IDS.map(id => [id, orderedGroups().filter(group => regionOf(group.region) === id)])) as Record<RegionId, ReleaseGroup[]>;
+const coasts = Object.fromEntries(REGION_IDS.map(id => [id, coast(id)])) as Record<RegionId, string[]>;
+/** Passagem das nuvens: altura, tamanho e duração. */
+const CLOUDS: CSSProperties[] = [
+  { top: 120, width: 620, height: 210 },
+  { top: 480, width: 760, height: 250, animationDuration: '95s', animationDelay: '-50s' },
+  { top: 20, width: 480, height: 170, animationDuration: '110s', animationDelay: '-80s' },
+];
+
+export interface MapPlace { region: RegionId; zoomed: boolean }
+
+interface MapProps {
+  ref: Ref<PanelHandle>;
+  settings: AppSettings;
+  /** null enquanto os saves são lidos. */
+  cards: Record<string, TrainerCard> | null;
+  selection: Selection;
+  place: MapPlace;
+  onPlace: (place: MapPlace) => void;
+  onOpenGame: (groupId: string, gameId: string) => void;
+  onBack: () => void;
+}
+
+/** Mapa-múndi: as regiões, o que já foi jogado em cada uma e os lugares famosos. */
+export function MapPanel({ ref, settings, cards, selection, place: { region, zoomed }, onPlace, onOpenGame, onBack }: MapProps) {
+  const { language, t } = useI18n();
+  const [roms, setRoms] = useState<Record<string, string>>({});
+  const [spotIndex, setSpotIndex] = useState(-1);
+  const [visited, setVisited] = useState(loadPlaces);
+  const [size, setSize] = useState({ width: window.innerWidth, height: window.innerHeight });
+  const list = useRef<HTMLDivElement>(null);
+  const { spots, theme } = REGIONS[region];
+  const spot = zoomed ? spots[spotIndex] : undefined;
+  const groups = groupsOf[region];
+  const [row, setRow] = useState(() => Math.max(groups.findIndex(group => group.id === selection.groupId), 0));
+
+  useEffect(() => { void window.launcher?.library(settings.paths).then(({ roms: found }) => setRoms(found), () => setRoms({})); }, [settings.paths]);
+  useEffect(() => {
+    const resized = () => setSize({ width: window.innerWidth, height: window.innerHeight });
+    window.addEventListener('resize', resized);
+    return () => window.removeEventListener('resize', resized);
+  }, []);
+  useEffect(() => { list.current?.querySelector('.is-active')?.scrollIntoView({ block: 'nearest' }); }, [row, region]);
+
+  // Som ao viajar, ao trocar de jogo e ao visitar um lugar (não toca ao abrir).
+  const { effects, volume } = settings.audio;
+  const heard = useRef('');
+  useEffect(() => {
+    const current = [region, zoomed, row, spotIndex].join();
+    if (heard.current && heard.current !== current && effects) playNavigate(volume);
+    heard.current = current;
+  }, [region, zoomed, row, spotIndex]);
+
+  const progressOf = useCallback((gameId: string): Progress => {
+    const card = cards?.[gameId];
+    return card?.champion ? 'champion' : card ? 'started' : roms[gameId] ? 'ready' : 'missing';
+  }, [cards, roms]);
+  const groupProgress = useCallback((group: ReleaseGroup) => best(group.games.map(game => progressOf(game.id))), [progressOf]);
+  const regions = useMemo(() => REGION_IDS.map(id => {
+    const progress = best(groupsOf[id].map(groupProgress));
+    return { id, name: groupTexts(language, groupsOf[id][0]).region, progress, unvisited: cards !== null && progress !== 'champion' && progress !== 'started' };
+  }), [language, groupProgress, cards]);
+  const current = regions.find(entry => entry.id === region)!;
+  const texts = WORLD_TEXTS[language][region];
+  const placeId = (species: number) => `${region}-${species}`;
+
+  // Ao entrar, a lista começa no jogo já escolhido ou no primeiro que a pessoa tem.
+  const go = (next: MapPlace) => {
+    const list = groupsOf[next.region];
+    const chosen = list.findIndex(group => group.id === selection.groupId);
+    const owned = list.findIndex(group => groupProgress(group) !== 'missing');
+    setRow(chosen >= 0 ? chosen : Math.max(owned, 0));
+    setSpotIndex(-1);
+    onPlace(next);
+  };
+  const visit = (index: number) => {
+    const next = wrap(index, spots.length);
+    setSpotIndex(next);
+    const id = placeId(spots[next][0]);
+    if (visited.includes(id)) return;
+    setVisited([...visited, id]);
+    savePlaces([...visited, id]);
+  };
+  // Abre a versão que a pessoa já escolheu, a não ser que só outra dela esteja na coleção.
+  const open = (group: ReleaseGroup) => {
+    const chosen = selectedGame(group, selection);
+    const target = progressOf(chosen.id) === 'missing' ? group.games.find(game => progressOf(game.id) === groupProgress(group)) : chosen;
+    onOpenGame(group.id, (target ?? chosen).id);
+  };
+
+  useImperativeHandle(ref, () => ({
+    command: command => {
+      if (command === 'back') {
+        if (zoomed) go({ region, zoomed: false });
+        else onBack();
+      } else if (!zoomed) {
+        if (command === 'confirm') go({ region, zoomed: true });
+        if (command === 'left' || command === 'right' || command === 'up' || command === 'down') go({ region: travel(region, command), zoomed: false });
+      } else {
+        if (command === 'left') visit(spotIndex < 0 ? -1 : spotIndex - 1);
+        if (command === 'right') visit(spotIndex + 1);
+        if (command === 'up') setRow(wrap(row - 1, groups.length));
+        if (command === 'down') setRow(wrap(row + 1, groups.length));
+        if (command === 'confirm') open(groups[row]);
+      }
+    },
+  }));
+
+  const view = camera(size.width, size.height, region, zoomed, spot);
+  const side = onRight(region) ? 'left' : 'right';
+  const status = current.progress === 'champion' ? 'mapChampion' : current.progress === 'started' ? 'mapStarted' : 'mapUnvisited';
+  return (
+    <section className="world-map" data-testid="map" data-region={region} data-zoomed={zoomed} data-past={region === 'hisui'} aria-label={t('map')} style={{ '--inverse': 1 / view.scale } as CSSProperties}>
+      <div className="world" style={{ transform: `translate(${view.x}px, ${view.y}px) scale(${view.scale})` }} onClick={() => zoomed && go({ region, zoomed: false })}>
+        <div className="world-art">
+          <img src="./assets/mapa-mundo.webp" alt="" style={{ left: ART.x, top: ART.y, width: ART.width, height: ART.height }} />
+          {regions.filter(({ id, unvisited }) => unvisited && id !== 'hisui').map(({ id }) => {
+            const { x, y, width, height } = landBox(id);
+            return <img key={id} className={`world-shade ${id === region ? 'is-active' : ''}`} src={`./assets/mapa-sombra-${id}.webp`} alt="" style={{ left: x, top: y, width, height }} />;
+          })}
+        </div>
+        <svg className="world-lands" viewBox="0 0 1600 900">
+          {REGION_IDS.filter(id => id !== 'hisui').map(id => (
+            <g key={id} data-region={id} clipPath={HALVES[id] && `url(#half-${id})`} onClick={event => {
+              event.stopPropagation();
+              // Sinnoh e Hisui são a mesma terra: o clique fica na que já está escolhida.
+              const target = id === 'sinnoh' && region === 'hisui' ? region : id;
+              if (zoomed && target === region) setSpotIndex(-1);
+              else go({ region: target, zoomed: true });
+            }}>
+              {HALVES[id] && <clipPath id={`half-${id}`}><path d={HALVES[id]} /></clipPath>}
+              {coasts[id].map(path => <path key={path} d={path} />)}
+              {REGIONS[id].spots.map(([species, x, y]) => <circle key={species} cx={x} cy={y} r="24" />)}
+            </g>
+          ))}
+        </svg>
+        <svg className="world-glow" viewBox="0 0 1600 900">
+          <g clipPath={HALVES[region] && `url(#half-${region})`}>{coasts[region].map(path => <path key={path} d={path} />)}</g>
+        </svg>
+        {CLOUDS.map(style => <i key={style.top} className="world-cloud" style={style} />)}
+        {regions.map(({ id, name, progress, unvisited }) => (
+          <button key={id} type="button" tabIndex={-1} className={`world-pin ${id === region ? 'is-active' : ''}`} data-region={id} data-unvisited={unvisited}
+            style={{ left: REGIONS[id].pin[0], top: REGIONS[id].pin[1] }} onClick={event => { event.stopPropagation(); go({ region: id, zoomed: true }); }}>
+            {progress === 'champion' ? <Icon name="cup" /> : <i data-unvisited={unvisited} />}{name}
+          </button>
+        ))}
+        {spots.map(([species, x, y], index) => (
+          <button key={placeId(species)} type="button" tabIndex={-1} className={`world-spot ${index === spotIndex ? 'is-active' : ''}`} data-visited={visited.includes(placeId(species))}
+            title={texts.spots[index][0]} aria-label={texts.spots[index][0]} style={{ left: x, top: y }} onClick={event => { event.stopPropagation(); visit(index); }}><i /></button>
+        ))}
+      </div>
+      <div className="world-veil" />
+
+      {zoomed ? (
+        <>
+          <section className="world-sheet" data-side={side} data-testid="map-sheet" key={region}>
+            <header style={{ backgroundImage: `url(./${gameArt(theme).background})` }}>
+              <h2>{current.name}</h2>
+              <p>{texts.place}</p>
+              <p>{t('mapPlaces', { count: spots.filter(([species]) => visited.includes(placeId(species))).length, total: spots.length })}</p>
+            </header>
+            <div className="cards" ref={list}>
+              {groups.map((group, index) => {
+                const progress = groupProgress(group);
+                return (
+                  <button key={group.id} type="button" tabIndex={-1} className={`card ${index === row ? 'is-active' : ''}`} data-progress={progress} onClick={() => open(group)}>
+                    <span className="world-mascots">{group.games.slice(0, 2).map(game => <img key={game.id} src={gameArt(game.id).mascot} alt="" />)}</span>
+                    <span><strong>{group.label}</strong><em>{group.year} · {group.platform}</em></span>
+                    <small>{progress === 'champion' && <Icon name="cup" />}{t(CARD_LABEL[progress])}</small>
+                  </button>
+                );
+              })}
+            </div>
+          </section>
+          {spot && (
+            <button type="button" tabIndex={-1} className="world-tale" data-side={side === 'left' ? 'right' : 'left'} data-testid="map-tale" key={spot[0]} onClick={() => visit(spotIndex + 1)}>
+              <SpeciesIcon species={spot[0]} name="" />
+              <span><strong>{texts.spots[spotIndex][0]}</strong>{texts.spots[spotIndex][1]}</span>
+              <i aria-hidden="true">›</i>
+            </button>
+          )}
+        </>
+      ) : (
+        <>
+          <ul className="world-legend">
+            <li><Icon name="cup" />{t('mapChampion')}</li>
+            <li><i />{t('mapStarted')}</li>
+            <li><i data-unvisited="true" />{t('mapUnvisited')}</li>
+          </ul>
+          <div className="world-now" data-testid="map-now">
+            <p className="world-mascots">{groups.map(group => <img key={group.id} src={gameArt(group.games[0].id).mascot} alt="" />)}</p>
+            <div>
+              <h2>{current.name}</h2>
+              <p>{texts.place} · {t(groups.length === 1 ? 'mapReleaseOne' : 'mapReleases', { count: groups.length })}{cards && ` · ${t(status)}`}</p>
+            </div>
+          </div>
+        </>
+      )}
+    </section>
+  );
+}

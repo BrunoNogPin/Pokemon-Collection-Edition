@@ -1,6 +1,7 @@
 import { createContext, useContext } from 'react';
 import catalogTexts from '../data/catalog.i18n.json';
 import type { ReleaseGroup } from './catalog';
+import { MAP_TEXTS } from './i18nMap';
 import { SWITCH_TEXTS } from './i18nSwitch';
 import type { Language } from './settings';
 
@@ -8,6 +9,7 @@ export const LANGUAGES: Record<Language, string> = { 'pt-BR': 'Português (BR)',
 
 const pt = {
   ...SWITCH_TEXTS['pt-BR'],
+  ...MAP_TEXTS['pt-BR'],
   presents: 'Apresenta',
   anniversary: 'Em comemoração aos 30 anos da franquia',
   fanTitle: 'Projeto de fã',
@@ -254,7 +256,7 @@ const pt = {
   place_Trade: 'troca no jogo',
   place_Special: 'encontro único ou presente',
   hintView: 'Trocar de aba',
-  hintBank: 'Bank e Pokédex',
+  hintBank: 'Mapa, Bank e Pokédex',
   save_ITEM: 'Não há espaço na mochila para o item que ele segura. Tire o item dentro do jogo antes.',
   save_NO_ROUTE: 'Não consegui adaptar esse Pokémon para o outro jogo.',
   cheats: 'Cheats',
@@ -496,6 +498,7 @@ export type TextKey = keyof typeof pt;
 
 const en: Record<TextKey, string> = {
   ...SWITCH_TEXTS.en,
+  ...MAP_TEXTS.en,
   presents: 'Presents',
   anniversary: 'Celebrating the 30th anniversary of the series',
   fanTitle: 'Fan project',
@@ -742,7 +745,7 @@ const en: Record<TextKey, string> = {
   place_Trade: 'in-game trade',
   place_Special: 'one-time encounter or gift',
   hintView: 'Switch tab',
-  hintBank: 'Bank and Pokédex',
+  hintBank: 'Map, Bank and Pokédex',
   save_ITEM: 'There is no room in the bag for the item it holds. Take it off in the game first.',
   save_NO_ROUTE: 'This Pokémon could not be adapted to the other game.',
   cheats: 'Cheats',
@@ -982,6 +985,7 @@ const en: Record<TextKey, string> = {
 
 const es: Record<TextKey, string> = {
   ...SWITCH_TEXTS.es,
+  ...MAP_TEXTS.es,
   presents: 'Presenta',
   anniversary: 'Celebrando los 30 años de la saga',
   fanTitle: 'Proyecto de fans',
@@ -1228,7 +1232,7 @@ const es: Record<TextKey, string> = {
   place_Trade: 'intercambio en el juego',
   place_Special: 'encuentro único o regalo',
   hintView: 'Cambiar pestaña',
-  hintBank: 'Bank y Pokédex',
+  hintBank: 'Mapa, Bank y Pokédex',
   save_ITEM: 'No hay sitio en la mochila para el objeto que lleva. Quítaselo antes en el juego.',
   save_NO_ROUTE: 'No se pudo adaptar este Pokémon al otro juego.',
   cheats: 'Trucos',
@@ -1468,6 +1472,7 @@ const es: Record<TextKey, string> = {
 
 const ja: Record<TextKey, string> = {
   ...SWITCH_TEXTS.ja,
+  ...MAP_TEXTS.ja,
   presents: 'プレゼンツ',
   anniversary: 'シリーズ30周年を記念して',
   fanTitle: 'ファンプロジェクト',
@@ -1714,7 +1719,7 @@ const ja: Record<TextKey, string> = {
   place_Trade: 'ゲーム内交換',
   place_Special: '固定・もらえる',
   hintView: 'タブ切替',
-  hintBank: 'Bank・図鑑',
+  hintBank: 'マップ・Bank・図鑑',
   save_ITEM: '持ち物を戻すバッグの空きがありません。先にゲーム内で外してください。',
   save_NO_ROUTE: 'このポケモンを相手のゲームに合わせられませんでした。',
   cheats: 'チート',

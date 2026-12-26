@@ -3,6 +3,8 @@ import { defaultSettings, parseSettings, type AppSettings } from './settings';
 
 export const STORAGE_KEY = 'pokemon-collection.visual.v1';
 export const SETTINGS_KEY = 'pokemon-collection.settings.v1';
+/** Lugares já visitados no mapa-múndi: "região-número do Pokémon". */
+export const PLACES_KEY = 'pokemon-collection.places.v1';
 export interface Preferences { reducedMotion: boolean; skipIntro: boolean }
 export interface SavedState { schemaVersion: 1; selection: Selection; preferences: Preferences }
 export const defaults: SavedState = {
@@ -48,5 +50,15 @@ export function loadSettings(): AppSettings {
 }
 export function saveSettings(settings: AppSettings): boolean {
   try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings)); return true; }
+  catch { return false; }
+}
+export function loadPlaces(): string[] {
+  try {
+    const saved: unknown = JSON.parse(localStorage.getItem(PLACES_KEY) ?? '[]');
+    return Array.isArray(saved) ? saved.filter(place => typeof place === 'string') : [];
+  } catch { return []; }
+}
+export function savePlaces(places: string[]): boolean {
+  try { localStorage.setItem(PLACES_KEY, JSON.stringify(places)); return true; }
   catch { return false; }
 }

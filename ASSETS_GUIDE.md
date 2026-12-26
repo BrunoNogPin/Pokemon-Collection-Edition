@@ -11,7 +11,7 @@ Assets/_incoming/  →  assets:enhance  →  Assets/_enhanced/  →  assets:stan
 - `Assets/_incoming/` — entrada dos arquivos novos. Esvaziar depois de integrar.
 - `Assets/_enhanced/` — intermediários do enhance; podem ser apagados. O `enhance-manifest.json` fica: é o cache.
 - `Assets/_needs-attention/` — JPG sem transparência que precisa de recorte à mão (Photopea, GIMP) e volta para `_incoming/` em PNG.
-- `Assets/_standard/` — **os originais do projeto**, em `logo/`, `mascote/`, `trainers/`, `background/` e `itens-menu/`.
+- `Assets/_standard/` — **os originais do projeto**, em `logo/`, `mascote/`, `trainers/`, `background/`, `itens-menu/` e `mapa/`.
 - `public/assets/` — gerada (fora do Git). Não editar à mão: o que não está na lista do sync é apagado.
 
 `npm run assets:process` faz as três etapas. O sync roda sozinho em `npm run dev`, `npm run build` e `npm start`, e só refaz as artes que mudaram
@@ -36,6 +36,7 @@ Assets/_incoming/  →  assets:enhance  →  Assets/_enhanced/  →  assets:stan
 | Pokémon de capa | PNG transparente | altura 800 px | `<nome>.webp` |
 | Treinador | PNG transparente | altura 700 px | `trainer-<nome>.webp` |
 | Fundo | JPG qualidade 82 | 1920 × 1080, cortando o excesso | `bg-<região>.webp` |
+| Mapa-múndi | WebP | 4576 × 2574 | `mapa-mundo.webp` e `mapa-sombra-<região>.webp` |
 
 O `standardize` só reduz; quem amplia é o enhance. O sync corta a sobra transparente de Pokémon e treinadores e converte tudo para WebP.
 
@@ -45,6 +46,8 @@ O `standardize` só reduz; quem amplia é o enhance. O sync corta a sobra transp
 - **Arte nova:** ponha em `_incoming/` (fundos com `bg-` no início do nome), rode `npm run assets:process`, acrescente a linha em
   `sync-assets.mjs` e a entrada em `art.ts` ou `trainers.ts`, e rode `npm test`.
 - **Usar o arquivo como veio, sem IA:** entrada `"skip": true` com o SHA-256 dele em `enhance-manifest.json` (hoje: Eevee e Pikachu de Let's Go, a pedido do autor).
+- **Mapa-múndi:** troque `mapa/mundo.webp`, rode `node scripts/build-map-shades.mjs` e `npm run assets:sync`. Os lugares ficam em `src/domain/world.ts`.
+- **Charizard, Venusaur, Ho-Oh, Lugia e Suicune** foram repintados em 26/12/2026 no acabamento do Blastoise, a pedido do autor: mesma pose e mesmo traço.
 
 ## Enhance por IA (`npm run assets:enhance`)
 

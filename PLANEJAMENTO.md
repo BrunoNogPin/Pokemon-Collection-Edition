@@ -29,6 +29,7 @@
 | `electron/player.cjs`, `src/player/` | Jogos de GB e GBC, e o menu de pausa |
 | `electron/trainers.cjs`, `savetool/` (C#) | Leitura e alteração dos saves |
 | `src/` | Interface React. Catálogo em `src/data/catalog.json`, textos em `src/domain/i18n*.ts` |
+| `src/domain/world.ts`, `i18nMap.ts` | Aba Mapa: regiões, lugares famosos, contornos e textos. As sombras das regiões não visitadas saem de `node scripts/build-map-shades.mjs` |
 | `Assets/_standard/` | Artes originais: ver [`ASSETS_GUIDE.md`](ASSETS_GUIDE.md) |
 
 `src/data/catalog.json` é gerado de `Pokemon_Main_Core_Games.md` por `npm run catalog:generate`: mude o texto lá, não no JSON.
@@ -201,7 +202,7 @@ Segundo os autores dos programas, Shield nunca foi testado, ninguém terminou Sw
 | Pedido | Situação |
 |---|---|
 | Fundo para cada jogo | Parcial: um por região |
-| Mapa da região e mapa-múndi | Não feito |
+| Mapa da região e mapa-múndi | Mapa-múndi feito em 26/12/2026 (aba Mapa). Mapa próprio de cada região, com cidades e rotas: não feito |
 | Ordenar por região e cronologia | Só por lançamento (região foi removida em 14/10) |
 | Box art, letterbox | Adiados pelo autor em 24/12/2026 |
 | Pasta de keys/BIOS nas Configurações | Não feito (o campo sem efeito foi retirado) |

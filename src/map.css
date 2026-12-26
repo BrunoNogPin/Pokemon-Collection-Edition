@@ -1,0 +1,94 @@
+/* Mapa-múndi. A pintura fica num plano de 1600 x 900, que o CSS desloca e amplia até a região escolhida;
+   nomes e pontos desfazem a ampliação (--inverse) para ficarem sempre do mesmo tamanho. */
+.world-map { position: absolute; inset: 0; z-index: 0; overflow: hidden; background: #28628a; --ease: cubic-bezier(0.3, 0.9, 0.3, 1); }
+.world { position: absolute; left: 0; top: 0; width: 1600px; height: 900px; transform-origin: 0 0; transition: transform 0.85s var(--ease); }
+.world-art, .world-lands, .world-glow { position: absolute; inset: 0; width: 1600px; height: 900px; overflow: visible; pointer-events: none; }
+.world-art img { position: absolute; max-width: none; }
+.world-art { transition: filter 0.8s ease; }
+.world-map[data-past="true"] .world-art { filter: sepia(0.95) saturate(1.25) brightness(0.95); }
+.world-shade { transition: opacity 0.4s; }
+.world-shade.is-active { opacity: 0.4; }
+.world-glow { animation: world-glow 2s ease-in-out infinite; }
+.world-glow g path { fill: none; stroke: var(--pick); stroke-width: 5; stroke-linejoin: round; filter: blur(2.5px); }
+@keyframes world-glow { 50% { opacity: 0.55; } }
+.world-cloud { position: absolute; border-radius: 50%; background: radial-gradient(closest-side, rgba(255, 255, 255, 0.34), rgba(255, 255, 255, 0)); animation: world-drift 70s linear infinite; pointer-events: none; }
+@keyframes world-drift { from { transform: translateX(-700px); } to { transform: translateX(2300px); } }
+
+/* As ilhas são botões: invisíveis, no formato da costa. */
+.world-lands :is(path, circle) { fill: transparent; pointer-events: auto; cursor: pointer; }
+.world-lands clipPath path { pointer-events: none; }
+.world-map button { outline: none; }
+
+.world-pin, .world-spot { position: absolute; border: 0; transform: translate(-50%, -50%) scale(var(--inverse)); transition: transform 0.85s var(--ease), opacity 0.3s; }
+.world-pin { display: flex; align-items: center; gap: 0.6rem; padding: 0.5rem 1.1rem; border-radius: 2rem; background: rgba(9, 28, 38, 0.8); box-shadow: 0 0.3rem 0.8rem rgba(0, 0, 0, 0.35); font-size: 1.7rem; font-weight: 600; white-space: nowrap; }
+.world-pin svg { width: 1.6rem; height: 1.6rem; color: #ffd75e; }
+.world-pin[data-unvisited="true"] { color: #c9d3d8; font-weight: 500; }
+.world-pin:hover { background: rgba(9, 28, 38, 0.95); }
+.world-pin.is-active { z-index: 1; background: var(--pick); color: var(--ink); font-size: 2.1rem; font-weight: 700; }
+.world-pin.is-active svg { width: 1.9rem; height: 1.9rem; color: inherit; }
+.world-spot { padding: 0; background: none; opacity: 0; pointer-events: none; }
+.world-spot i { display: block; width: 2.6rem; height: 2.6rem; border: 0.25rem solid #fff; border-radius: 50%; background: rgba(9, 28, 38, 0.55); box-shadow: 0 0.2rem 0.8rem rgba(0, 0, 0, 0.5); animation: world-beat 1.8s ease-in-out infinite; }
+@keyframes world-beat { 50% { transform: scale(1.22); } }
+.world-spot[data-visited="true"] i { background: linear-gradient(#e8394b 42%, #0f2826 42% 58%, #f5f5f5 58%); animation: none; }
+.world-spot.is-active { z-index: 1; }
+.world-spot.is-active i { width: 3.6rem; height: 3.6rem; border-color: var(--cursor); outline: 0.35rem solid var(--pick); }
+.world-map[data-zoomed="true"] .world-pin { opacity: 0; pointer-events: none; }
+.world-map[data-zoomed="true"] .world-spot { opacity: 1; pointer-events: auto; }
+.world-veil { position: absolute; inset: 0; background: linear-gradient(rgba(5, 20, 30, 0.55), transparent 13% 84%, rgba(5, 20, 30, 0.7)); pointer-events: none; }
+.map-space { flex: 1; pointer-events: none; }
+/* O mapa recebe os cliques; por cima dele, só as abas e a legenda dos botões, que divide o rodapé com o nome da região. */
+.library[data-view="map"] > .hints { align-self: flex-end; }
+.library:has(.world-now) > .hints { max-width: 52%; }
+
+.world-mascots { display: flex; justify-content: center; }
+.world-mascots img { object-fit: contain; }
+.world-legend { position: absolute; left: 5rem; top: 1.6rem; display: flex; flex-direction: column; gap: 0.5rem; padding: 0.8rem 1.1rem; border-radius: 0.6rem; background: rgba(6, 22, 30, 0.7); font-size: 1.25rem; pointer-events: none; }
+.world-legend li { display: flex; align-items: center; gap: 0.7rem; }
+/* Bolinha de estado: verde para começada, cinza para ainda não visitada. */
+.world-legend i, .world-pin i { width: 1.2rem; height: 1.2rem; border-radius: 50%; background: #7ccf74; }
+.world-legend i[data-unvisited="true"], .world-pin i[data-unvisited="true"] { background: #69757c; }
+.world-legend svg { width: 1.3rem; height: 1.3rem; color: #ffd75e; }
+.world-now { position: absolute; left: 5rem; bottom: 1.2rem; display: flex; align-items: center; gap: 1.4rem; max-width: 42.5%; padding: 0.7rem 1.6rem 0.7rem 1.2rem; border-radius: 0.95rem; background: color-mix(in srgb, var(--panel) 92%, transparent); pointer-events: none; }
+.world-now img { width: 5.4rem; height: 4.6rem; margin-right: -0.9rem; }
+.world-now h2 { font-size: 2.1rem; font-weight: 600; }
+.world-now div p { margin-top: 0.2rem; font-size: 1.35rem; opacity: 0.85; }
+
+.world-sheet { position: absolute; top: 7rem; bottom: 6rem; width: 46rem; display: flex; flex-direction: column; gap: 1rem; animation: world-in 0.5s var(--ease) both; }
+.world-sheet[data-side="right"] { right: 5rem; --from: 5rem; }
+.world-sheet[data-side="left"] { left: 5rem; --from: -5rem; }
+@keyframes world-in { from { opacity: 0; transform: translateX(var(--from)); } }
+.world-sheet > header { flex: none; display: flex; flex-direction: column; justify-content: flex-end; height: 13rem; padding: 1.1rem 1.6rem; border-radius: 0.95rem; background: center / cover; box-shadow: inset 0 -9rem 5rem -2rem var(--panel); }
+.world-sheet h2 { font-size: 3.4rem; font-weight: 700; }
+.world-sheet header p { margin-top: 0.3rem; font-size: 1.45rem; }
+.world-sheet .card { grid-template-columns: 9.6rem 1fr auto; gap: 0 1.2rem; height: 8.1rem; }
+.world-sheet .card:not(.is-active):hover { background: var(--panel); }
+.world-sheet .card img { width: 6.6rem; height: 6.9rem; margin: 0 -1.1rem; }
+.world-sheet .card strong { white-space: normal; font-size: 1.8rem; line-height: 1.1; }
+.world-sheet .card em { display: block; margin-top: 0.4rem; font-style: normal; font-size: 1.35rem; opacity: 0.85; }
+.world-sheet .card small { display: flex; align-items: center; align-self: center; gap: 0.5rem; padding: 0; font-size: 1.35rem; }
+.world-sheet .card svg { width: 1.7rem; height: 1.7rem; color: #ffd75e; }
+.world-sheet .card.is-active svg { color: inherit; }
+.world-sheet .card[data-progress="missing"] img { filter: grayscale(1) brightness(0.6); }
+
+.world-tale { position: absolute; bottom: 7rem; display: grid; grid-template-columns: 11rem 1fr auto; align-items: center; gap: 1.4rem; width: 46rem; min-height: 11rem; padding: 1.2rem 1.6rem; border: 0; border-bottom: 0.3rem solid var(--pick); border-radius: 0.95rem; background: color-mix(in srgb, var(--panel) 94%, transparent); animation: world-rise 0.4s var(--ease) both; }
+.world-tale[data-side="right"] { right: 7rem; }
+.world-tale[data-side="left"] { left: 7rem; }
+@keyframes world-rise { from { opacity: 0; transform: translateY(2rem); } }
+.world-tale img { width: 11rem; height: 9rem; object-fit: contain; animation: world-hop 0.5s ease both; }
+@keyframes world-hop { 0% { opacity: 0; transform: translateY(2rem) scale(0.6); } 60% { transform: translateY(-1.5rem) scale(1.2); } 100% { transform: translateY(-0.8rem) scale(1.25); } }
+.world-tale span { font-size: 1.55rem; line-height: 1.35; text-align: left; }
+.world-tale strong { display: block; margin-bottom: 0.5rem; font-size: 2.1rem; font-weight: 600; line-height: 1.2; }
+.world-tale i { font-style: normal; font-size: 3rem; }
+
+:root[data-fit~="medium"] {
+  .world-legend, .world-now { left: 3rem; }
+  .world-sheet { width: 40rem; }
+  .world-sheet[data-side="right"] { right: 2rem; }
+  .world-sheet[data-side="left"] { left: 3rem; }
+  .world-tale { bottom: 8rem; width: 36rem; grid-template-columns: 8rem 1fr auto; }
+  .world-tale img { width: 8rem; }
+  .world-tale[data-side="right"] { right: 3rem; }
+  .world-tale[data-side="left"] { left: 3rem; }
+}
+.no-motion .world-map * { animation: none; transition: none; }
+@media (prefers-reduced-motion: reduce) { .world-map * { animation: none; transition: none; } }

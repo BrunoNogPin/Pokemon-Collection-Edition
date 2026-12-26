@@ -17,6 +17,7 @@ const PATHS = {
   sound: <><path d="M4 9h4l5-4v14l-5-4H4z" /><path d="M16.5 8.5a5 5 0 0 1 0 7M19 6a9 9 0 0 1 0 12" /></>,
   language: <><circle cx="12" cy="12" r="9" /><path d="M3 12h18M12 3c3 3 3.6 6 3.6 9s-.6 6-3.6 9c-3-3-3.6-6-3.6-9S9 6 12 3z" /></>,
   engine: <><rect x="6" y="6" width="12" height="12" rx="1.5" /><path d="M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4" /></>,
+  cup: <path d="M7 2h10v2h4v3a5 5 0 0 1-4.600 5A5.500 5.500 0 0 1 13 14.900V18h4v3H7v-3h4v-3.100A5.500 5.500 0 0 1 7.600 12 5 5 0 0 1 3 7V4h4zm0 4H5v1a3 3 0 0 0 2 2.800zm10 0v3.800A3 3 0 0 0 19 7V6z" fill="currentColor" fillRule="evenodd" stroke="none" />,
   credits: <path d="M12 3l2.7 5.8 6.3.8-4.6 4.3 1.2 6.2L12 17l-5.6 3.1 1.2-6.2L3 9.6l6.3-.8z" />,
 };
 export type IconName = keyof typeof PATHS;

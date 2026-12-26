@@ -132,6 +132,10 @@ const assets = [
   ['background/bg-galar.jpg', 'bg-galar.webp'],
   ['background/bg-hisui.jpg', 'bg-hisui.webp'],
   ['background/bg-paldea.jpg', 'bg-paldea.webp'],
+
+  // Mapa-múndi: a pintura e a sombra de cada região ainda não visitada (scripts/build-map-shades.mjs)
+  ['mapa/mundo.webp', 'mapa-mundo.webp'],
+  ...['kanto', 'johto', 'hoenn', 'sinnoh', 'unova', 'kalos', 'alola', 'galar', 'paldea'].map(id => [`mapa/sombra-${id}.webp`, `mapa-sombra-${id}.webp`]),
 ];
 
 /** Maior lado de um Pokémon ou logo: enche uma tela 4K na altura em que aparecem. Os fundos ficam inteiros. */

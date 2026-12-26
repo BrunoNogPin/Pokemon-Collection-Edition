@@ -210,6 +210,11 @@ export default function App() {
     setSelection(current => ({ ...current, versions: { ...current.versions, [current.groupId]: gameId } }));
   }, []);
 
+  const openGame = useCallback((groupId: string, gameId: string) => {
+    setSelection(current => ({ groupId, versions: { ...current.versions, [groupId]: gameId } }));
+    setView('games');
+  }, []);
+
   return (
     <LanguageContext.Provider value={settings.language}>
     <div className="app" data-screen={screen} ref={root}>
@@ -232,6 +237,7 @@ export default function App() {
           onViewChange={setView}
           onSelectGroup={selectGroup}
           onSelectVersion={selectVersion}
+          onOpenGame={openGame}
           playRef={play}
           onPlaying={setPlaying}
           onCommand={handleCommand}

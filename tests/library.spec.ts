@@ -36,7 +36,7 @@ test('navega entre lançamentos e versões pelo teclado', async ({ page }) => {
   await expect(page.getByTestId('details')).toContainText('Pokémon Yellow');
 });
 
-test('alterna entre Jogos e Bank pelo atalho B', async ({ page }) => {
+test('alterna entre Jogos, Mapa e Bank pelo atalho B', async ({ page }) => {
   const saved = JSON.stringify({
     schemaVersion: 1,
     selection: { groupId: 'rel-red-green-blue', versions: {} },
@@ -49,11 +49,13 @@ test('alterna entre Jogos e Bank pelo atalho B', async ({ page }) => {
   await expect(page.getByTestId('library')).toBeVisible();
   await expect(page.getByTestId('bank')).toBeHidden();
   await page.keyboard.press('b');
+  await expect(page.getByTestId('map')).toBeVisible();
+  await page.keyboard.press('b');
   await expect(page.getByTestId('bank')).toBeVisible();
   await page.getByRole('tab', { name: 'Jogos', exact: true }).click();
   await expect(page.getByTestId('details')).toBeVisible();
   await page.keyboard.press('b');
-  await expect(page.getByTestId('bank')).toBeVisible();
+  await expect(page.getByTestId('map')).toBeVisible();
 });
 
 test('abre as configurações pelo F1 e persiste a escolha', async ({ page }) => {

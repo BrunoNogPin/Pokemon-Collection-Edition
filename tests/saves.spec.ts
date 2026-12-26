@@ -67,7 +67,7 @@ test('mostra o card do treinador só nos jogos com save', async ({ page }) => {
 });
 
 test('manda um Pokémon para o outro jogo pelo teclado', async ({ page }) => {
-  await page.keyboard.press('b');
+  await page.getByRole('tab', { name: 'Bank' }).click();
   const left = page.getByTestId('bank-0');
   // Começa no jogo escolhido; sobe até o nome e troca.
   await expect(left).toContainText('Pokémon Emerald');
@@ -137,7 +137,7 @@ test('mostra a Pokédex do launcher e filtra os que faltam', async ({ page }) =>
 });
 
 test('arrasta com o mouse, marca vários e troca de caixa', async ({ page }) => {
-  await page.keyboard.press('b');
+  await page.getByRole('tab', { name: 'Bank' }).click();
   const left = page.getByTestId('bank-0');
   await left.locator('[data-row="game"]').getByRole('button', { name: 'Próximo' }).click();
   await expect(left).toContainText('Pokémon FireRed');
@@ -192,4 +192,36 @@ test('muda o tamanho da interface pelo teclado e pelas configurações', async (
   await size(110);
   await page.keyboard.press('Control+0');
   await size(100);
+});
+
+test('mapa: viaja, visita um lugar, lembra dele e abre o jogo certo', async ({ page }) => {
+  const map = page.getByTestId('map');
+  await page.keyboard.press('b');
+  await expect(map).toHaveAttribute('data-region', 'hoenn'); // o jogo escolhido é o Emerald
+  await expect(page.locator('.world-pin[data-region=hoenn]')).toHaveAttribute('data-unvisited', 'false');
+  await expect(page.locator('.world-pin[data-region=galar]')).toHaveAttribute('data-unvisited', 'true');
+  await page.keyboard.press('ArrowRight');
+  await expect(map).toHaveAttribute('data-region', 'kanto');
+  await page.keyboard.press('Enter');
+  await expect(page.getByTestId('map-sheet')).toContainText('Lugares visitados: 0/5');
+  await expect(page.locator('.world-sheet .card').nth(2)).toContainText('Continuar'); // só o FireRed tem save
+  await expect(page.locator('.world-sheet .card').first()).toContainText('Não adicionado');
+  await page.keyboard.press('ArrowRight');
+  await expect(page.getByTestId('map-tale')).toContainText('Silph Co.');
+  await expect(page.getByTestId('map-sheet')).toContainText('Lugares visitados: 1/5');
+  await page.getByTestId('map-tale').click(); // o cartão leva ao próximo lugar
+  await expect(page.getByTestId('map-sheet')).toContainText('Lugares visitados: 2/5');
+  // Esc sai da região e, depois, da aba.
+  await page.keyboard.press('Escape');
+  await expect(map).toHaveAttribute('data-zoomed', 'false');
+  await page.keyboard.press('Escape');
+  await expect(map).toBeHidden();
+  // Voltando, o lugar continua visitado, e o Enter leva ao jogo.
+  await page.keyboard.press('b');
+  // Um clique no desenho da ilha basta; a lista já vem no FireRed, o único com save.
+  await page.locator('.world-lands [data-region=kanto] > circle').first().click();
+  await expect(map).toHaveAttribute('data-region', 'kanto');
+  await expect(page.getByTestId('map-sheet')).toContainText('Lugares visitados: 2/5');
+  await page.keyboard.press('Enter');
+  await expect(page.getByTestId('details')).toContainText('Pokémon FireRed');
 });
