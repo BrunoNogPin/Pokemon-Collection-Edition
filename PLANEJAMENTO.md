@@ -150,7 +150,7 @@ abre do início. "Abrir do início" fica abaixo de Continuar. Vale para GB, GBC,
 - **Pokédex:** soma os saves e as caixas, e abre também a de cada jogo na ordem regional (`regionalDex.json`, dados da PokeAPI, BSD-3).
 - **Campeão:** card dourado com a equipe do Hall da Fama. Sun a Ultra Moon só guardam as espécies; Black/White mostram "História concluída".
 - **Let's Go:** a equipe são casas das caixas, e o Bank recusa mexer nela (`PARTY_SHARED`). **Insígnias** no Switch: só Sword e Shield.
-- Ícones: `pokesprite-images` (MIT) até a 8ª geração; a 9ª fica em `Assets/_standard/icones-gen9`, em pixel art gerada em folhas de 40 e cortada por `scripts/cut-icon-sheet.mjs` (31 têm versão brilhante; os outros usam a comum). Itens que o pacote não tem ficam em `Assets/_standard/icones-itens`, convertidos para pixel art por `scripts/pixel-icons.mjs`. Tudo em pixel art: não misturar ilustração suave. Item sem figura mostra um saquinho.
+- Ícones: `pokesprite-images` (MIT) até a 8ª geração; a 9ª fica em `Assets/_standard/icones-gen9`, em pixel art gerada em folhas de 40 e cortada por `scripts/cut-icon-sheet.mjs` (31 têm versão brilhante; os outros usam a comum). Itens que o pacote não tem ficam em `Assets/_standard/icones-itens`, convertidos para pixel art por `scripts/pixel-icons.mjs`. Tudo em pixel art: não misturar ilustração suave. Item sem figura mostra um saquinho. As frutas Hyper da DLC do Legends: Z-A têm mesmo as cores opostas às das comuns (a Hyper Sitrus é azul): não "corrigir".
 
 ## Visual e som
 
