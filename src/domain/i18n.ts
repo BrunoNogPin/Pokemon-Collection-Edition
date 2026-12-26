@@ -1,11 +1,13 @@
 import { createContext, useContext } from 'react';
 import catalogTexts from '../data/catalog.i18n.json';
 import type { ReleaseGroup } from './catalog';
+import { SWITCH_TEXTS } from './i18nSwitch';
 import type { Language } from './settings';
 
 export const LANGUAGES: Record<Language, string> = { 'pt-BR': 'Português (BR)', en: 'English', es: 'Español', ja: '日本語' };
 
 const pt = {
+  ...SWITCH_TEXTS['pt-BR'],
   presents: 'Apresenta',
   anniversary: 'Em comemoração aos 30 anos da franquia',
   fanTitle: 'Projeto de fã',
@@ -493,6 +495,7 @@ const pt = {
 export type TextKey = keyof typeof pt;
 
 const en: Record<TextKey, string> = {
+  ...SWITCH_TEXTS.en,
   presents: 'Presents',
   anniversary: 'Celebrating the 30th anniversary of the series',
   fanTitle: 'Fan project',
@@ -978,6 +981,7 @@ const en: Record<TextKey, string> = {
 };
 
 const es: Record<TextKey, string> = {
+  ...SWITCH_TEXTS.es,
   presents: 'Presenta',
   anniversary: 'Celebrando los 30 años de la saga',
   fanTitle: 'Proyecto de fans',
@@ -1463,6 +1467,7 @@ const es: Record<TextKey, string> = {
 };
 
 const ja: Record<TextKey, string> = {
+  ...SWITCH_TEXTS.ja,
   presents: 'プレゼンツ',
   anniversary: 'シリーズ30周年を記念して',
   fanTitle: 'ファンプロジェクト',

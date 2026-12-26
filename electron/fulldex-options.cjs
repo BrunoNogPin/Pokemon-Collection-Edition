@@ -119,7 +119,7 @@ function writeCheats(game, active) {
 
 // O volume é da ponte, para mudar na hora e ser o mesmo em todos os jogos do FullDex.
 const volumeFile = saves => path.join(saves, 'launcher-options.json');
-const writeVolume = (saves, volume) => fs.writeFileSync(volumeFile(saves), JSON.stringify({ volume }));
+const writeVolume = ({ saves }, volume) => fs.writeFileSync(volumeFile(saves), JSON.stringify({ volume }));
 const isVolume = value => Number.isFinite(value) && value >= 0 && value <= 100;
 
 /** Volume escolhido (na primeira vez, o do FullDex). O do FullDex fica no máximo, para não valerem os dois juntos. */
@@ -131,7 +131,7 @@ function readVolume({ engine, saves, folder }) {
   const own = Number(readConfig(file).get('volume') ?? NaN);
   if (volume === null) {
     volume = isVolume(own) ? own : 100;
-    writeVolume(saves, volume);
+    writeVolume({ saves }, volume);
   }
   if (own !== 100) fs.writeFileSync(file, mergeConfig(read(file), { volume: '100' }));
   return volume;

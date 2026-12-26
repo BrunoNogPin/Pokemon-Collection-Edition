@@ -9,6 +9,7 @@ const { prepareGame } = require('./prepare.cjs');
 const nup = require('./nup.cjs');
 const { NUP_EXTENSION, SAME_ADDRESSES, switchGamesIn, titleOf } = require('./roms.cjs');
 const { syncSave } = require('./saves.cjs');
+const { setOptions } = require('./recomp-options.cjs');
 
 // Para acrescentar um jogo: o motor em engines.cjs, os IDs em roms.cjs e uma linha aqui. version: as que o motor aceita.
 // files: onde o programa guarda o jogo montado; save: onde ele grava (os dois dentro da pasta do jogo).
@@ -33,6 +34,9 @@ const WINDOWED_ENDED = /\[setup\] ready/;
 const WINDOWED_FAILED = /\[setup\] (failed|.*: exefs -,|.*romfs -, romfs\.bin -)/;
 
 const dataFolder = (root, gameId) => path.join(root, 'engines', 'recomp-data', gameId);
+const settingsFile = (root, gameId) => path.join(dataFolder(root, gameId), 'larecomp.ini');
+/** O save que o jogo aberto está usando. */
+const liveSave = (root, gameId) => path.join(dataFolder(root, gameId), GAMES[gameId].save);
 const markerFile = (root, gameId) => path.join(dataFolder(root, gameId), '.launcher-ready');
 const engineEnv = (root, gameId) => ({ LARECOMP_DATA_ROOT: dataFolder(root, gameId), LARECOMP_NO_UPDATE_CHECK: '1' });
 // Às vezes o endereço de memória que o jogo pede está ocupado. Estes programas se reabririam num processo solto, fora do
@@ -157,23 +161,15 @@ function changeBuild(file, from, to) {
   } finally { fs.closeSync(handle); }
 }
 
-/** Troca opções do larecomp.ini sem mexer nas que a pessoa escolheu no menu do jogo (F1). */
-function setOptions(text, options) {
-  return Object.entries(options).reduce((current, [key, value]) => {
-    const line = new RegExp(`^[ \\t]*${key}[ \\t]*=.*$`, 'm');
-    return line.test(current) ? current.replace(line, `${key} = ${value}`) : `${current}${current && !current.endsWith('\n') ? '\n' : ''}${key} = ${value}\n`;
-  }, text);
-}
-
 function applySettings(root, executable, gameId, fullscreen) {
-  const file = path.join(dataFolder(root, gameId), 'larecomp.ini');
+  const file = settingsFile(root, gameId);
   // Sem configuração ainda: parte da que vem com o programa, como ele mesmo faria.
   const base = [file, path.join(path.dirname(executable), 'za-default.ini')].find(name => fs.existsSync(name));
   fs.writeFileSync(file, setOptions(base ? fs.readFileSync(base, 'utf8') : '', { fullscreen: fullscreen ? 1 : 0, check_updates: 0 }));
 }
 
-/** Abre o jogo já montado. onExit recebe o código de saída, com o save já de volta em saves/. */
-async function play(root, executable, { gameId, save, fullscreen }, onExit) {
+/** Abre o jogo já montado. onStart recebe o programa; onExit, o código de saída, com o save já de volta em saves/. */
+async function play(root, executable, { gameId, save, fullscreen, env }, onStart, onExit) {
   const game = GAMES[gameId];
   const data = dataFolder(root, gameId);
   const sync = () => syncSave(save, path.join(data, game.save), content => content.length >= MIN_SAVE_BYTES);
@@ -187,24 +183,23 @@ async function play(root, executable, { gameId, save, fullscreen }, onExit) {
     try {
       child = spawn(executable, ['--play', ...game.args], {
         cwd: path.dirname(executable), stdio: ['ignore', log, log],
-        env: { ...process.env, ...engineEnv(root, gameId), ...(game.restarts ? {} : retryEnv(gameId)) },
+        env: { ...process.env, ...env, ...engineEnv(root, gameId), ...(game.restarts ? {} : retryEnv(gameId)) },
       });
     } finally { fs.closeSync(log); }
     await new Promise((resolve, reject) => { child.once('spawn', resolve); child.once('error', reject); });
-    return child;
+    onStart(child);
+    child.once('exit', closed);
   };
-  const child = await open();
   let attempts = 0;
   const closed = async code => {
     if (code === 1 && attempts++ < MAX_ATTEMPTS && addressTaken(fs.readFileSync(logFile, 'utf8'))) {
-      try { (await open()).once('exit', closed); return; } catch (error) { console.error('[switch]', error); }
+      try { await open(); return; } catch (error) { console.error('[switch]', error); }
     }
     const restarted = game.restarts && await waitProgram(path.basename(executable));
     try { sync(); } catch (error) { console.error('[switch]', error); }
     onExit(restarted ? 0 : code);
   };
-  child.once('exit', closed);
-  return child;
+  await open();
 }
 
 /** Espera fechar o programa que se reabriu sozinho. Devolve false se não havia nenhum. */
@@ -219,4 +214,4 @@ async function waitProgram(name) {
   return found;
 }
 
-module.exports = { GAMES, dataFolder, buildPercent, isPrepared, prepare, play, setOptions };
+module.exports = { GAMES, dataFolder, settingsFile, liveSave, buildPercent, isPrepared, prepare, play };

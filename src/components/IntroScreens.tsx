@@ -41,7 +41,7 @@ export function IntroScreens({
 
   const next = () => setStep(current => (current === 'start' ? current : nextStep[current]));
   useImperativeHandle(ref, () => ({ next }));
-  const asset = step === 'developer' ? 'developer.png' : step === 'anniversary' ? 'anniversary.png' : 'pokemon-logo.png';
+  const asset = step === 'developer' ? 'developer.webp' : step === 'anniversary' ? 'anniversary.webp' : 'pokemon-logo.webp';
   return (
     <section className={`intro intro-${step} ${leaving ? 'is-leaving' : ''}`} aria-live="polite" data-testid="intro" onClick={next}>
       <img className="intro-asset" src={`assets/${asset}`} alt="" />
@@ -79,7 +79,7 @@ export function StartScreen({ reducedMotion, onStart }: { reducedMotion: boolean
 
   return (
     <section className={`start ${reducedMotion ? 'no-motion' : ''}`} data-testid="start-screen">
-      <img className="start-logo" src="assets/pokemon-logo.png" alt="Pokémon" />
+      <img className="start-logo" src="assets/pokemon-logo.webp" alt="Pokémon" />
       <p className="start-edition">Collection Edition</p>
       <div className="start-stage">
         <img

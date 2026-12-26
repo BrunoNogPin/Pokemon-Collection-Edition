@@ -1,28 +1,22 @@
 // Ponte entre o launcher e os programas do FullDex (DS, GBA e 3DS). Fica no lugar da SDL2.dll e repassa tudo à original
 // (SDL2_fulldex.dll), menos a leitura de eventos, botões e som. Serve para:
-//   - LAUNCHER_PIPE=<canal>: Start/Esc param o jogo e abrem o menu do launcher, que responde com ordens (ver "command");
+//   - LAUNCHER_PIPE (common.h): Start/Esc param o jogo e abrem o menu do launcher, que responde com ordens (ver "command");
 //   - LAUNCHER_ENGINE=ds|gba|3ds: o que muda em cada um. No GBA, X do controle é o START do jogo;
 //   - LAUNCHER_FULLSCREEN=1 (3DS): aperta F11 assim que o jogo abre;
 //   - LAUNCHER_RESUME=<arquivo> (3DS): volta para esse estado ao abrir;
 //   - LAUNCHER_STATE=<arquivo> (3DS): guarda um estado ao fechar.
 // O programa de 3DS procura OMEGA_NX_SAVESTATE e OMEGA_NX_LOADSTATE ("quadro:arquivo") uma vez por quadro; respondemos na hora.
-// Compilada por electron/shim.cjs com o gcc que vem no próprio FullDex.
-#include <windows.h>
-#include <stdint.h>
-#include <stdio.h>
-#include <stdlib.h>
-#include <string.h>
-#include <wchar.h>
+#include "common.h"
 
 enum { QUIT = 0x100, WINDOW_EVENT = 0x200, KEYDOWN = 0x300, KEYUP = 0x301, TEXT = 0x303, MOUSE_FIRST = 0x400, MOUSE_LAST = 0x403, PADAXIS = 0x650, PADDOWN = 0x651, PADUP = 0x652 };
 enum { SCAN_RETURN = 40, SCAN_ESCAPE = 41, SCAN_F11 = 68 };
 enum { PAD_X = 2, PAD_BACK = 4, PAD_GUIDE = 5, PAD_START = 6, PAD_LSTICK = 7, PAD_RSTICK = 8, PAD_BUTTONS = 15, AXIS_LT = 4 };
+#define HIDDEN 8                 // SDL_WINDOW_HIDDEN
 #define RESUME_FRAME 30          // o jogo já ligou, mas ainda está na tela preta
 #define FRAME_MARGIN 2
 #define SAVE_TIMEOUT_MS 6000
-#define RELEASE_TIMEOUT_MS 800   // espera soltar o botão que fechou o menu
+#define REVEAL_TIMEOUT_MS 10000 // janela sem nenhum quadro
 #define MAX_KEPT 64
-#define MAX_STEPS 64
 #define MAX_PADS 8
 
 typedef union {
@@ -39,10 +33,13 @@ static uint8_t (*real_button)(void *, int);
 static int (*real_queue)(uint32_t, const void *, uint32_t);
 static uint32_t (*real_open)(const char *, int, const void *, void *, int);
 static int32_t (*key_from_scancode)(int32_t);
+static void *(*real_window)(const char *, int, int, int, int, uint32_t);
+static void (*real_present)(void *);
+static void (*real_show)(void *);
+static void (*release_keys)(void);
 static DWORD (WINAPI *real_getenv)(LPCWSTR, LPWSTR, DWORD);
 
 static enum { DS, GBA, N3DS } engine;
-static HANDLE channel = INVALID_HANDLE_VALUE;
 static int menu_wanted, quitting, fullscreen;
 static ULONGLONG menu_after;
 
@@ -52,7 +49,6 @@ static volatile LONG64 frame = -1, save_at, load_at;
 static volatile LONG wanted, paused;
 static DWORD window_thread;
 static ULONGLONG asked_at;
-static void tell(const char *format, ...);
 
 static void ask_state(const wchar_t *file) {
     if (!file[0] || wanted) return;
@@ -108,75 +104,8 @@ static BOOL WINAPI hooked_process(LPCWSTR program, LPWSTR line, LPSECURITY_ATTRI
     return started;
 }
 
-/** Troca uma função do Windows na tabela de importação do programa. */
-static void hook_import(const char *name, void *replacement) {
-    uint8_t *base = (uint8_t *)GetModuleHandleW(NULL);
-    IMAGE_NT_HEADERS *nt = (IMAGE_NT_HEADERS *)(base + ((IMAGE_DOS_HEADER *)base)->e_lfanew);
-    IMAGE_DATA_DIRECTORY dir = nt->OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_IMPORT];
-    for (IMAGE_IMPORT_DESCRIPTOR *lib = (IMAGE_IMPORT_DESCRIPTOR *)(base + dir.VirtualAddress); dir.Size && lib->Name; lib++) {
-        IMAGE_THUNK_DATA *names = (IMAGE_THUNK_DATA *)(base + lib->OriginalFirstThunk);
-        IMAGE_THUNK_DATA *slots = (IMAGE_THUNK_DATA *)(base + lib->FirstThunk);
-        for (; lib->OriginalFirstThunk && names->u1.AddressOfData; names++, slots++) {
-            if (IMAGE_SNAP_BY_ORDINAL(names->u1.Ordinal)) continue;
-            if (strcmp((char *)((IMAGE_IMPORT_BY_NAME *)(base + names->u1.AddressOfData))->Name, name)) continue;
-            DWORD old;
-            if (!VirtualProtect(&slots->u1.Function, sizeof(void *), PAGE_READWRITE, &old)) return;
-            slots->u1.Function = (ULONG_PTR)replacement;
-            VirtualProtect(&slots->u1.Function, sizeof(void *), old, &old);
-        }
-    }
-}
-
-// ---------- Canal com o launcher: uma ordem por linha ----------
-static void tell(const char *format, ...) {
-    char line[1024];
-    va_list args;
-    va_start(args, format);
-    int length = vsnprintf(line, sizeof line - 1, format, args);
-    va_end(args);
-    if (channel == INVALID_HANDLE_VALUE || length < 0 || length > (int)sizeof line - 2) return;
-    line[length++] = '\n';
-    DWORD sent;
-    if (!WriteFile(channel, line, (DWORD)length, &sent, NULL)) { CloseHandle(channel); channel = INVALID_HANDLE_VALUE; }
-}
-
-/** Próxima ordem já recebida, sem esperar. */
-static int next_command(char *line, int size) {
-    static char pending[4096];
-    static int length;
-    for (;;) {
-        char *end = memchr(pending, '\n', length);
-        if (end) {
-            int count = (int)(end - pending);
-            if (count >= size) count = size - 1;
-            memcpy(line, pending, count);
-            line[count] = 0;
-            length -= (int)(end - pending) + 1;
-            memmove(pending, end + 1, length);
-            return 1;
-        }
-        DWORD waiting = 0, got = 0;
-        if (channel == INVALID_HANDLE_VALUE) return 0;
-        if (!PeekNamedPipe(channel, NULL, 0, NULL, &waiting, NULL)) { CloseHandle(channel); channel = INVALID_HANDLE_VALUE; return 0; }
-        if (!waiting || length == sizeof pending) { if (length == sizeof pending) length = 0; return 0; }
-        if (waiting > sizeof pending - length) waiting = sizeof pending - length;
-        if (!ReadFile(channel, pending + length, waiting, &got, NULL) || !got) return 0;
-        length += got;
-    }
-}
-
 // ---------- Teclas apertadas pelo launcher ----------
-typedef struct { int scan, down; DWORD wait; } Step;
-static Step steps[MAX_STEPS];
-static int step_count;
-static ULONGLONG step_at;
 static uint8_t forced[512];
-
-static void add_step(int scan, int down, DWORD wait) {
-    if (scan <= 0 || scan >= 512 || step_count == MAX_STEPS) return;
-    if (!step_count) step_at = GetTickCount64() + wait;
-    steps[step_count++] = (Step){ scan, down, wait };
-}
 
 static void key_event(Event *event, int scan, int down) {
     memset(event, 0, sizeof *event);
@@ -187,10 +116,8 @@ static void key_event(Event *event, int scan, int down) {
 }
 
 static int next_step(Event *event) {
-    if (!step_count || GetTickCount64() < step_at) return 0;
-    Step step = steps[0];
-    memmove(steps, steps + 1, --step_count * sizeof *steps);
-    if (step_count) step_at = GetTickCount64() + steps[0].wait;
+    Step step;
+    if (!take_step(&step)) return 0;
     forced[step.scan] = (uint8_t)step.down;
     key_event(event, step.scan, step.down);
     return 1;
@@ -252,22 +179,8 @@ static void *pads[MAX_PADS];
 static Event kept[MAX_KEPT];
 static int kept_count;
 
-static HWND game_window(void) {
-    static HWND window;
-    if (window && IsWindow(window)) return window;
-    window = NULL;
-    for (HWND next = NULL; (next = FindWindowExW(NULL, next, NULL, NULL));) {
-        DWORD owner;
-        GetWindowThreadProcessId(next, &owner);
-        RECT box;
-        if (owner == GetCurrentProcessId() && IsWindowVisible(next) && GetClientRect(next, &box) && box.right > 100) { window = next; break; }
-    }
-    return window;
-}
-
 static int anything_held(void) {
-    static const int keys[] = { VK_RETURN, VK_ESCAPE, VK_SPACE, VK_BACK, 'X', 'Z', VK_LBUTTON };
-    for (int i = 0; i < (int)(sizeof keys / sizeof *keys); i++) if (GetAsyncKeyState(keys[i]) & 0x8000) return 1;
+    if (key_held()) return 1;
     for (int pad = 0; pad < MAX_PADS && pads[pad]; pad++)
         for (int button = 0; button < PAD_BUTTONS; button++) if (real_button(pads[pad], button)) return 1;
     return 0;
@@ -302,35 +215,16 @@ static int command(char *line) {
     return 0;
 }
 
-/** Volta para a frente. O Windows só aceita o pedido de quem divide a entrada com a janela que está lá. */
-static void take_focus(HWND window) {
-    HWND front = GetForegroundWindow();
-    if (front == window) return;
-    DWORD mine = GetCurrentThreadId(), other = front ? GetWindowThreadProcessId(front, NULL) : 0;
-    int joined = other && other != mine && AttachThreadInput(mine, other, TRUE);
-    SetForegroundWindow(window);
-    SetFocus(window);
-    if (joined) AttachThreadInput(mine, other, FALSE);
-}
-
 /** O jogo fica parado aqui dentro, no meio da leitura de eventos, enquanto o menu do launcher está aberto. */
 static void menu(void) {
     char line[1100];
-    HWND window = game_window();
-    RECT box = { 0 };
-    POINT corner = { 0, 0 };
-    ULONG server = 0;
+    HWND window = own_window();
     menu_wanted = 0;
-    if (!window || channel == INVALID_HANDLE_VALUE) return;
-    GetClientRect(window, &box);
-    ClientToScreen(window, &corner);
-    // Só quem está na frente pode dar a vez a outra janela.
-    if (GetNamedPipeServerProcessId(channel, &server)) AllowSetForegroundWindow(server);
-    tell("menu %ld %ld %ld %ld", corner.x, corner.y, box.right, box.bottom);
+    if (!ask_menu(window)) return;
     int done = 0;
     window_thread = GetCurrentThreadId();
     paused = 1;
-    while (!done && !quitting && channel != INVALID_HANDLE_VALUE) {
+    while (!done && !quitting && linked()) {
         drain();
         while (!done && next_command(line, sizeof line)) done = command(line);
         if (!done) Sleep(8);
@@ -339,13 +233,12 @@ static void menu(void) {
     take_focus(window);
     ULONGLONG start = GetTickCount64();
     do { drain(); Sleep(8); } while (!quitting && GetTickCount64() - start < RELEASE_TIMEOUT_MS && anything_held());
+    release_keys(); // uma tecla solta com o menu na frente ficaria apertada para o jogo, e o próximo Esc seria tomado por repetição
     drain();
     menu_after = GetTickCount64() + 100;
     menu_wanted = 0; // um pedido que chegou com o menu já aberto
     tell("closed");
 }
-
-static int linked(void) { return channel != INVALID_HANDLE_VALUE; }
 
 __declspec(dllexport) const uint8_t *SDL_GetKeyboardState(int *count) {
     static uint8_t keys[512];
@@ -371,11 +264,24 @@ __declspec(dllexport) uint8_t SDL_GameControllerGetButton(void *pad, int button)
     return real_button(pad, button);
 }
 
+__declspec(dllexport) void *SDL_CreateWindow(const char *title, int x, int y, int width, int height, uint32_t flags) {
+    int hide = linked() && !revealed && !(flags & HIDDEN);
+    void *window = real_window(window_title(title), x, y, width, height, hide ? flags | HIDDEN : flags);
+    if (window && hide) { window_opened(); real_show(window); }
+    return window;
+}
+
+__declspec(dllexport) void SDL_RenderPresent(void *renderer) {
+    static int frames;
+    real_present(renderer);
+    if (!revealed && ++frames > 1) reveal();
+}
+
 __declspec(dllexport) int SDL_PollEvent(Event *event) {
-    static int announced;
     char line[1100];
     if (!event) return real_poll(event);
-    if (!announced && game_window()) { announced = 1; take_focus(game_window()); tell("ready"); }
+    // O 3DS desenha em outra linha de execução, sem passar por aqui: valem os quadros dele. Se nada vier, a janela aparece assim mesmo.
+    if (!revealed && (frame > 1 || (own_window() && GetTickCount64() - opened_at > REVEAL_TIMEOUT_MS))) reveal();
     check_state();
     while (next_command(line, sizeof line)) command(line);
     if (menu_wanted && !step_count) menu();
@@ -455,6 +361,10 @@ BOOL WINAPI DllMain(HINSTANCE self, DWORD reason, LPVOID reserved) {
     REAL(real_queue, "SDL_QueueAudio");
     REAL(real_open, "SDL_OpenAudioDevice");
     REAL(key_from_scancode, "SDL_GetKeyFromScancode");
+    REAL(real_window, "SDL_CreateWindow");
+    REAL(real_present, "SDL_RenderPresent");
+    REAL(real_show, "SDL_ShowWindow");
+    REAL(release_keys, "SDL_ResetKeyboard");
     real_getenv = GetEnvironmentVariableW;
     wchar_t text[1024];
     if (GetEnvironmentVariableW(L"LAUNCHER_ENGINE", text, 8)) engine = !wcscmp(text, L"gba") ? GBA : !wcscmp(text, L"3ds") ? N3DS : DS;
@@ -463,12 +373,12 @@ BOOL WINAPI DllMain(HINSTANCE self, DWORD reason, LPVOID reserved) {
     if (GetEnvironmentVariableW(L"LAUNCHER_RESUME", load_file, 1000) >= 1000) load_file[0] = 0;
     load_at = RESUME_FRAME;
     if (GetEnvironmentVariableW(L"LAUNCHER_STATE", state_file, 1000) >= 1000) state_file[0] = 0;
-    DWORD length = GetEnvironmentVariableW(L"LAUNCHER_PIPE", text, 1000);
-    if (length && length < 1000) channel = CreateFileW(text, GENERIC_READ | GENERIC_WRITE, 0, NULL, OPEN_EXISTING, 0, NULL);
+    link_launcher();
+    join_launcher();
     silence("AUTO STATE RESUMED - IN-GAME SAVE KEPT");
     if (engine == N3DS) {
         hook_import("GetEnvironmentVariableW", hooked_getenv);
         hook_import("CreateProcessW", hooked_process);
     }
-    return real_poll && real_keys && real_button && real_queue && real_open && key_from_scancode;
+    return real_poll && real_keys && real_button && real_queue && real_open && key_from_scancode && release_keys && real_window && real_present && real_show;
 }

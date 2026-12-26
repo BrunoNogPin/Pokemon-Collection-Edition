@@ -8,9 +8,10 @@ const ROWS: Record<EngineId, Row[]> = {
   gba: [...FACE, ['START', 'Enter', 2], ['SELECT', 'Backspace', 8], ['L', 'Q', 4], ['R', 'W', 5]],
   ds: [...FACE, ['X', 'S', 2], ['Y', 'A', 3], ['L', 'Q', 4], ['R', 'W', 5], ['START', 'Enter', null], ['SELECT', 'Shift →', 8]],
   '3ds': [...FACE, ['X', 'S', 2], ['Y', 'A', 3], ['L', 'Q', 4], ['R', 'W', 5]],
+  switch: [], // cada programa tem os seus, e o menu dele os mostra e troca
 };
 
-/** Botões dos jogos do FullDex no aparelho em uso. */
+/** Botões do jogo no aparelho em uso. */
 export function engineControls(engine: EngineId, device: Device): { label: string; value: string }[] {
   return ROWS[engine].map(([label, key, pad]) => ({
     label,

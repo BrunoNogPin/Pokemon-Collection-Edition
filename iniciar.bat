@@ -10,6 +10,7 @@ echo.
 set INSTALAR=
 if not exist node_modules\@thenick775\mgba-wasm set INSTALAR=1
 if not exist node_modules\pokesprite-images set INSTALAR=1
+if not exist node_modules\electron\dist\electron.exe set INSTALAR=1
 if defined INSTALAR (
   echo [1/2] Instalando dependencias ...
   call npm install
@@ -21,12 +22,16 @@ if defined INSTALAR (
   )
 )
 
-echo [2/2] Preparando e abrindo o aplicativo...
-echo (Deixe esta janela aberta enquanto usa o launcher.)
-echo.
+echo [2/2] Preparando... esta janela fecha sozinha.
 node scripts\build-savetool.mjs
-call npm start
+call npm run build >nul
+if errorlevel 1 (
+  echo.
+  echo Falha ao preparar o aplicativo.
+  call npm run build
+  pause
+  exit /b 1
+)
 
-echo.
-echo Launcher encerrado.
-pause
+rem O aplicativo abre por conta propria: nenhuma janela preta fica aberta atras dele.
+start "" node_modules\electron\dist\electron.exe .

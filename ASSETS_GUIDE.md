@@ -32,12 +32,12 @@ Assets/_incoming/  →  assets:enhance  →  Assets/_enhanced/  →  assets:stan
 
 | Tipo | Formato | Tamanho | Nome em `public/assets/` |
 | :-- | :-- | :-- | :-- |
-| Logo | PNG ou WebP transparente | largura 1000 px | `<jogo>-logo.png` |
-| Pokémon de capa | PNG transparente | altura 800 px | `<nome>.png` |
-| Treinador | PNG transparente | altura 700 px | `trainer-<nome>.png` |
-| Fundo | JPG qualidade 82 | 1920 × 1080, cortando o excesso | `bg-<região>.jpg` |
+| Logo | PNG ou WebP transparente | largura 1000 px | `<jogo>-logo.webp` |
+| Pokémon de capa | PNG transparente | altura 800 px | `<nome>.webp` |
+| Treinador | PNG transparente | altura 700 px | `trainer-<nome>.webp` |
+| Fundo | JPG qualidade 82 | 1920 × 1080, cortando o excesso | `bg-<região>.webp` |
 
-O `standardize` só reduz; quem amplia é o enhance. O sync corta a sobra transparente de Pokémon e treinadores.
+O `standardize` só reduz; quem amplia é o enhance. O sync corta a sobra transparente de Pokémon e treinadores e converte tudo para WebP.
 
 ## Receitas
 

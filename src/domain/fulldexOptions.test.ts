@@ -33,7 +33,7 @@ describe('opções dos jogos do FullDex', () => {
     writeFileSync(path.join(root, 'settings.cfg'), 'volume=50\n');
     expect(readVolume(emerald())).toBe(50);
     expect(file('settings.cfg')).toBe('volume=100\n');
-    writeVolume(root, 30);
+    writeVolume(emerald(), 30);
     expect(readVolume(emerald())).toBe(30);
   });
 });

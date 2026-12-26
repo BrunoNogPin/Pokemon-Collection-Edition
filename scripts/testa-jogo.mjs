@@ -1,7 +1,7 @@
 // Abre um jogo de verdade pelo launcher e confere abertura, tela cheia, menu de pausa e controle.
 //   node scripts/testa-jogo.mjs <id do jogo> <pasta de trabalho> [configuração de vídeo a mudar]
-// Trabalha numa cópia do launcher, do FullDex e dos saves: nada da pessoa é tocado. A pasta pode ser reaproveitada.
-// O jogo ocupa a tela por cerca de 1 minuto. O controle é simulado só nas telas do launcher; dentro do jogo, só o teclado.
+// Trabalha numa cópia do launcher, do motor e dos saves: nada da pessoa é tocado. A pasta pode ser reaproveitada.
+// O jogo ocupa a tela por cerca de 1 minuto (os de Switch, 3). O controle é simulado só nas telas do launcher; dentro do jogo, só o teclado.
 import { spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import fs from 'node:fs';
@@ -12,6 +12,8 @@ const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const require = createRequire(import.meta.url);
 const { TITLES, dumpState } = require('../electron/n3ds.cjs');
 const { scanRoms } = require('../electron/roms.cjs');
+const recomp = require('../electron/recomp.cjs');
+const { readOptions } = require('../electron/recomp-options.cjs');
 const [gameId, folder] = process.argv.slice(2);
 const group = require('../src/data/catalog.json').groups.find(item => item.games.some(game => game.id === gameId));
 if (!group || !folder) { console.error('Uso: node scripts/testa-jogo.mjs <id do jogo> <pasta de trabalho> [configuração de vídeo a mudar]'); process.exit(2); }
@@ -29,13 +31,31 @@ for (const item of ['dist', 'electron', 'src/data', 'package.json', 'tools/savet
 link('node_modules');
 link('Roms');
 const engine = 'engines/fulldex';
+const switchGame = recomp.GAMES[gameId];
 const titles = path.join(root, engine, 'pokemon-ds-wide', '3ds');
-if (!fs.existsSync(path.join(app, engine))) fs.cpSync(path.join(root, engine), path.join(app, engine), { recursive: true, filter: file => (path.dirname(file) !== titles || path.basename(file) === 'program') && path.basename(file) !== 'ffmusic' });
+if (!switchGame && !fs.existsSync(path.join(app, engine))) fs.cpSync(path.join(root, engine), path.join(app, engine), { recursive: true, filter: file => (path.dirname(file) !== titles || path.basename(file) === 'program') && path.basename(file) !== 'ffmusic' });
 const title = TITLES[gameId];
 if (title && fs.existsSync(path.join(titles, title)) && !fs.existsSync(path.join(app, engine, 'pokemon-ds-wide', '3ds', title))) fs.cpSync(path.join(titles, title), path.join(app, engine, 'pokemon-ds-wide', '3ds', title), { recursive: true });
 fs.rmSync(saves, { recursive: true, force: true });
 fs.mkdirSync(saves);
 for (const name of fs.readdirSync(path.join(root, 'saves'))) if (/\.sav$|^ssrecomp\.cfg$|^firmware\.bin$|^launcher-resume\.json$/.test(name) || name.startsWith(`${gameId}.sav.state.auto-`)) fs.copyFileSync(path.join(root, 'saves', name), path.join(saves, name));
+
+const settings = switchGame && recomp.settingsFile(app, gameId);
+if (switchGame) {
+  const [from, to] = [recomp.dataFolder(root, gameId), recomp.dataFolder(app, gameId)];
+  if (!fs.existsSync(path.join(from, '.launcher-ready'))) { console.error('Este jogo ainda não foi preparado pelo launcher.'); process.exit(2); }
+  const program = path.join('engines', switchGame.engine);
+  if (!fs.existsSync(path.join(app, program))) fs.cpSync(path.join(root, program), path.join(app, program), { recursive: true });
+  fs.mkdirSync(to, { recursive: true });
+  // Os arquivos do jogo são só lidos; o resto (saves, configurações, imagens já preparadas) é copiado.
+  for (const name of fs.readdirSync(from)) {
+    const target = path.join(to, name);
+    if (['extracted', 'games', 'textures'].includes(name)) { if (!fs.existsSync(target)) fs.symlinkSync(path.join(from, name), target, 'junction'); continue; }
+    if (name === 'cache' && fs.existsSync(target)) continue;
+    fs.rmSync(target, { recursive: true, force: true });
+    fs.cpSync(path.join(from, name), target, { recursive: true, preserveTimestamps: true });
+  }
+}
 
 // Começa do Quick Resume da pessoa, para o teste passar pelo mapa e não só pela abertura.
 const states = path.join(engine, 'pokemon-ds-wide', 'states');
@@ -67,7 +87,7 @@ page.setDefaultTimeout(6000);
 const errors = [];
 const watch = target => target.on('pageerror', error => errors.push(error.message));
 watch(page);
-electron.process().stderr.on('data', data => { const text = String(data); if (/^\[(launch|menu|3ds|savetool)\]/m.test(text)) errors.push(text.trim().slice(0, 300)); });
+electron.process().stderr.on('data', data => { const text = String(data); if (/^\[(launch|menu|ponte|switch|3ds|savetool)\]/m.test(text)) errors.push(text.trim().slice(0, 300)); });
 /** Controle de Xbox simulado. */
 const withPad = target => target.evaluate(() => {
   let pressed = -1;
@@ -77,6 +97,84 @@ const withPad = target => target.evaluate(() => {
 });
 const press = async (target, button) => { await target.evaluate(value => window.pressPad(value), button); await target.waitForTimeout(110); await target.evaluate(() => window.pressPad(-1)); await target.waitForTimeout(140); };
 const until = async (test, timeout) => { for (const end = Date.now() + timeout; Date.now() < end; await page.waitForTimeout(150)) if (await test()) return true; return false; };
+
+const launcherShown = () => electron.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().some(item => item.isVisible() && !item.isMinimized() && item.webContents.getURL().includes('index.html')));
+const overlayShown = () => electron.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().some(item => item.isVisible() && item.webContents.getURL().endsWith('#overlay')));
+/** Segundos de processador que o jogo gastou em 1,5 s: quase nada quando está parado. */
+const effort = () => Number(powershell(`${IN_FRONT}$g=Get-Process|?{${inApp.replaceAll('$p.', '$_.')}}|Select -First 1;$a=$g.TotalProcessorTime.TotalSeconds;Start-Sleep -Milliseconds 1500;$g.Refresh();($g.TotalProcessorTime.TotalSeconds-$a).ToString([Globalization.CultureInfo]::InvariantCulture)`));
+const optionNow = id => readOptions({ engine: switchGame.engine, settings }).find(option => option.id === id).value;
+
+/** Jogos de Switch: abertura sem janelas intermediárias, pausa, configurações na hora, reinício e fechamento. */
+async function testSwitch(menu) {
+  const START_MS = 240_000;
+  const began = Date.now();
+  await page.waitForTimeout(4000);
+  check('launcher segura a tela de carregamento', await launcherShown() && !gameInFront());
+  check('jogo aparece na frente', await until(gameInFront, START_MS), `${Math.round((Date.now() - began) / 1000)} s`);
+  check('launcher sai de cena', await until(async () => !await launcherShown(), 2000));
+  await page.waitForTimeout(6000);
+  photo('aberto');
+  const busy = effort();
+  const pressed = escape();
+  check('Esc abre o menu do launcher', await until(overlayShown, 5000), pressed);
+  await withPad(menu);
+  await menu.waitForTimeout(1200);
+  const paused = effort();
+  check('jogo parado com o menu aberto', paused < Math.max(0.15, busy / 4), `${busy} s de processador jogando, ${paused} s parado`);
+  photo('menu', true);
+  const click = async (...ids) => { for (const id of ids) { await menu.locator(`[data-item="${id}"]`).click(); await menu.waitForTimeout(400); } };
+  for (const id of ['bag', 'boxes', 'dex']) {
+    if (await menu.locator(`[data-item="${id}"]`).getAttribute('aria-disabled') === 'true') { console.log(`--    ${id} indisponível (sem jogo salvo?)`); continue; }
+    await click(id);
+    check(`${id} abre`, await until(() => menu.getByTestId(id).isVisible(), 3000));
+    photo(id, true);
+    await press(menu, 1);
+  }
+  await click('settings');
+  for (const name of ['graficos', 'video', 'jogo', 'controles', 'avancado']) { photo(name, true); await press(menu, 5); await menu.waitForTimeout(300); }
+  const before = optionNow('sharpening');
+  await click('sharpening');
+  check('mudança gravada', await until(() => optionNow('sharpening') !== before, 2000), `${before} → ${optionNow('sharpening')}`);
+  const log = path.join(recomp.dataFolder(app, gameId), 'logs', 'launcher.log');
+  const reloads = () => (fs.readFileSync(log, 'latin1').match(/\[settings\] loaded/g) ?? []).length;
+  check('jogo releu as configurações', await until(() => reloads() > 1, 2000), `${reloads()} leituras`);
+  await press(menu, 1);
+  await click('resume');
+  check('volta ao jogo', await until(async () => !await overlayShown(), 3000) && await until(gameInFront, 3000));
+  await page.waitForTimeout(1500);
+  check('jogo voltou a rodar', effort() > paused);
+  photo('voltou');
+  escape();
+  await until(overlayShown, 5000);
+  await page.waitForTimeout(600);
+  await click('settings');
+  await press(menu, 4);
+  await click('open-advanced');
+  await page.waitForTimeout(1500);
+  photo('menu-do-programa');
+  escape();
+  await page.waitForTimeout(800);
+  escape();
+  check('menu abre de novo', await until(overlayShown, 5000));
+  await page.waitForTimeout(600);
+  await click('restart', 'confirm-restart');
+  await page.waitForTimeout(5000);
+  photo('reiniciando', true);
+  check('tela de espera cobre a área de trabalho ao reiniciar', await overlayShown() || gameInFront());
+  check('jogo reinicia sem mostrar o launcher', !await launcherShown() && await until(async () => !await overlayShown() && gameInFront(), START_MS) && running() === 1);
+  check('mudança continua depois de reiniciar', optionNow('sharpening') !== before);
+  await page.waitForTimeout(3000);
+  escape();
+  check('menu abre depois de reiniciar', await until(overlayShown, 5000));
+  await page.waitForTimeout(600);
+  await click('quit');
+  const closing = Date.now();
+  await click('confirm-quit').catch(() => {});
+  check('launcher aparece ao fechar', await until(launcherShown, 3000), `${Date.now() - closing} ms`);
+  check('nenhum jogo ficou aberto', await until(() => running() === 0, 15_000));
+  await page.waitForTimeout(700);
+  await shot(page, 'fechado');
+}
 
 try {
   await page.waitForLoadState();
@@ -99,6 +197,7 @@ try {
   watch(menu);
   menu.setDefaultTimeout(5000);
   const overlay = menu.url().endsWith('#overlay');
+  if (switchGame) { await testSwitch(menu); throw null; }
   await page.waitForTimeout(overlay ? 3000 : 4000);
   const menuShown = () => electron.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().some(item => item.isVisible() && item.webContents.getURL().endsWith('#overlay')));
   if (overlay) {
@@ -121,7 +220,7 @@ try {
     await menu.waitForTimeout(2500);
     return (await team.innerText()).replaceAll('\n', ' ');
   };
-  const escapeToMenu = async () => { escape(); const shown = await until(menuShown, 5000); await page.waitForTimeout(1200); return shown; };
+  const escapeToMenu = async () => { const pressed = escape(); const shown = await until(menuShown, 5000); if (!shown) console.log(`--    Esc sem resposta: ${pressed || 'a tecla não foi enviada'}`); await page.waitForTimeout(1200); return shown; };
   let here = await area();
   check('RB mostra os Pokémon da área', await team.getAttribute('data-tab') === 'here');
   // Na abertura ainda não há lugar nem mapa atrás do menu: entra na partida salva antes de seguir.
@@ -194,12 +293,12 @@ try {
   await press(menu, 13);
   if (await active() !== 'confirm-quit') await menu.locator('[data-item=confirm-quit]').hover();
   await press(menu, 0).catch(() => {}); // a janela do jogo pode fechar antes de o botão ser solto
-  check('jogo fecha e o launcher volta', await until(() => electron.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().length === 1 && !BrowserWindow.getAllWindows()[0].isMinimized()), 15_000));
+  check('jogo fecha e o launcher volta', await until(async () => await launcherShown() && await electron.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().length === 1), 15_000));
   if (overlay) check('nenhum jogo ficou aberto', await until(() => running() === 0, 5000));
   await page.waitForTimeout(700);
   check('Quick Resume oferecido', /continuar/i.test(await page.locator('.play-button').innerText()));
 } catch (error) {
-  check('teste completo', false, error.message.split('\n')[0]);
+  if (error) check('teste completo', false, error.message.split('\n')[0]);
 }
 check('sem erros internos', errors.length === 0, errors.join(' | '));
 await electron.evaluate(({ app: instance }) => instance.exit(0)).catch(() => {});

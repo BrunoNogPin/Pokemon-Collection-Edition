@@ -30,13 +30,25 @@ export interface PlayerBridge {
   onFlush: (listener: () => void) => () => void;
 }
 
-/** Motor do FullDex em uso. */
-export type EngineId = 'ds' | 'gba' | '3ds';
+/** Motor em uso: os três do FullDex e os jogos de Switch. */
+export type EngineId = 'ds' | 'gba' | '3ds' | 'switch';
+export type OptionPage = 'graphics' | 'video' | 'gameplay' | 'controls';
 export interface OverlayInfo { title: string; gameId: string; engine: EngineId; language: Language }
-export interface EngineOption { id: string; page: 'video' | 'gameplay'; values: string[]; value: string; /** O que vale no jogo aberto. */ saved: string }
+export interface EngineOption {
+  id: string;
+  page: OptionPage;
+  values: string[];
+  value: string;
+  /** O que vale no jogo aberto. */
+  saved: string;
+  /** Nome de cada valor: um texto do i18n ou o próprio texto a mostrar. */
+  labels?: string[];
+  /** Quando a mudança passa a valer, se não for na hora. */
+  note?: string;
+}
 export interface EngineCheat { id: string; on: boolean; buttons: string | null }
 
-/** API do menu que aparece sobre os jogos do FullDex, exposta por electron/overlay-preload.cjs. */
+/** API do menu que aparece sobre os jogos do FullDex e de Switch, exposta por electron/overlay-preload.cjs. */
 export interface OverlayBridge {
   info: () => Promise<OverlayInfo | null>;
   act: (name: string, value?: unknown) => Promise<void>;

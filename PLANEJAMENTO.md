@@ -6,7 +6,7 @@
 
 ## Como rodar
 
-- `iniciar.bat` (ou `npm start`): compila e abre o aplicativo de desktop. Precisa de Node.js.
+- `iniciar.bat` (ou `npm start`): compila e abre o aplicativo de desktop. Precisa de Node.js. A janela preta do `iniciar.bat` se fecha sozinha.
 - `npm test` · `npm run test:e2e` · `npm run test:desktop`
 - ROMs: pasta `Roms/` (reconhecidas pelo cabeçalho) ou escolhidas em Configurações (F1).
 
@@ -59,9 +59,14 @@ Salvar/Carregar estado, Avançar rápido, Cheats, Configurações, Reiniciar e F
 Visual inspirado no de Scarlet/Violet (aprovado por prévias em 24/12/2026): o jogo parado aparece no meio, à esquerda fica a equipe e LB/RB (Q/E)
 alternam com os Pokémon da área; ← entra nos cartões e A abre a ficha. A ficha tem dois cartões, Resumo (experiência, treinador, bola, encontro e natureza) e Batalha (atributos, habilidade e golpes com PP): LB/RB trocam de cartão e ↑↓ de Pokémon. Nas Caixas, onde LB/RB trocam a caixa, quem alterna os cartões é o A. O texto das habilidades é nosso (`src/data/abilities.json`, até a 7ª geração, nos quatro idiomas); os nomes de golpes, naturezas e habilidades vêm da PKHeX, que não tem português.
 
-- **Ponte (`electron/shim.c` + `shim.cjs`):** o launcher compila, com o gcc que vem no FullDex, uma `SDL2.dll` que repassa tudo à original
-  (`SDL2_fulldex.dll`). Ao abrir o menu, ela para o jogo e avisa o launcher por um pipe; o menu é uma janela por cima (`electron/overlay.cjs`).
-  Se a compilação falhar, o jogo abre com o menu do FullDex. Reinstalar o FullDex não exige nada: ela é refeita na abertura seguinte.
+- **Ponte (`electron/shim/`, instalada por `shim.cjs`):** uma DLL nossa no lugar da SDL de cada motor, que repassa tudo à original, guardada ao lado:
+  `SDL2.dll` nos do FullDex, `SDL3.dll` nos recompilados de Switch. Ao abrir o menu, ela para o jogo e avisa o launcher por um pipe; o menu é uma
+  janela por cima (`electron/overlay.cjs`). As duas vêm prontas no repositório: depois de mexer no código, `node scripts/build-shim.mjs` (usa o gcc
+  do FullDex) as refaz, e um teste acusa se alguém esquecer. Sem a ponte, o jogo abre com o menu do próprio programa. Se o motor for
+  reinstalado ou atualizado, ela volta na abertura seguinte.
+- **Uma janela só:** o launcher fica na tela de carregamento até o jogo ter imagem, some, e volta antes de o jogo fechar. A janela do jogo nasce
+  escondida e usa o nome, o ícone e o lugar do launcher na barra de tarefas. Azahar, melonDS e emuladores escolhidos à mão não têm ponte: neles o
+  launcher ainda se minimiza depois de 3 segundos.
 - **Botões no GBA:** Start e Esc abrem o menu; o START do jogo é X no Xbox, □ no PlayStation, Enter no teclado.
 - **Configurações e trapaças do FullDex** (`electron/fulldex-options.cjs`): ele só as lê ao abrir. Ao fechar o menu, o jogo fecha e reabre no mesmo
   ponto (cerca de 1 segundo). O volume muda na hora e fica em `saves/launcher-options.json`.
@@ -209,7 +214,7 @@ tela de toque, o analógico direito move um cursor e o gatilho esquerdo toca.
 - Abertura: qualquer tecla (menos F11), clique ou botão do controle passa cada tela; não há mais o botão Pular.
 - Seleção de jogos: brilho na cor da versão, Pokémon flutuando e linha do tempo com miniaturas.
 - Som ao navegar: sintetizado em `src/domain/audio.ts`.
-- Com um jogo aberto, o launcher se minimiza e não reage a teclado, controle ou mouse até o jogo fechar.
+- Com um jogo aberto, o launcher sai da tela e não reage a teclado, controle ou mouse até o jogo fechar.
 - Tamanho da interface: Configurações → Tela, ou Ctrl + / Ctrl − / Ctrl 0 (60% a 160%).
 - A música toca só na seleção de jogos (não na abertura nem no Start) e para com um jogo aberto.
 - Música de fundo: arquivos do próprio usuário em `music/` (fora do Git; o projeto não distribui trilhas).
@@ -227,8 +232,8 @@ commit novo (mesmo já apagado), arquivo acima de 50 MB e alteração sem commit
 
 ## Artes de personagens
 
-`scripts/sync-assets.mjs` corta a sobra transparente de Pokémon e treinadores ao copiar para
-`public/assets`, para centralizar e manter a escala. Em 24/12/2026 os recortes de Gold (partes brancas furadas), Lucas e Hilbert (contorno
+`scripts/sync-assets.mjs` corta a sobra transparente de Pokémon e treinadores, para centralizar e manter a escala, e gera em `public/assets`
+versões WebP de até 1600 pixels (16 MB no total; eram 104 MB em 25/12/2026). Os originais não mudam. Em 24/12/2026 os recortes de Gold (partes brancas furadas), Lucas e Hilbert (contorno
 branco) foram refeitos em `Assets/_standard/trainers`; as versões antigas estão no histórico do Git.
 
 ## Código
@@ -286,7 +291,11 @@ O launcher baixa só o programa, do release oficial e com SHA-256 fixado; o jogo
 - **Preparo único:** 10 a 40 minutos e de 6 a 18 GB por jogo (com `.nup` em Let's Go, Arceus, Sword e Shield, até o dobro durante o preparo), em `engines/recomp-data/<jogo>/`. Refeito se a cópia ou o motor mudar.
 - **Save:** `saves/<jogo>.sav`, sincronizado com a pasta do jogo antes de abrir e depois de fechar (vale o mais novo; o outro vai para
   `saves/backups/launcher/`). Card, Pokédex e Bank funcionam como nos demais.
-- **Menu:** o do próprio recompilado (F1). Sem o menu de pausa do launcher nem Quick Resume.
+- **Menu de pausa:** o mesmo dos outros jogos, com Start (toque), Esc ou o botão Guia. Segurar o Start por um instante aperta o + do jogo.
+  Equipe, mochila, caixas e Pokédex são do último save. Sem estados salvos, avanço rápido, trapaças nem Quick Resume. Reiniciar fecha e reabre o jogo.
+- **Configurações do recompilado no menu** (`electron/recomp-options.cjs`): Gráficos, Vídeo e som, Jogabilidade e Controles, com as opções que cada um dos
+  cinco programas tem. Vão para o `larecomp.ini` e valem na hora; as que pedem reabertura avisam na tela. Trocar botões, mods e o resto
+  continuam no menu do programa, em Opções avançadas.
 - **Registro para diagnóstico:** `engines/recomp-data/<jogo>/logs/launcher.log`.
 - **Programas que se reabrem:** Let's Go, Arceus e Sword/Shield às vezes acham ocupado o endereço de memória de que precisam (no Arceus, 5 de
   40 aberturas) e se reabririam num processo solto. O launcher impede isso com `LARECOMP_REEXEC=20` e tenta de novo ele mesmo. No Arceus, a
@@ -297,7 +306,8 @@ O launcher baixa só o programa, do release oficial e com SHA-256 fixado; o jogo
   extraído pelo `nup.cjs` ficou idêntico ao que o `zaimport` extrai.
 - **Primeiro jogo de Switch rodando (25/12/2026):** Z-A 2.0.1 com a DLC, na RTX 2060: montagem em 15 minutos, primeira abertura com cerca de 2 minutos
   de preparo dos efeitos gráficos, 30 quadros estáveis do menu até a estação de Lumiose. O save automático voltou para fora do jogo e o card o leu.
-  **Ainda não testado:** os outros sete jogos com uma cópia real, partidas longas de Z-A e a DLC em Sword e Shield.
+  O menu de pausa, as configurações, o reinício e o fechamento foram conferidos nele com `scripts/testa-jogo.mjs`.
+  **Ainda não testado:** os outros sete jogos com uma cópia real (neles, a ponte e as opções foram conferidas só pelo código dos programas), partidas longas de Z-A e a DLC em Sword e Shield.
 - **Maturidade, segundo os autores:** Shield nunca foi testado e ninguém terminou Sword no SwSh Recomp; o PL:A Recomp para Windows só foi testado no Wine.
 - O ZA Recomp não dá suporte a launchers de terceiros: antes de relatar um erro lá, repetir abrindo o `lasrecomp.exe` direto.
 
@@ -321,4 +331,4 @@ Brilliant Diamond e Shining Pearl não têm recompilado para Windows: `sanixmon/
 1. Testar o menu de pausa com o controle físico, principalmente o X como START no Emerald e no FireRed.
 2. Testar em batalha as trapaças ainda sem teste no jogo, e as da 2ª geração.
 3. Testar X, Y, Omega Ruby e Alpha Sapphire quando houver ROM.
-4. Switch: abrir com uma cópia de verdade cada um dos oito jogos recompilados, começando por Scarlet, Violet ou Z-A.
+4. Switch: abrir com uma cópia de verdade os outros sete jogos recompilados, conferindo o menu de pausa e as configurações de cada um.

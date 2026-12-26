@@ -4,7 +4,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import sharp from 'sharp';
 
-// Copia as artes de Assets/_standard/ para public/assets/, com o nome que o código usa.
+// Prepara as artes de Assets/_standard/ em public/assets/, com o nome que o código usa, em WebP e no tamanho que a tela aproveita.
+// Os originais ficam como estão.
 const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const assetsDir = path.join(root, 'public', 'assets');
 await mkdir(assetsDir, { recursive: true });
@@ -12,141 +13,156 @@ await mkdir(assetsDir, { recursive: true });
 /** [origem em Assets/_standard, destino em public/assets] */
 const assets = [
   // Itens de menu — abertura e Start
-  ['itens-menu/developer-logo.png', 'developer.png'],
-  ['itens-menu/pokemon-logo.png', 'pokemon-logo.png'],
-  ['itens-menu/anniversary.png', 'anniversary.png'],
-  ['trainers/red.png', 'start-red.png'],
+  ['itens-menu/developer-logo.png', 'developer.webp'],
+  ['itens-menu/pokemon-logo.png', 'pokemon-logo.webp'],
+  ['itens-menu/anniversary.png', 'anniversary.webp'],
+  ['trainers/red.png', 'start-red.webp'],
 
   // Logos de versão — Kanto
-  ['logo/red-version.png', 'red-version-logo.png'],
-  ['logo/green-version-logo.png', 'green-version-logo.png'],
-  ['logo/blue-version.png', 'blue-version-logo.png'],
-  ['logo/yellow-version.png', 'yellow-version-logo.png'],
+  ['logo/red-version.png', 'red-version-logo.webp'],
+  ['logo/green-version-logo.png', 'green-version-logo.webp'],
+  ['logo/blue-version.png', 'blue-version-logo.webp'],
+  ['logo/yellow-version.png', 'yellow-version-logo.webp'],
 
   // Mascotes — Kanto
-  ['mascote/charizard.png', 'charizard.png'],
-  ['mascote/venusaur.png', 'venusaur.png'],
-  ['mascote/blastoise.png', 'blastoise.png'],
-  ['mascote/pikachu.png', 'pikachu.png'],
+  ['mascote/charizard.png', 'charizard.webp'],
+  ['mascote/venusaur.png', 'venusaur.webp'],
+  ['mascote/blastoise.png', 'blastoise.webp'],
+  ['mascote/pikachu.png', 'pikachu.webp'],
 
   // Logos — demais regiões
-  ['logo/diamond-logo.png', 'diamond-logo.png'],
-  ['logo/pearl-logo.png', 'pearl-logo.png'],
-  ['logo/brilliant-diamond-logo.png', 'brilliant-diamond-logo.png'],
-  ['logo/shining-pearl-logo.png', 'shining-pearl-logo.png'],
+  ['logo/diamond-logo.png', 'diamond-logo.webp'],
+  ['logo/pearl-logo.png', 'pearl-logo.webp'],
+  ['logo/brilliant-diamond-logo.png', 'brilliant-diamond-logo.webp'],
+  ['logo/shining-pearl-logo.png', 'shining-pearl-logo.webp'],
   ['logo/black-logo.webp', 'black-logo.webp'],
   ['logo/white-logo.webp', 'white-logo.webp'],
-  ['logo/black2-logo.png', 'black2-logo.png'],
-  ['logo/white2-logo.png', 'white2-logo.png'],
-  ['logo/x-logo.png', 'x-logo.png'],
-  ['logo/y-logo.png', 'y-logo.png'],
-  ['logo/sword-logo.png', 'sword-logo.png'],
-  ['logo/shield-logo.png', 'shield-logo.png'],
+  ['logo/black2-logo.png', 'black2-logo.webp'],
+  ['logo/white2-logo.png', 'white2-logo.webp'],
+  ['logo/x-logo.png', 'x-logo.webp'],
+  ['logo/y-logo.png', 'y-logo.webp'],
+  ['logo/sword-logo.png', 'sword-logo.webp'],
+  ['logo/shield-logo.png', 'shield-logo.webp'],
   ['logo/sun-logo.webp', 'sun-logo.webp'],
   ['logo/moon-logo.webp', 'moon-logo.webp'],
-  ['logo/pokemon-ultra-sun-logo.png', 'ultra-sun-logo.png'],
-  ['logo/pokemon-ultra-moon-logo.png', 'ultra-moon-logo.png'],
+  ['logo/pokemon-ultra-sun-logo.png', 'ultra-sun-logo.webp'],
+  ['logo/pokemon-ultra-moon-logo.png', 'ultra-moon-logo.webp'],
   ['logo/lets-go-pikachu-logo.webp', 'lets-go-pikachu-logo.webp'],
   ['logo/lets-go-eevee-logo.webp', 'lets-go-eevee-logo.webp'],
   ['logo/legends-arceus-logo.webp', 'legends-arceus-logo.webp'],
-  ['logo/scarlet-logo.png', 'scarlet-logo.png'],
-  ['logo/violet-logo.png', 'violet-logo.png'],
+  ['logo/scarlet-logo.png', 'scarlet-logo.webp'],
+  ['logo/violet-logo.png', 'violet-logo.webp'],
 
   // Logos — segunda leva
-  ['logo/pokemongoldlogo-logo.png', 'gold-logo.png'],
-  ['logo/silverlogo-logo.png', 'silver-logo.png'],
-  ['logo/pokemon-crystal-version-logo-logo.png', 'crystal-logo.png'],
-  ['logo/pokemon-ruby-logo.png', 'ruby-logo.png'],
-  ['logo/pokemon-sapphire-version-logo-logo.png', 'sapphire-logo.png'],
-  ['logo/pokemon-firered-logo.png', 'firered-logo.png'],
-  ['logo/pokemon-leafgreen-logo.png', 'leafgreen-logo.png'],
-  ['logo/pokemon-emerald-logo.png', 'emerald-logo.png'],
-  ['logo/pokemon-platinum-logo.png', 'platinum-logo.png'],
-  ['logo/pokemon-heart-gold-logo-logo.png', 'heartgold-logo.png'],
-  ['logo/hgss-logo-ss-us-logo.png', 'soulsilver-logo.png'],
-  ['logo/pokemon-omega-ruby-logo.png', 'omega-ruby-logo.png'],
-  ['logo/pokemon-alpha-sapphire-logo.png', 'alpha-sapphire-logo.png'],
+  ['logo/pokemongoldlogo-logo.png', 'gold-logo.webp'],
+  ['logo/silverlogo-logo.png', 'silver-logo.webp'],
+  ['logo/pokemon-crystal-version-logo-logo.png', 'crystal-logo.webp'],
+  ['logo/pokemon-ruby-logo.png', 'ruby-logo.webp'],
+  ['logo/pokemon-sapphire-version-logo-logo.png', 'sapphire-logo.webp'],
+  ['logo/pokemon-firered-logo.png', 'firered-logo.webp'],
+  ['logo/pokemon-leafgreen-logo.png', 'leafgreen-logo.webp'],
+  ['logo/pokemon-emerald-logo.png', 'emerald-logo.webp'],
+  ['logo/pokemon-platinum-logo.png', 'platinum-logo.webp'],
+  ['logo/pokemon-heart-gold-logo-logo.png', 'heartgold-logo.webp'],
+  ['logo/hgss-logo-ss-us-logo.png', 'soulsilver-logo.webp'],
+  ['logo/pokemon-omega-ruby-logo.png', 'omega-ruby-logo.webp'],
+  ['logo/pokemon-alpha-sapphire-logo.png', 'alpha-sapphire-logo.webp'],
 
   // Mascotes — demais regiões
-  ['mascote/ho-oh.png', 'ho-oh.png'],
-  ['mascote/lugia.png', 'lugia.png'],
-  ['mascote/suicune.png', 'suicune.png'],
-  ['mascote/groudon.png', 'groudon.png'],
-  ['mascote/kyogre.png', 'kyogre.png'],
-  ['mascote/groudon-primal.png', 'groudon-primal.png'],
-  ['mascote/kyogre-primal.png', 'kyogre-primal.png'],
-  ['mascote/rayquaza.png', 'rayquaza.png'],
-  ['mascote/dialga.png', 'dialga.png'],
-  ['mascote/dialga-bd.png', 'dialga-bd.png'],
-  ['mascote/palkia.png', 'palkia.png'],
-  ['mascote/palkia-sp.png', 'palkia-sp.png'],
-  ['mascote/giratina.png', 'giratina.png'],
-  ['mascote/reshiram.png', 'reshiram.png'],
-  ['mascote/zekrom.png', 'zekrom.png'],
-  ['mascote/kyurem-black.png', 'kyurem-black.png'],
-  ['mascote/kyurem-white.png', 'kyurem-white.png'],
-  ['mascote/xerneas.png', 'xerneas.png'],
-  ['mascote/yveltal.png', 'yveltal.png'],
-  ['mascote/solgaleo.png', 'solgaleo.png'],
-  ['mascote/lunala.png', 'lunala.png'],
-  ['mascote/necrozma-sun.png', 'necrozma-sun.png'],
-  ['mascote/necrozma-moon.png', 'necrozma-moon.png'],
-  ['mascote/eevee.png', 'eevee.png'],
-  ['mascote/pikachu-letsgo.png', 'pikachu-letsgo.png'],
-  ['mascote/zacian.png', 'zacian.png'],
-  ['mascote/zamazenta.png', 'zamazenta.png'],
+  ['mascote/ho-oh.png', 'ho-oh.webp'],
+  ['mascote/lugia.png', 'lugia.webp'],
+  ['mascote/suicune.png', 'suicune.webp'],
+  ['mascote/groudon.png', 'groudon.webp'],
+  ['mascote/kyogre.png', 'kyogre.webp'],
+  ['mascote/groudon-primal.png', 'groudon-primal.webp'],
+  ['mascote/kyogre-primal.png', 'kyogre-primal.webp'],
+  ['mascote/rayquaza.png', 'rayquaza.webp'],
+  ['mascote/dialga.png', 'dialga.webp'],
+  ['mascote/dialga-bd.png', 'dialga-bd.webp'],
+  ['mascote/palkia.png', 'palkia.webp'],
+  ['mascote/palkia-sp.png', 'palkia-sp.webp'],
+  ['mascote/giratina.png', 'giratina.webp'],
+  ['mascote/reshiram.png', 'reshiram.webp'],
+  ['mascote/zekrom.png', 'zekrom.webp'],
+  ['mascote/kyurem-black.png', 'kyurem-black.webp'],
+  ['mascote/kyurem-white.png', 'kyurem-white.webp'],
+  ['mascote/xerneas.png', 'xerneas.webp'],
+  ['mascote/yveltal.png', 'yveltal.webp'],
+  ['mascote/solgaleo.png', 'solgaleo.webp'],
+  ['mascote/lunala.png', 'lunala.webp'],
+  ['mascote/necrozma-sun.png', 'necrozma-sun.webp'],
+  ['mascote/necrozma-moon.png', 'necrozma-moon.webp'],
+  ['mascote/eevee.png', 'eevee.webp'],
+  ['mascote/pikachu-letsgo.png', 'pikachu-letsgo.webp'],
+  ['mascote/zacian.png', 'zacian.webp'],
+  ['mascote/zamazenta.png', 'zamazenta.webp'],
   // Apesar do nome, é o mascote Arceus (o standardize dá "-logo" a tudo que tem "pokemon" no nome).
-  ['mascote/pokemon-arceus-logo.png', 'arceus.png'],
-  ['mascote/koraidon.png', 'koraidon.png'],
-  ['mascote/miraidon.png', 'miraidon.png'],
-  ['mascote/zygarde.png', 'zygarde.png'],
-  ['logo/pokemon-legends-za-logo.png', 'legends-za-logo.png'],
+  ['mascote/pokemon-arceus-logo.png', 'arceus.webp'],
+  ['mascote/koraidon.png', 'koraidon.webp'],
+  ['mascote/miraidon.png', 'miraidon.webp'],
+  ['mascote/zygarde.png', 'zygarde.webp'],
+  ['logo/pokemon-legends-za-logo.png', 'legends-za-logo.webp'],
   // FireRed e LeafGreen
-  ['mascote/charizard-firered.png', 'charizard-firered.png'],
-  ['mascote/venusaur-leafgreen.png', 'venusaur-leafgreen.png'],
+  ['mascote/charizard-firered.png', 'charizard-firered.webp'],
+  ['mascote/venusaur-leafgreen.png', 'venusaur-leafgreen.webp'],
   // HeartGold e SoulSilver
-  ['mascote/ho-oh-hg.png', 'ho-oh-hg.png'],
-  ['mascote/lugia-ss.png', 'lugia-ss.png'],
+  ['mascote/ho-oh-hg.png', 'ho-oh-hg.webp'],
+  ['mascote/lugia-ss.png', 'lugia-ss.webp'],
 
   // Protagonistas do Start (carrossel por geração)
-  ['trainers/gold-trainer.png', 'trainer-gold.png'],
-  ['trainers/brendan-trainer.png', 'trainer-brendan.png'],
-  ['trainers/lucas-trainer.png', 'trainer-lucas.png'],
-  ['trainers/hilbert-trainer.png', 'trainer-hilbert.png'],
-  ['trainers/x-trainer-trainer.png', 'trainer-calem.png'],
-  ['trainers/elio-trainer.png', 'trainer-elio.png'],
-  ['trainers/sword-trainer.png', 'trainer-victor.png'],
-  ['trainers/florian-scarlet-trainer.png', 'trainer-florian.png'],
+  ['trainers/gold-trainer.png', 'trainer-gold.webp'],
+  ['trainers/brendan-trainer.png', 'trainer-brendan.webp'],
+  ['trainers/lucas-trainer.png', 'trainer-lucas.webp'],
+  ['trainers/hilbert-trainer.png', 'trainer-hilbert.webp'],
+  ['trainers/x-trainer-trainer.png', 'trainer-calem.webp'],
+  ['trainers/elio-trainer.png', 'trainer-elio.webp'],
+  ['trainers/sword-trainer.png', 'trainer-victor.webp'],
+  ['trainers/florian-scarlet-trainer.png', 'trainer-florian.webp'],
 
   // Fundos por região
-  ['background/bg-kanto-rgb-frlg.jpg', 'bg-kanto-rgb-frlg.jpg'],
-  ['background/bg-kanto-lgpe.jpg', 'bg-kanto-lgpe.jpg'],
-  ['background/bg-johto.jpg', 'bg-johto.jpg'],
-  ['background/bg-hoenn.jpg', 'bg-hoenn.jpg'],
-  ['background/bg-sinnoh.jpg', 'bg-sinnoh.jpg'],
-  ['background/bg-unova.jpg', 'bg-unova.jpg'],
-  ['background/bg-kalos.jpg', 'bg-kalos.jpg'],
-  ['background/bg-kalos-za.jpg', 'bg-kalos-za.jpg'],
-  ['background/bg-alola.jpg', 'bg-alola.jpg'],
-  ['background/bg-galar.jpg', 'bg-galar.jpg'],
-  ['background/bg-hisui.jpg', 'bg-hisui.jpg'],
-  ['background/bg-paldea.jpg', 'bg-paldea.jpg'],
+  ['background/bg-kanto-rgb-frlg.jpg', 'bg-kanto-rgb-frlg.webp'],
+  ['background/bg-kanto-lgpe.jpg', 'bg-kanto-lgpe.webp'],
+  ['background/bg-johto.jpg', 'bg-johto.webp'],
+  ['background/bg-hoenn.jpg', 'bg-hoenn.webp'],
+  ['background/bg-sinnoh.jpg', 'bg-sinnoh.webp'],
+  ['background/bg-unova.jpg', 'bg-unova.webp'],
+  ['background/bg-kalos.jpg', 'bg-kalos.webp'],
+  ['background/bg-kalos-za.jpg', 'bg-kalos-za.webp'],
+  ['background/bg-alola.jpg', 'bg-alola.webp'],
+  ['background/bg-galar.jpg', 'bg-galar.webp'],
+  ['background/bg-hisui.jpg', 'bg-hisui.webp'],
+  ['background/bg-paldea.jpg', 'bg-paldea.webp'],
 ];
 
-for (const [source, destination] of assets) {
+/** Maior lado de um Pokémon ou logo: enche uma tela 4K na altura em que aparecem. Os fundos ficam inteiros. */
+const MAX_SIDE = 1600;
+/** As menores (pixel art, logos simples) não perdem nada; nas outras a diferença não se vê. */
+const LOSSLESS_BYTES = 300 * 1024;
+
+async function prepare([source, destination]) {
   const from = path.join(root, 'Assets', '_standard', source);
   const to = path.join(assetsDir, destination);
   // A cópia fica com a data da origem: datas iguais, nada a refazer.
-  const { atime, mtime, mtimeMs } = await stat(from);
+  const { atime, mtime, mtimeMs, size } = await stat(from);
   const done = await stat(to).catch(() => null);
-  if (done && Math.abs(done.mtimeMs - mtimeMs) < 2) continue;
+  if (done && Math.abs(done.mtimeMs - mtimeMs) < 2) return;
   // Pokémon e treinadores: corta a sobra transparente para todos centralizarem e terem a mesma escala.
-  if (/^(mascote|trainers)\//.test(source)) await trimTransparency(from, to);
-  else await copyFile(from, to);
+  const isArt = /^(mascote|trainers)\//.test(source);
+  if (!isArt && (await sharp(from).metadata()).format === 'webp') {
+    await copyFile(from, to);
+    await utimes(to, atime, mtime);
+    return;
+  }
+  const image = isArt ? await trimTransparency(from) : sharp(from);
+  const isBackground = source.startsWith('background/');
+  if (!isBackground) image.resize({ width: MAX_SIDE, height: MAX_SIDE, fit: 'inside', withoutEnlargement: true });
+  await image.webp(size < LOSSLESS_BYTES && !isBackground ? { lossless: true } : { quality: 90, alphaQuality: 100, smartSubsample: true }).toFile(to);
   await utimes(to, atime, mtime);
 }
+const queue = [...assets];
+await Promise.all(Array.from({ length: 4 }, async () => { while (queue.length > 0) await prepare(queue.shift()); }));
 
-async function trimTransparency(from, to) {
+async function trimTransparency(from) {
   const { data, info } = await sharp(from).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
   let left = info.width, top = info.height, right = -1, bottom = -1;
   for (let y = 0; y < info.height; y++) {
@@ -156,8 +172,7 @@ async function trimTransparency(from, to) {
       top = Math.min(top, y); bottom = Math.max(bottom, y);
     }
   }
-  if (right < 0) return copyFile(from, to);
-  await sharp(from).extract({ left, top, width: right - left + 1, height: bottom - top + 1 }).png().toFile(to);
+  return right < 0 ? sharp(from) : sharp(from).extract({ left, top, width: right - left + 1, height: bottom - top + 1 });
 }
 
 // Remove destinos obsoletos de listagens anteriores para não acumular órfãos.

@@ -1,15 +1,19 @@
-// O menu de pausa do launcher por cima dos jogos do FullDex. A ponte (shim.c) para o jogo e avisa; esta janela
-// aparece sobre ele, com a mesma tela dos jogos de Game Boy, e devolve as ordens.
+// O menu de pausa do launcher por cima dos jogos do FullDex e de Switch. A ponte (electron/shim) para o jogo e avisa;
+// esta janela aparece sobre ele, com a mesma tela dos jogos de Game Boy, e devolve as ordens.
 const { BrowserWindow, ipcMain, screen } = require('electron');
 const path = require('node:path');
 const fs = require('node:fs');
 const os = require('node:os');
 const { createLink } = require('./shim.cjs');
-const { readOptions, writeOptions, readCheats, writeCheats, readVolume, writeVolume } = require('./fulldex-options.cjs');
+const fulldexOptions = require('./fulldex-options.cjs');
+const recompOptions = require('./recomp-options.cjs');
 const { manualStates } = require('./states.cjs');
 const { readCompanion, readGuide } = require('./trainers.cjs');
 
-const KEY = { a: 27, b: 29, q: 20, w: 26, enter: 40, escape: 41, backspace: 42, f5: 62, f8: 65, f11: 68, right: 79, leftShift: 225, rightShift: 229 };
+const ICON = path.join(__dirname, 'icon.ico');
+/** Identidade do launcher no Windows; os jogos usam a mesma e ficam no mesmo botão da barra de tarefas. */
+const APP_ID = 'PokemonCollectionLauncher';
+const KEY = { a: 27, b: 29, q: 20, w: 26, enter: 40, escape: 41, backspace: 42, f1: 58, f5: 62, f8: 65, f11: 68, right: 79, leftShift: 225, rightShift: 229 };
 /** Código de reinício dos jogos: A+B+START+SELECT no GBA; L+R+START+SELECT no DS e no 3DS. */
 const RESET = { gba: [KEY.a, KEY.b, KEY.enter, KEY.backspace], ds: [KEY.q, KEY.w, KEY.enter, KEY.rightShift], '3ds': [KEY.q, KEY.w, KEY.enter, KEY.backspace] };
 const RESET_MS = 600;
@@ -43,19 +47,26 @@ function writeAutomatic({ file, format }, data) {
 }
 
 /**
- * Prepara o menu de um jogo. game: { gameId, engine ('ds' | 'gba' | '3ds'), rom, save, saves, folder }.
+ * Prepara o menu de um jogo. game: { gameId, engine ('ds' | 'gba' | '3ds'), rom, save, saves, folder }; nos de Switch,
+ * engine é 'switch', live é o save que o jogo está usando e options é { engine, settings } do recomp-options.cjs.
  * keep: o Quick Resume está ligado.
- * onReady: a janela do jogo surgiu.
+ * onReady: o jogo já aparece. onLeaving: ele vai fechar.
  */
-async function openOverlay(root, game, { language, title, keep, onReady }) {
+async function openOverlay(root, game, { language, title, keep, onReady, onLeaving }) {
+  const isSwitch = game.engine === 'switch';
+  // Switch: as mudanças valem na hora, e não há estados nem trapaças do launcher.
+  const { readOptions, writeOptions, readVolume, writeVolume } = isSwitch ? recompOptions : fulldexOptions;
+  const { readCheats, writeCheats } = isSwitch ? { readCheats: () => [], writeCheats: () => {} } : fulldexOptions;
+  const source = isSwitch ? game.options : game;
   const memory = path.join(os.tmpdir(), `launcher-ram-${process.pid}.bin`);
   const pending = { options: {}, cheats: null };
-  const state = { fast: false, volume: readVolume(game), reopening: false, guide: null, closed: false, saving: false, stopped: false, fresh: false, unkept: false, warned: false, point: null };
-  const slot = path.join(game.folder, 'states', `${game.gameId}.ss`);
+  const state = { fast: false, volume: readVolume(source), reopening: false, guide: null, closed: false, saving: false, stopped: false, fresh: false, unkept: false, warned: false, point: null };
+  const slot = isSwitch ? '' : path.join(game.folder, 'states', `${game.gameId}.ss`);
   let automatic = null; // o arquivo do Quick Resume no GBA e o formato de imagem em que ele vale
   let timer = null; // o prazo em andamento: esconder o menu ou desistir de esperar o jogo fechar
   const window = new BrowserWindow({
-    show: false, frame: false, skipTaskbar: true, resizable: false, transparent: true, title, // o jogo parado aparece atrás do menu
+    show: false, frame: false, skipTaskbar: true, type: 'toolbar', // fora do Alt+Tab: só o jogo aparece lá
+    resizable: false, transparent: true, title, // o jogo parado aparece atrás do menu
     webPreferences: { preload: path.join(__dirname, 'overlay-preload.cjs'), nodeIntegration: false, contextIsolation: true, sandbox: true, backgroundThrottling: false },
   });
   window.removeMenu();
@@ -65,10 +76,11 @@ async function openOverlay(root, game, { language, title, keep, onReady }) {
   const tell = (channel, value) => { if (!window.isDestroyed()) window.webContents.send(channel, value); };
   const hide = () => { if (!window.isDestroyed() && window.isVisible()) window.hide(); };
   const changed = () => Object.keys(pending.options).length > 0 || pending.cheats !== null;
-  const states = () => manualStates(game);
-  const newestState = () => Math.max(0, ...states().map(file => fs.statSync(file).mtimeMs));
+  const states = () => (isSwitch ? [] : manualStates(game));
+  // O motor troca o arquivo ao salvar: por um instante ele pode não estar lá.
+  const newestState = () => Math.max(0, ...states().map(file => fs.statSync(file, { throwIfNoEntry: false })?.mtimeMs ?? 0));
   // O que já foi escolhido e ainda não foi gravado aparece como escolhido.
-  const optionsNow = () => readOptions(game).map(option => ({ ...option, saved: option.value, value: pending.options[option.id] ?? option.value }));
+  const optionsNow = () => readOptions(source).map(option => ({ ...option, saved: option.value, value: pending.options[option.id] ?? option.value }));
   const cheatsNow = () => readCheats(game).map(cheat => ({ ...cheat, on: pending.cheats ? pending.cheats.includes(cheat.id) : cheat.on }));
 
   const link = createLink({
@@ -78,13 +90,14 @@ async function openOverlay(root, game, { language, title, keep, onReady }) {
       state.stopped = true;
       if (state.saving) { window.focus(); return; } // só parou para mostrar se o estado foi salvo
       state.reopening = false;
+      if (isSwitch) state.volume = readVolume(source); // pode ter mudado no menu do próprio programa
       window.setBounds(screen.screenToDipRect(null, { x, y, width, height }));
       tell('overlay:open', { fast: state.fast, volume: state.volume, hasState: states().length > 0, options: optionsNow(), cheats: cheatsNow(), changed: changed(), keep });
       window.show();
       window.focus();
     },
     onReady: () => { state.fast = false; state.unkept = false; hide(); onReady(); void watchPoint(true); },
-    onClosing: () => { if (!state.saving) void quit(); }, // depois de reabrir, a tela de espera só sai quando o jogo aparece
+    onClosing: () => { if (isSwitch) onLeaving(); else if (!state.saving) void quit(); }, // depois de reabrir, a tela de espera só sai quando o jogo aparece
     onLost: () => { if (!state.reopening) hide(); },
   });
   await link.ready;
@@ -154,7 +167,7 @@ async function openOverlay(root, game, { language, title, keep, onReady }) {
         return;
       }
     }
-    if (!state.reopening) hide();
+    if (!state.reopening) { onLeaving(); hide(); }
     link.send('guard 0');
     link.send('quit');
     clearTimeout(timer);
@@ -197,14 +210,22 @@ async function openOverlay(root, game, { language, title, keep, onReady }) {
       else { hide(); link.send(`load ${path.join(game.folder, 'launcher-manual.state')}`); }
     },
     fast: () => { state.fast = !state.fast; link.send(`hold ${KEY.leftShift} ${Number(state.fast)} 0`); },
-    restart: () => resume(...reset()),
+    // O de Switch não tem código de reinício: fecha e abre de novo, com o aviso por cima.
+    restart: () => {
+      if (!isSwitch) { resume(...reset()); return; }
+      state.fresh = true;
+      state.reopening = true;
+      tell('overlay:busy', 'restarting');
+      return quit();
+    },
     fullscreen: () => resume(`tap ${KEY.f11} 60`),
-    advanced: () => resume(`tap ${KEY.escape} 150`),
+    advanced: () => resume(`tap ${isSwitch ? KEY.f1 : KEY.escape} 150`),
     quit,
-    volume: value => { state.volume = Math.min(100, Math.max(0, Math.round(value))); writeVolume(game.saves, state.volume); link.send(`volume ${state.volume}`); },
+    volume: value => { state.volume = Math.min(100, Math.max(0, Math.round(value))); writeVolume(source, state.volume); link.send(isSwitch ? 'reload' : `volume ${state.volume}`); },
     option: ({ id, value }) => {
-      const now = readOptions(game).find(option => option.id === id);
+      const now = readOptions(source).find(option => option.id === id);
       if (!now) return;
+      if (isSwitch) { writeOptions(source, { [id]: value }); link.send('reload'); return; }
       if (now.value === value) delete pending.options[id];
       else pending.options[id] = value;
     },
@@ -215,16 +236,27 @@ async function openOverlay(root, game, { language, title, keep, onReady }) {
     window,
     env: () => {
       automatic = game.engine === 'gba' ? readAutomatic(slot) ?? automatic : null;
-      return { LAUNCHER_PIPE: link.name, LAUNCHER_ENGINE: game.engine, LAUNCHER_VOLUME: String(state.volume) };
+      return { LAUNCHER_PIPE: link.name, LAUNCHER_ENGINE: game.engine, LAUNCHER_VOLUME: String(state.volume), LAUNCHER_TITLE: title, LAUNCHER_ICON: ICON, LAUNCHER_APP_ID: APP_ID };
     },
-    act: (name, value) => { if (!state.saving && Object.hasOwn(actions, name)) return actions[name](value); },
+    act: async (name, value) => {
+      if (state.saving || !Object.hasOwn(actions, name)) return;
+      try { await actions[name](value); } catch (error) {
+        // Nenhuma falha pode deixar a pessoa presa no menu, com o jogo parado.
+        console.error('[menu]', name, error);
+        state.saving = false;
+        state.reopening = false;
+        tell('overlay:busy', null);
+        resume();
+      }
+    },
     companion: async () => {
-      // O 3DS guarda tudo de outro jeito na memória: lá vale o último save.
-      const read = game.engine !== '3ds' && Number((await link.ask(`ram ${memory}`, 'ram'))?.[0]) > 0;
-      try { return await readCompanion(root, { gameId: game.gameId, language, file: game.save, rom: game.rom, memory: read ? memory : null }); }
+      // O 3DS e o Switch guardam tudo de outro jeito na memória: lá vale o último save.
+      const read = game.engine !== '3ds' && !isSwitch && Number((await link.ask(`ram ${memory}`, 'ram'))?.[0]) > 0;
+      try { return await readCompanion(root, { gameId: game.gameId, language, file: game.live ?? game.save, rom: isSwitch ? undefined : game.rom, memory: read ? memory : null }); }
       finally { fs.rmSync(memory, { force: true }); }
     },
     guide: () => (state.guide ??= readGuide(root, { language, gameIds: [game.gameId] })),
+    connected: link.connected,
     info: { title, gameId: game.gameId, engine: game.engine, language },
     /** O jogo fechou. Se é para reabri-lo, com as mudanças já gravadas, devolve 'same' (no mesmo ponto) ou 'fresh' (do início). */
     ended: code => {
@@ -234,14 +266,14 @@ async function openOverlay(root, game, { language, title, keep, onReady }) {
       clearTimeout(timer);
       if (state.point && code === 0) writeAutomatic(automatic, state.point);
       state.point = null;
-      if (code !== 0 || !changed()) { hide(); return next; }
+      if (!next) hide(); // reabrindo, a tela de espera cobre a área de trabalho até o jogo voltar
+      if (code !== 0 || !changed()) return next;
       try {
-        writeOptions(game, pending.options);
+        writeOptions(source, pending.options);
         if (pending.cheats) writeCheats(game, pending.cheats);
       } catch (error) { console.error('[menu] configurações não gravadas', error); } // o jogo reabre ou fecha do mesmo jeito
       pending.options = {};
       pending.cheats = null;
-      if (!next) hide();
       return next;
     },
     close: () => {
@@ -274,4 +306,4 @@ function registerOverlayChannels() {
   handle('overlay:guide', session => session.guide());
 }
 
-module.exports = { openOverlay, registerOverlayChannels };
+module.exports = { APP_ID, ICON, openOverlay, registerOverlayChannels };

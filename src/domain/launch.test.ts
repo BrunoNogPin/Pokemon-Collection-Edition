@@ -494,11 +494,6 @@ describe('abertura de jogos', () => {
     expect(recomp.buildPercent(folder)).toBeCloseTo(15 + 85 * (0.2 + 0.75 / 2));
   });
 
-  it('muda só a opção pedida na configuração do recompilado', () => {
-    expect(recomp.setOptions('aspect = original\nfullscreen = 0\nvolume = 0.50\n', { fullscreen: 1 })).toBe('aspect = original\nfullscreen = 1\nvolume = 0.50\n');
-    expect(recomp.setOptions('', { fullscreen: 0 })).toBe('fullscreen = 0\n');
-  });
-
   it('avisa sobre ROM ausente, Switch e jogo desconhecido', () => {
     expect(planLaunch(root, { gameId: 'white', paths: {} }).error.code).toBe('ROM_MISSING');
     expect(planLaunch(root, { gameId: 'brilliant-diamond', paths: {} }).error.code).toBe('ROM_MISSING');

@@ -70,7 +70,7 @@ export function MenuList({ title, aside, note, status, items, index, onIndex, on
                 {item.image && <img src={item.image} alt="" loading="lazy" />}
                 <span>{item.label}</span>
                 {item.value !== undefined && (
-                  <strong title={item.value} data-change={item.change ? true : undefined}>
+                  <strong title={item.change ? undefined : item.value} data-change={item.change ? true : undefined}>
                     {item.change && <span onClick={event => { event.stopPropagation(); onIndex(position); if (!item.disabled) item.change?.(-1); }}>◀</span>}
                     <b>{item.value}</b>
                     {item.change && <span onClick={event => { event.stopPropagation(); onIndex(position); if (!item.disabled) item.change?.(1); }}>▶</span>}

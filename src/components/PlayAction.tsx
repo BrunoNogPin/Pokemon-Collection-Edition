@@ -11,6 +11,8 @@ import { isTextKey, useI18n, type TextKey } from '../domain/i18n';
 
 /** O que falta e o próprio botão Jogar resolve. */
 const CHOOSE_FILE = ['ROM_MISSING', 'SWITCH_FILE_MISSING', 'SWITCH_NEEDS_OPEN_COPY', 'OTHER_GAME_FILE', 'OTHER_VERSION', 'PREPARE_FAILED'];
+/** Depois disto, a tela de carregamento explica a demora. */
+const LONG_WAIT_MS = 12_000;
 const FIXABLE = ['ENGINE_MISSING', 'EMULATOR_MISSING', ...CHOOSE_FILE];
 
 type Status = { key: TextKey; values?: Record<string, string | number> } | null;
@@ -21,7 +23,7 @@ export interface PlayHandle { play: () => void; restart: () => void }
 export const PlayAction = forwardRef<PlayHandle, { game: Game; logo?: string; mascot?: string; device: Device; settings: AppSettings; resumable: boolean; onSettings: (settings: AppSettings) => void; onPlaying: (title: string | null) => void }>(
   function PlayAction({ game, logo, mascot, device, settings, resumable, onSettings, onPlaying }, ref) {
     const gameId = game.id;
-    const [loading, setLoading] = useState<{ game: Game; logo?: string; mascot?: string; resuming: boolean } | null>(null);
+    const [loading, setLoading] = useState<{ game: Game; logo?: string; mascot?: string; resuming: boolean; message: TextKey } | null>(null);
     const [busy, setBusy] = useState(false);
     const [status, setStatus] = useState<Status>(null);
     const { t } = useI18n();
@@ -44,6 +46,7 @@ export const PlayAction = forwardRef<PlayHandle, { game: Game; logo?: string; ma
     const play = async (fresh = false) => {
       if (!bridge || busy || (mine && !mine.done)) return;
       setBusy(true);
+      let waiting = 0;
       try {
         // Sem um arquivo que sirva, o próprio botão abre a escolha.
         if (missing?.code && CHOOSE_FILE.includes(missing.code)) {
@@ -74,7 +77,8 @@ export const PlayAction = forwardRef<PlayHandle, { game: Game; logo?: string; ma
           setMissing(null);
         }
         setStatus({ key: 'opening' });
-        setLoading({ game, logo, mascot, resuming: resumable && !fresh });
+        setLoading({ game, logo, mascot, resuming: resumable && !fresh, message: 'opening' });
+        waiting = window.setTimeout(() => setLoading(current => current && { ...current, resuming: false, message: 'openingLong' }), LONG_WAIT_MS);
         music.setGameRunning(true);
         onPlaying(game.title);
         const result = await bridge.launchGame({
@@ -85,12 +89,8 @@ export const PlayAction = forwardRef<PlayHandle, { game: Game; logo?: string; ma
           quickResume: settings.quickResume,
           fresh,
         });
-        if (result.ok) {
-          // Mantém o carregamento até a janela do jogo cobrir o launcher.
-          await new Promise(resolve => window.setTimeout(resolve, 3500));
-          setStatus(null);
-          return;
-        }
+        // A resposta vem quando o jogo já aparece (ou se ele fechou antes disso, com o motivo já na tela).
+        if (result.ok) { setStatus(current => (current?.key === 'opening' ? null : current)); return; }
         music.setGameRunning(false);
         onPlaying(null);
         if (result.error.code === 'NEEDS_PREPARE') {
@@ -105,6 +105,7 @@ export const PlayAction = forwardRef<PlayHandle, { game: Game; logo?: string; ma
         onPlaying(null);
         setStatus({ key: 'unexpected' });
       } finally {
+        window.clearTimeout(waiting);
         setBusy(false);
         setLoading(null);
       }
@@ -117,7 +118,7 @@ export const PlayAction = forwardRef<PlayHandle, { game: Game; logo?: string; ma
     const label = t(missing ? (CHOOSE_FILE.includes(missing.code ?? '') ? (['PREPARE_FAILED', 'OTHER_VERSION'].includes(missing.code ?? '') ? 'chooseOtherRom' : 'chooseRom') : missing.code === 'EMULATOR_MISSING' ? 'chooseEmulator' : 'installAndPlay') : resumable ? 'continueGame' : 'play');
     return (
       <div className="panel actions">
-        {loading && <LoadingScreen {...loading} message="opening" />}
+        {loading && <LoadingScreen {...loading} />}
         <button type="button" tabIndex={-1} className="row is-active play-button" onClick={() => void play()} disabled={!bridge || busy || (mine !== null && !mine.done)}>
           <Icon name="resume" /><span>{label}</span>{mine && !mine.done && <strong>{mine.percent ?? 0}%</strong>}
         </button>

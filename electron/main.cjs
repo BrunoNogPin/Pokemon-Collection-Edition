@@ -11,7 +11,7 @@ const { readCards, readBoxes, readDex, readGuide, movePokemon, importSave } = re
 const n3ds = require('./n3ds.cjs');
 const recomp = require('./recomp.cjs');
 const { installShim } = require('./shim.cjs');
-const { openOverlay, registerOverlayChannels } = require('./overlay.cjs');
+const { APP_ID, ICON, openOverlay, registerOverlayChannels } = require('./overlay.cjs');
 const { groups: catalog } = require('../src/data/catalog.json');
 const { leftState, recordOpen, recordClose, canResume, listResumable } = require('./resume.cjs');
 const { musicDirectory, listMusic, readMusic } = require('./music.cjs');
@@ -29,6 +29,8 @@ if (isSmoke) {
 }
 
 registerPlayerScheme();
+
+app.setAppUserModelId(APP_ID);
 
 // Um launcher por vez: abrir de novo mostra o que ficou esperando o jogo, em vez de criar outro que não sabe dele.
 if (!isSmoke && !app.requestSingleInstanceLock()) app.exit(0);
@@ -50,6 +52,7 @@ function createWindow() {
     minHeight: 600,
     backgroundColor: '#172928',
     title: 'Pokémon Collection Launcher',
+    icon: ICON,
     autoHideMenuBar: true,
     webPreferences: {
       preload: path.join(__dirname, 'preload.cjs'),
@@ -199,26 +202,42 @@ handle('launcher:launch-game', async (window, request) => {
   const keep = request.quickResume !== false && Boolean(plan.save) && (plan.n3ds || plan.builtin || plan.engineId === 'fulldex');
   const resume = keep && !request.fresh && canResume(plan.saves, request.gameId, plan.save, root);
   let overlay = null;
+  // Só uma janela por vez: o launcher sai quando o jogo já tem imagem e volta antes de ele sumir.
+  let showGame;
+  const shown = new Promise(resolve => { showGame = resolve; });
+  const leave = () => { showGame(); if (running && !window.isDestroyed()) window.hide(); };
+  const comeBack = () => { if (!leaving && !window.isDestroyed() && !window.isVisible()) window.showInactive(); };
   const finished = (code, stateKept = true) => {
     running = null;
     overlay?.ended(code);
     overlay?.close();
     if (plan.save) recordClose(plan.saves, request.gameId, plan.save, keep && code === 0 && stateKept);
+    showGame();
     if (leaving) { app.quit(); return; }
     if (window.isDestroyed()) return;
-    window.restore();
+    window.show();
+    if (window.isMinimized()) window.restore();
     window.focus();
     window.webContents.send('launcher:game-closed', { engine: plan.engine, code });
   };
-  // Espera a janela do jogo surgir antes de minimizar, para a tela de carregamento aparecer.
-  // Com a ponte, o próprio jogo avisa; se ela não responder, o prazo maior resolve.
-  const minimize = () => { if (running && !window.isDestroyed() && window.isVisible() && !window.isMinimized()) window.minimize(); };
-  const minimizeLater = game => setTimeout(() => { if (running === game) minimize(); }, overlay ? 20_000 : 3000);
-  /** Menu do launcher nos jogos do FullDex. Se algo falhar, o jogo abre com o menu dele. */
-  const openMenu = async (engine, folder) => {
+  /**
+   * Mantém a tela de carregamento até o jogo aparecer. Com a ponte, ele mesmo avisa (leave). Um programa sem ela, ou em que
+   * ela não respondeu, não diz quando está pronto: o launcher se minimiza depois de um prazo.
+   */
+  const waitGame = async () => {
+    const timer = setInterval(() => {
+      if (!running || overlay?.connected()) return;
+      showGame();
+      if (!window.isDestroyed() && window.isVisible()) window.minimize();
+    }, overlay ? 20_000 : 3000);
+    await shown;
+    clearInterval(timer);
+  };
+  /** Menu do launcher nos jogos do FullDex e de Switch. Se algo falhar, o jogo abre com o menu dele. */
+  const openMenu = async (engine, extra) => {
     if (!plan.save) return;
     const title = catalog.flatMap(group => group.games).find(game => game.id === request.gameId)?.title ?? '';
-    try { overlay = await openOverlay(root, { gameId: request.gameId, engine, rom: plan.rom, save: plan.save, saves: plan.saves, folder }, { language: request.language, title, keep, onReady: minimize }); }
+    try { overlay = await openOverlay(root, { gameId: request.gameId, engine, rom: plan.rom, save: plan.save, saves: plan.saves, ...extra }, { language: request.language, title, keep, onReady: leave, onLeaving: comeBack }); }
     catch (error) { console.error('[menu]', error); }
   };
   try {
@@ -227,18 +246,24 @@ handle('launcher:launch-game', async (window, request) => {
     if (plan.builtin) {
       running = plan;
       await openPlayer(plan, { ...request, keep, resume }, finished);
-      minimizeLater(plan);
+      leave();
       return { ok: true, engine: plan.engine, resumed: resume };
     }
     if (plan.recomp) {
-      running = await recomp.play(root, plan.executable, { gameId: request.gameId, save: plan.save, fullscreen: request.fullscreen }, finished);
-      minimizeLater(running);
+      const options = { engine: plan.engineId, settings: recomp.settingsFile(root, request.gameId) };
+      if (installShim('sdl3', path.dirname(plan.executable))) await openMenu('switch', { live: recomp.liveSave(root, request.gameId), options });
+      const open = () => recomp.play(root, plan.executable, { gameId: request.gameId, save: plan.save, fullscreen: request.fullscreen, env: overlay?.env() }, child => { running = child; }, code => {
+        if (!overlay?.ended(code)) { finished(code); return; }
+        open().catch(error => { console.error('[launch]', error); finished(1); });
+      });
+      await open();
+      await waitGame();
       return { ok: true, engine: plan.engine, resumed: false };
     }
     if (plan.n3ds) {
-      await openMenu('3ds', n3ds.gameFolder(plan.executable, request.gameId));
+      await openMenu('3ds', { folder: n3ds.gameFolder(plan.executable, request.gameId) });
       const resumed = await n3ds.play(plan.executable, { ...request, rom: plan.rom, save: plan.save, keep, resume, env: () => overlay?.env() ?? {} }, child => { running = child; }, finished);
-      minimizeLater(running);
+      await waitGame();
       return { ok: true, engine: plan.engine, resumed };
     }
     const folder = path.dirname(plan.executable);
@@ -253,7 +278,7 @@ handle('launcher:launch-game', async (window, request) => {
     if (plan.engineId === 'azahar') n3ds.markPlainDump(plan.rom);
     if (plan.gba) adoptGbaSave(plan.saves, plan.rom, request.gameId);
     else if (fulldex) adoptDsSave(plan.save, plan.rom);
-    if (fulldex && installShim(plan.executable, folder)) await openMenu(plan.gba ? 'gba' : 'ds', folder);
+    if (fulldex && installShim('sdl2', folder)) await openMenu(plan.gba ? 'gba' : 'ds', { folder });
     // Argumentos em array, sem shell: caminhos com espaços e acentos chegam inteiros.
     const open = async back => {
       configure(back);
@@ -267,7 +292,7 @@ handle('launcher:launch-game', async (window, request) => {
       });
     };
     await open(resume);
-    minimizeLater(running);
+    await waitGame();
     return { ok: true, engine: plan.engine, resumed: resume };
   } catch (error) {
     running = null;

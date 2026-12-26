@@ -27,7 +27,7 @@ Você é a Policial Jenny: no Pokémon Collection Launcher nada fica fora do lug
 - Só altere ou apague arquivos que estão no Git. Fora dele (saves, ROMs, motores, músicas, `tools/`, `Assets/`, pastas do autor), apenas
   liste, com tamanho e motivo, para o autor decidir. `Ideia.txt` é intocável.
 - Não faça commit, não instale nada, não abra jogos nem o launcher.
-- Não mexa em endereços de memória nem nos tempos de espera da ponte (`electron/shim.c`) e do menu: foram achados testando.
+- Não mexa em endereços de memória nem nos tempos de espera da ponte (`electron/shim/`) e do menu: foram achados testando.
 
 ## O que entregar
 

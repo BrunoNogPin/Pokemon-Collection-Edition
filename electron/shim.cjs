@@ -1,84 +1,45 @@
-// A ponte (shim.c) que põe o menu do launcher nos jogos do FullDex, e o canal por onde ela conversa com o launcher.
+// As pontes (electron/shim) que põem o menu do launcher nos jogos do FullDex e de Switch, e o canal por onde elas conversam.
 const path = require('node:path');
 const fs = require('node:fs');
 const net = require('node:net');
-const os = require('node:os');
-const { execFileSync } = require('node:child_process');
 const { createHash, randomUUID } = require('node:crypto');
 
-const SOURCE = path.join(__dirname, 'shim.c');
-const OWN = ['SDL_PollEvent', 'SDL_GetKeyboardState', 'SDL_GameControllerGetButton', 'SDL_QueueAudio', 'SDL_OpenAudioDevice'];
-const ORIGINAL = 'SDL2_fulldex.dll';
-const STAMP = 'launcher-shim.txt';
+const FOLDER = path.join(__dirname, 'shim');
+/** dll: a que a ponte substitui; kept: o nome que a original passa a ter; engines: os motores que a usam. */
+const SHIMS = {
+  sdl2: { dll: 'SDL2.dll', kept: 'SDL2_fulldex.dll', source: 'sdl2.c', engines: ['fulldex'] },
+  sdl3: { dll: 'SDL3.dll', kept: 'SDL3_launcher.dll', source: 'sdl3.c', engines: ['zarecomp', 'pokev', 'letsgo', 'plarecomp', 'swsh'] },
+};
+/** Presente em toda versão da ponte e em nenhuma SDL original. */
+const MARK = Buffer.from('LAUNCHER_PIPE', 'utf16le');
 const REPLY_TIMEOUT_MS = 3000;
 
-/** Nomes que uma DLL oferece, para a ponte repassar tudo o que ela não trata. */
-function exportNames(dll) {
-  const data = fs.readFileSync(dll);
-  const pe = data.readUInt32LE(0x3c);
-  const table = pe + 24 + data.readUInt16LE(pe + 20);
-  const offset = address => {
-    for (let index = 0; index < data.readUInt16LE(pe + 6); index += 1) {
-      const section = table + index * 40;
-      const start = data.readUInt32LE(section + 12);
-      if (address >= start && address < start + data.readUInt32LE(section + 16)) return address - start + data.readUInt32LE(section + 20);
-    }
-    throw new Error('DLL inválida');
-  };
-  const directory = offset(data.readUInt32LE(pe + 24 + 112));
-  const names = offset(data.readUInt32LE(directory + 32));
-  return Array.from({ length: data.readUInt32LE(directory + 24) }, (_, index) => {
-    const at = offset(data.readUInt32LE(names + index * 4));
-    return data.toString('latin1', at, data.indexOf(0, at));
-  });
+/** Identifica o código das pontes: um teste confere se as DLLs prontas são dele. */
+function sourceHash() {
+  const hash = createHash('sha1');
+  for (const name of ['common.h', 'sdl2.c', 'sdl3.c']) hash.update(fs.readFileSync(path.join(FOLDER, name), 'utf8').replaceAll('\r\n', '\n'));
+  return hash.digest('hex');
 }
 
 /**
- * Chama build com a pasta do gcc que vem no FullDex. Os jogos de 3DS já montados têm o deles aberto; sem nenhum,
- * o pacote (700 MB) é aberto numa pasta temporária e apagado em seguida.
+ * Põe a ponte na pasta do programa, com a original ao lado.
+ * Devolve false se não deu: o jogo abre do mesmo jeito, com o menu do próprio programa.
  */
-function withCompiler(fulldex, build) {
-  const games = path.join(path.dirname(fulldex), '3ds');
-  const ready = fs.readdirSync(games).map(name => path.join(games, name, 'tools', 'w64devkit', 'bin')).find(bin => fs.existsSync(path.join(bin, 'gcc.exe')));
-  if (ready) return build(ready);
-  const temporary = fs.mkdtempSync(path.join(os.tmpdir(), 'launcher-gcc-'));
+function installShim(kind, folder) {
+  const { dll, kept } = SHIMS[kind];
+  const target = path.join(folder, dll);
+  const original = path.join(folder, kept);
   try {
-    execFileSync(path.join(games, 'program', 'tools', 'w64devkit-x64.7z.exe'), ['-y', `-o${temporary}`], { windowsHide: true, timeout: 120_000, stdio: 'ignore' });
-    return build(path.join(temporary, 'w64devkit', 'bin'));
-  } finally { fs.rmSync(temporary, { recursive: true, force: true }); }
-}
-
-/**
- * Instala a ponte na pasta do programa, compilada com o gcc que vem no FullDex.
- * Devolve false se não deu: o jogo abre do mesmo jeito, com o menu do próprio FullDex.
- */
-function installShim(fulldex, folder) {
-  const target = path.join(folder, 'SDL2.dll');
-  const stamp = path.join(folder, STAMP);
-  const kept = path.join(folder, ORIGINAL);
-  let original = null;
-  try {
-    const stamped = fs.existsSync(stamp) ? fs.readFileSync(stamp, 'utf8').split(' ') : [];
-    const hash = file => createHash('sha1').update(fs.readFileSync(file)).digest('hex');
-    // Uma SDL2.dll que não é a nossa veio de uma instalação ou atualização do FullDex: é ela a original.
-    const current = hash(target);
-    original = fs.existsSync(kept) && (stamped[1] === current || stamped.length === 1) ? fs.readFileSync(kept) : fs.readFileSync(target);
-    const version = createHash('sha1').update(fs.readFileSync(SOURCE)).update(original).digest('hex');
-    if (stamped[0] === version && stamped[1] === current) return true;
-    const definitions = path.join(folder, 'launcher-shim.def');
-    const built = path.join(folder, 'launcher-shim.dll');
-    fs.writeFileSync(kept, original);
-    fs.writeFileSync(definitions, ['EXPORTS', ...exportNames(kept).map(name => (OWN.includes(name) ? name : `${name} = SDL2_fulldex.${name}`)), ''].join('\n'));
-    withCompiler(fulldex, compiler => execFileSync(path.join(compiler, 'gcc.exe'), ['-shared', '-O2', '-s', '-o', built, SOURCE, definitions, '-luser32'], {
-      windowsHide: true, timeout: 30_000, env: { ...process.env, PATH: `${compiler};${process.env.PATH ?? ''}` },
-    }));
-    fs.renameSync(built, target);
-    fs.writeFileSync(stamp, `${version} ${hash(target)}`);
+    const shim = fs.readFileSync(path.join(FOLDER, dll));
+    const current = fs.readFileSync(target);
+    // Uma DLL que não é a nossa veio de uma instalação ou atualização do motor: é ela a original.
+    if (!current.includes(MARK)) fs.copyFileSync(target, original);
+    if (!current.equals(shim)) fs.writeFileSync(target, shim);
     return true;
   } catch (error) {
     console.error('[ponte]', error);
-    // Sem a ponte, a DLL original precisa estar no lugar.
-    try { if (original) fs.writeFileSync(target, original); fs.rmSync(stamp, { force: true }); } catch (reason) { console.error('[ponte]', reason); }
+    // Sem a ponte inteira, a DLL original precisa estar no lugar.
+    try { if (fs.existsSync(original)) fs.copyFileSync(original, target); } catch (reason) { console.error('[ponte]', reason); }
     return false;
   }
 }
@@ -116,6 +77,8 @@ function createLink({ onMenu, onReady, onClosing, onLost }) {
     name,
     ready: new Promise(resolve => { server.listen(name, resolve); server.once('error', resolve); }),
     send,
+    /** Há um jogo do outro lado? */
+    connected: () => socket !== null,
     ask: (line, reply, timeout = REPLY_TIMEOUT_MS) => new Promise(resolve => {
       const finish = values => { clearTimeout(timer); waiting.delete(reply); resolve(values); };
       const timer = setTimeout(() => finish(null), timeout);
@@ -126,4 +89,4 @@ function createLink({ onMenu, onReady, onClosing, onLost }) {
   };
 }
 
-module.exports = { installShim, createLink };
+module.exports = { SHIMS, sourceHash, installShim, createLink };

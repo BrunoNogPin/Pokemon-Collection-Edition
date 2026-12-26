@@ -5,7 +5,7 @@ import { HintBar, keyNames, type Hint } from '../components/ui';
 import { isTextKey, useI18n, type TextKey } from '../domain/i18n';
 import { buttonName, tabStep, type Command, type Device, type PadState } from '../domain/input';
 import type { CompanionData, DexEntry } from '../domain/bridge';
-import type { EngineId, EngineOption } from './bridge';
+import type { EngineId, EngineOption, OptionPage } from './bridge';
 import { Bag, Boxes } from './BagAndBoxes';
 import { engineControls } from './engineControls';
 import { GameDex } from './GameDex';
@@ -15,7 +15,7 @@ import {
   type Filter, type GameButton, type PadAction, type PlayerConfig, type Size,
 } from './config';
 
-type SettingsPage = 'video' | 'gameplay' | 'controls' | 'advanced';
+type SettingsPage = OptionPage | 'advanced';
 type ListPage = 'main' | 'cheats' | 'restart' | 'quit' | SettingsPage;
 type Page = ListPage | 'dex' | 'bag' | 'boxes';
 
@@ -26,12 +26,12 @@ export interface MenuHandle {
   capturePad: (pads: readonly PadState[]) => boolean;
 }
 
-/** Configurações de um jogo do FullDex. */
+/** Configurações de um jogo do FullDex ou de Switch. */
 interface EngineMenu {
   id: EngineId;
   options: EngineOption[];
   volume: number;
-  /** Há mudanças que só valem quando o jogo reabrir. */
+  /** Há mudanças que fazem o jogo reabrir ao fechar o menu (só no FullDex). */
   changed: boolean;
   onOption: (id: string, value: string) => void;
   onVolume: (volume: number) => void;
@@ -41,7 +41,7 @@ interface EngineMenu {
 
 interface MenuProps {
   ref: Ref<MenuHandle>;
-  /** Controles e vídeo dos jogos que rodam no launcher. Os do FullDex usam engine. */
+  /** Controles e vídeo dos jogos que rodam no launcher. Os outros usam engine. */
   config?: PlayerConfig;
   engine?: EngineMenu;
   device: Device;
@@ -72,7 +72,7 @@ interface MenuProps {
 }
 
 /** Item do menu principal que abre cada página, quando não é o do próprio nome. */
-const OPENED_BY: Partial<Record<Page, string>> = { video: 'settings', gameplay: 'settings', controls: 'settings', advanced: 'settings' };
+const OPENED_BY: Partial<Record<Page, string>> = { graphics: 'settings', video: 'settings', gameplay: 'settings', controls: 'settings', advanced: 'settings' };
 const CAPTURE_MS = 5000;
 const ACTION_TEXT: Record<PadAction, TextKey | null> = {
   up: 'actUp', down: 'actDown', left: 'actLeft', right: 'actRight', menu: 'actMenu', fast: 'fastForward',
@@ -120,7 +120,13 @@ export function PauseMenu({
     if (page === 'main') { onClose(); return; }
     open('main', Math.max(0, pages.main().findIndex(item => item.id === (OPENED_BY[page] ?? page))));
   };
-  const optionItems = (name: EngineOption['page']): MenuItem[] => (engine?.options ?? []).filter(option => option.page === name).map(option => {
+  const isSwitch = engine?.id === 'switch';
+  const menuButton = device === 'keyboard' ? 'Esc' : buttonName(device, 9);
+  const optionItems = (name: OptionPage): MenuItem[] => (engine?.options ?? []).filter(option => option.page === name).map(option => {
+    if (option.labels) {
+      const [label, shown] = [`sw_${option.id}`, option.labels[option.values.indexOf(option.value)]];
+      return { id: option.id, label: isTextKey(label) ? t(label) : option.id, value: isTextKey(shown) ? t(shown) : shown, change: step => engine?.onOption(option.id, cycle(option.values, option.value, step)) };
+    }
     const label = `opt_${option.id}`;
     const own = `val_${option.id}_${option.value}`;
     const shown = isTextKey(own) ? t(own) : option.values.join() === '0,1' || option.values.join() === '1,0' ? t(option.value === '1' ? 'on' : 'off')
@@ -137,11 +143,14 @@ export function PauseMenu({
       { id: 'bag', icon: 'bag', label: t('compBag'), disabled: !canResume, confirm: () => open('bag') },
       { id: 'boxes', icon: 'boxes', label: t('compBoxes'), disabled: !canResume, confirm: () => open('boxes') },
       { id: 'dex', icon: 'dex', label: 'Pokédex', value: dex ? String(dex.caught.size) : undefined, disabled: !dex, confirm: () => open('dex') },
-      { id: 'save-state', group: true, icon: 'save', label: t('saveState'), disabled: !canResume, confirm: onSaveState },
-      { id: 'load-state', icon: 'load', label: t('loadState'), value: hasState ? undefined : t('stateEmpty'), dim: !hasState, disabled: !canResume, confirm: onLoadState },
-      { id: 'fast', icon: 'fast', label: t('fastForward'), value: t(fast ? 'on' : 'off'), confirm: onFast },
-      { id: 'cheats', icon: 'cheats', label: t('cheats'), value: activeCheats > 0 ? String(activeCheats) : undefined, disabled: cheats.length === 0, confirm: () => open('cheats') },
-      { id: 'settings', group: true, icon: 'settings', label: t('settings'), confirm: () => open('video') },
+      // Os jogos de Switch não têm estados, avanço rápido nem trapaças pelo launcher.
+      ...(isSwitch ? [] : [
+        { id: 'save-state', group: true, icon: 'save', label: t('saveState'), disabled: !canResume, confirm: onSaveState },
+        { id: 'load-state', icon: 'load', label: t('loadState'), value: hasState ? undefined : t('stateEmpty'), dim: !hasState, disabled: !canResume, confirm: onLoadState },
+        { id: 'fast', icon: 'fast', label: t('fastForward'), value: t(fast ? 'on' : 'off'), confirm: onFast },
+        { id: 'cheats', icon: 'cheats', label: t('cheats'), value: activeCheats > 0 ? String(activeCheats) : undefined, disabled: cheats.length === 0, confirm: () => open('cheats') },
+      ] satisfies MenuItem[]),
+      { id: 'settings', group: true, icon: 'settings', label: t('settings'), confirm: () => open(sections[0].id) },
       { id: 'restart', icon: 'restart', label: t('restartGame'), disabled: !canResume, confirm: () => open('restart') },
       { id: 'quit', icon: 'quit', label: t('quitGame'), confirm: () => (canResume ? open('quit') : onQuit()) },
     ],
@@ -149,8 +158,9 @@ export function PauseMenu({
       ...cheats.map(({ id, on }): MenuItem => ({ id, label: t(`cheat_${id}` as TextKey), value: t(on ? 'on' : 'off'), change: () => onCheat(id) })),
       backItem,
     ],
+    graphics: () => optionItems('graphics'),
     gameplay: () => optionItems('gameplay'),
-    advanced: () => [{ id: 'open-advanced', label: t('optAdvanced'), confirm: () => engine?.onAdvanced() }],
+    advanced: () => [{ id: 'open-advanced', label: t(isSwitch ? 'optAdvancedSwitch' : 'optAdvanced'), confirm: () => engine?.onAdvanced() }],
     restart: () => [backItem, { id: 'confirm-restart', label: t('restartGame'), confirm: onRestart }],
     quit: () => [backItem, { id: 'confirm-quit', label: t('quitGame'), confirm: onQuit }],
     video: () => {
@@ -170,9 +180,15 @@ export function PauseMenu({
       ];
     },
     controls: () => {
+      if (isSwitch) return [
+        { id: 'menu', label: t('actMenu'), value: menuButton },
+        ...(device === 'keyboard' ? [] : [{ id: 'plus', label: t('controlPlus'), value: t('controlPlusHold', { button: menuButton }) }]),
+        ...optionItems('controls'),
+        { id: 'remap', label: t('optRemapSwitch'), confirm: engine.onAdvanced },
+      ];
       if (engine) return [
         ...engineControls(engine.id, device).map(({ label, value }): MenuItem => ({ id: label, label, value })),
-        { id: 'menu', label: t('actMenu'), value: device === 'keyboard' ? 'Esc' : buttonName(device, 9) },
+        { id: 'menu', label: t('actMenu'), value: menuButton },
         { id: 'fast', label: t('fastForward'), value: device === 'keyboard' ? '← Shift' : buttonName(device, 7) },
         ...(engine.id === 'ds' ? [{ id: 'touch', label: t('optTouch'), value: t(device === 'keyboard' ? 'optTouchMouse' : 'optTouchPad', device === 'keyboard' ? {} : { press: buttonName(device, 6) }) }] : []),
         { id: 'remap', label: t('optRemap'), confirm: engine.onAdvanced },
@@ -194,10 +210,11 @@ export function PauseMenu({
   };
   const activeCheats = cheats.filter(cheat => cheat.on).length;
   const sections: Section<SettingsPage>[] = [
-    { id: 'video', icon: 'video', label: t('video'), hint: t('videoHint') },
-    ...(engine?.options.some(option => option.page === 'gameplay') ? [{ id: 'gameplay' as const, icon: 'dex' as const, label: t('gameplay'), hint: t('gameplayHint') }] : []),
-    { id: 'controls', icon: 'controls', label: t('controls'), hint: t('controlsHint') },
-    ...(engine ? [{ id: 'advanced' as const, icon: 'settings' as const, label: t('advanced'), hint: t('advancedHint') }] : []),
+    ...(isSwitch ? [{ id: 'graphics' as const, icon: 'video' as const, label: t('graphics'), hint: t('graphicsHint') }] : []),
+    { id: 'video', icon: isSwitch ? 'screen' : 'video', label: t('video'), hint: t(isSwitch ? 'videoSwitchHint' : 'videoHint') },
+    ...(engine?.options.some(option => option.page === 'gameplay') ? [{ id: 'gameplay' as const, icon: 'dex' as const, label: t('gameplay'), hint: t(isSwitch ? 'gameplaySwitchHint' : 'gameplayHint') }] : []),
+    { id: 'controls', icon: 'controls', label: t('controls'), hint: t(isSwitch ? 'controlsSwitchHint' : 'controlsHint') },
+    ...(engine ? [{ id: 'advanced' as const, icon: 'settings' as const, label: t('advanced'), hint: t(isSwitch ? 'advancedSwitchHint' : 'advancedHint') }] : []),
   ];
   const section = sections.findIndex(item => item.id === page);
   const openSection = (step: number) => open(sections[(section + step + sections.length) % sections.length].id);
@@ -267,7 +284,16 @@ export function PauseMenu({
   // No GBA, um ponto guardado só serve no mesmo formato de imagem: ao mudá-lo, o jogo volta ao último save.
   const format = engine?.id === 'gba' ? engine.options.find(option => option.id === 'widescreen') : undefined;
   const fromSave = format !== undefined && (format.value !== format.saved || items[index]?.id === 'widescreen');
-  const headings: Record<Exclude<ListPage, 'main'>, TextKey> = { gameplay: 'gameplay', cheats: 'cheats', controls: 'controls', video: 'video', advanced: 'advanced', restart: 'restartGame', quit: 'quitGame' };
+  const headings: Record<Exclude<ListPage, 'main'>, TextKey> = { graphics: 'graphics', gameplay: 'gameplay', cheats: 'cheats', controls: 'controls', video: 'video', advanced: 'advanced', restart: 'restartGame', quit: 'quitGame' };
+  /** Aviso embaixo da lista. */
+  const status = (): string | undefined => {
+    if (fromSave) return t('optFromSave');
+    if (page === 'cheats') return cheat?.note ?? t(engine ? 'optReopen' : 'cheatsNote');
+    if (!isSwitch) return engine?.changed || page === 'gameplay' ? t('optReopen') : undefined;
+    if (page === 'main') return device === 'keyboard' ? undefined : t('plusTip', { button: menuButton });
+    const note = engine.options.find(option => option.id === items[index]?.id)?.note;
+    return isTextKey(note) ? t(note) : page === 'graphics' ? t('slowTip') : undefined;
+  };
   const tabKeys = keyNames(device, [4, 5], ['Q', 'E']);
   const select: Hint = { keys: keyNames(device, [0], ['Enter']), label: t('navSelect') };
   const close: Hint = { keys: keyNames(device, [1], ['Esc']), label: t(page === 'main' ? detailed ? 'back' : 'navResume' : 'back'), onClick: () => (detailed ? setDetailed(false) : back()) };
@@ -295,7 +321,7 @@ export function PauseMenu({
               title={page === 'main' ? 'Menu' : t(headings[page])}
               aside={title}
               note={page === 'quit' ? t(quickResume ? 'quitResume' : 'quitWarning') : page === 'restart' ? t('quitWarning') : undefined}
-              status={fromSave ? t('optFromSave') : page === 'cheats' ? cheat?.note ?? t(engine ? 'optReopen' : 'cheatsNote') : engine?.changed || page === 'gameplay' ? t('optReopen') : undefined}
+              status={status()}
               items={items}
               index={page === 'main' && mon !== null ? null : index}
               onIndex={position => { if (!capturing) { setIndex(position); setMon(null); } }}

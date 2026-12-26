@@ -7,33 +7,33 @@ import { gameArt } from './art';
 
 describe('artes por jogo', () => {
   it('logos e mascotes da leva nova estão mapeados', () => {
-    expect(gameArt('red').logo).toBe('assets/red-version-logo.png');
-    expect(gameArt('yellow').mascot).toBe('assets/pikachu.png');
-    expect(gameArt('diamond').logo).toBe('assets/diamond-logo.png');
-    expect(gameArt('scarlet').logo).toBe('assets/scarlet-logo.png');
+    expect(gameArt('red').logo).toBe('assets/red-version-logo.webp');
+    expect(gameArt('yellow').mascot).toBe('assets/pikachu.webp');
+    expect(gameArt('diamond').logo).toBe('assets/diamond-logo.webp');
+    expect(gameArt('scarlet').logo).toBe('assets/scarlet-logo.webp');
     // Leva de 18/10: Johto/Hoenn/Sinnoh/Unova/Kalos/Alola/Galar/Paldea agora têm logo + mascote.
-    expect(gameArt('gold').logo).toBe('assets/gold-logo.png');
-    expect(gameArt('gold').mascot).toBe('assets/ho-oh.png');
-    expect(gameArt('emerald').logo).toBe('assets/emerald-logo.png');
-    expect(gameArt('emerald').mascot).toBe('assets/rayquaza.png');
-    expect(gameArt('platinum').mascot).toBe('assets/giratina.png');
-    expect(gameArt('omega-ruby').mascot).toBe('assets/groudon-primal.png');
-    expect(gameArt('firered').mascot).toBe('assets/charizard-firered.png');
-    expect(gameArt('leafgreen').mascot).toBe('assets/venusaur-leafgreen.png');
+    expect(gameArt('gold').logo).toBe('assets/gold-logo.webp');
+    expect(gameArt('gold').mascot).toBe('assets/ho-oh.webp');
+    expect(gameArt('emerald').logo).toBe('assets/emerald-logo.webp');
+    expect(gameArt('emerald').mascot).toBe('assets/rayquaza.webp');
+    expect(gameArt('platinum').mascot).toBe('assets/giratina.webp');
+    expect(gameArt('omega-ruby').mascot).toBe('assets/groudon-primal.webp');
+    expect(gameArt('firered').mascot).toBe('assets/charizard-firered.webp');
+    expect(gameArt('leafgreen').mascot).toBe('assets/venusaur-leafgreen.webp');
     // Leva de 18/10 (madrugada): Dialga do Diamond 2006 × Dialga BD, Let's Go com artes próprias,
     // logos Ultra Sun/Moon novas em PNG (passaram pelo enhance).
-    expect(gameArt('diamond').mascot).toBe('assets/dialga.png');
-    expect(gameArt('brilliant-diamond').mascot).toBe('assets/dialga-bd.png');
-    expect(gameArt('lets-go-pikachu').mascot).toBe('assets/pikachu-letsgo.png');
-    expect(gameArt('lets-go-eevee').mascot).toBe('assets/eevee.png');
-    expect(gameArt('ultra-sun').logo).toBe('assets/ultra-sun-logo.png');
-    expect(gameArt('ultra-moon').logo).toBe('assets/ultra-moon-logo.png');
-    expect(gameArt('heartgold').mascot).toBe('assets/ho-oh-hg.png');
-    expect(gameArt('soulsilver').mascot).toBe('assets/lugia-ss.png');
+    expect(gameArt('diamond').mascot).toBe('assets/dialga.webp');
+    expect(gameArt('brilliant-diamond').mascot).toBe('assets/dialga-bd.webp');
+    expect(gameArt('lets-go-pikachu').mascot).toBe('assets/pikachu-letsgo.webp');
+    expect(gameArt('lets-go-eevee').mascot).toBe('assets/eevee.webp');
+    expect(gameArt('ultra-sun').logo).toBe('assets/ultra-sun-logo.webp');
+    expect(gameArt('ultra-moon').logo).toBe('assets/ultra-moon-logo.webp');
+    expect(gameArt('heartgold').mascot).toBe('assets/ho-oh-hg.webp');
+    expect(gameArt('soulsilver').mascot).toBe('assets/lugia-ss.webp');
     // Legends: Z-A completo (logo + Zygarde + fundo próprio).
-    expect(gameArt('legends-za').logo).toBe('assets/legends-za-logo.png');
-    expect(gameArt('legends-za').mascot).toBe('assets/zygarde.png');
-    expect(gameArt('legends-za').background).toBe('assets/bg-kalos-za.jpg');
+    expect(gameArt('legends-za').logo).toBe('assets/legends-za-logo.webp');
+    expect(gameArt('legends-za').mascot).toBe('assets/zygarde.webp');
+    expect(gameArt('legends-za').background).toBe('assets/bg-kalos-za.webp');
   });
 
   it('todos os jogos do catálogo têm logo, Pokémon de capa e fundo', () => {

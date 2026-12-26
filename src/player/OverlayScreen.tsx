@@ -8,7 +8,7 @@ import { PauseMenu, type MenuHandle } from './PauseMenu';
 
 interface Opened { fast: boolean; volume: number; hasState: boolean; options: EngineOption[]; cheats: EngineCheat[]; /** O Quick Resume vai guardar o ponto ao fechar? */ keep: boolean; }
 
-/** O menu de pausa por cima de um jogo do FullDex, que fica parado enquanto ele está aberto. */
+/** O menu de pausa por cima de um jogo do FullDex ou de Switch, que fica parado enquanto ele está aberto. */
 export function OverlayScreen() {
   const menu = useRef<MenuHandle>(null);
   const [info, setInfo] = useState<OverlayInfo | null>(null);
@@ -80,7 +80,7 @@ export function OverlayScreen() {
           dex={companion ? { caught: new Set(companion.caught), seen: new Set(companion.seen) } : null}
           guide={window.overlay.guide as () => Promise<DexEntry[] | null>}
           companion={companion}
-          located={info.engine !== '3ds'}
+          located={info.engine !== '3ds' && info.engine !== 'switch'}
           cheats={opened.cheats.map(cheat => ({
             id: cheat.id, on: cheat.on,
             note: cheat.buttons ? translate(info.language, 'cheatButtons', { buttons: cheat.buttons }) : translate(info.language, 'optReopen'),
@@ -93,7 +93,7 @@ export function OverlayScreen() {
           }}
           engine={{
             id: info.engine, options: opened.options, volume: opened.volume, changed,
-            onOption: (id, value) => { patch({ options: opened.options.map(option => (option.id === id ? { ...option, value } : option)) }); setChanged(true); act('option', { id, value }); },
+            onOption: (id, value) => { patch({ options: opened.options.map(option => (option.id === id ? { ...option, value } : option)) }); setChanged(info.engine !== 'switch'); act('option', { id, value }); },
             onVolume: volume => { patch({ volume }); act('volume', volume); },
             onFullscreen: () => act('fullscreen'),
             onAdvanced: () => act('advanced'),

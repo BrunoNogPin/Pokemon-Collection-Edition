@@ -87,7 +87,7 @@ function syncGameSave(folder, gameId, save) {
 async function play(fulldex, { gameId, rom, save, language, fullscreen, keep, resume, env }, onStart, onExit) {
   const folder = makeFolder(fulldex, gameId, rom);
   syncGameSave(folder, gameId, save);
-  const shim = installShim(fulldex, folder);
+  const shim = installShim('sdl2', folder);
   const state = stateFile(folder);
   const open = async resuming => {
     const startedAt = Date.now();
