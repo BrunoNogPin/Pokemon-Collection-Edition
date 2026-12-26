@@ -1,5 +1,14 @@
 # Versões do launcher
 
+## 0.6.0 (26/12/2026)
+
+- Ícones novos para os 1025 Pokémon, no estilo do Pokémon HOME e do Scarlet/Violet, no lugar da pixel art: Bank, Pokédex, mapa, ficha, card do treinador e menu de pausa.
+- Todos têm versão brilhante, inclusive os 89 da 9ª geração que antes mostravam a cor comum.
+- Os ícones ficaram maiores e mais nítidos nas casas do Bank e da Pokédex, e o número continua legível por cima deles.
+- O ovo e o Pokémon desconhecido também ganharam ícone novo. Os itens da mochila seguem em pixel art.
+- As cores dos brilhantes foram refeitas a partir das oficiais; em alguns, como Cubchoo e Flapple, há pequenas diferenças.
+- Ainda não testado: os ícones novos no menu de pausa dos jogos de DS, 3DS e Switch. Conferido no Yellow.
+
 ## 0.5.0 (26/12/2026)
 
 - Jogos de Switch ficam prontos em bem menos tempo: o Scarlet foi de mais de meia hora para cerca de 12 minutos no computador de teste.

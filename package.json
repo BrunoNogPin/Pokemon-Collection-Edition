@@ -1,6 +1,6 @@
 {
   "name": "pokemon-collection-launcher",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "private": true,
   "description": "Catálogo e MVP visual de um launcher de coleção pessoal de Pokémon",
   "type": "module",
