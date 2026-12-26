@@ -201,7 +201,7 @@ if ((await readdir(spritesDir)).length < 800) {
   await copyFile(path.join(icons, 'unknown.png'), path.join(spritesDir, 'unknown.png'));
 }
 
-// 9ª geração: o pokesprite não tem; feitos das artes da PKHeX. Sem arte brilhante, vale a comum.
+// 9ª geração: o pokesprite não tem; folhas em pixel art cortadas por scripts/cut-icon-sheet.mjs. Sem arte brilhante, vale a comum.
 const newest = path.join(root, 'Assets', '_standard', 'icones-gen9');
 for (let species = 906; species <= 1025; species++) {
   const regular = path.join(newest, `${species}.png`);
@@ -211,18 +211,28 @@ for (let species = 906; species <= 1025; species++) {
 }
 
 // Ícones dos itens (mochila), com o nome que domain/items.ts calcula: items/potion.png, items/poke-ball.png.
-const SHORT_NAMES = new Set(['ball', 'gem', 'plate', 'flute', 'incense', 'shard', 'fossil']);
+// Nestas pastas do pacote o arquivo só tem parte do nome ("master", "red"); a pasta completa, no fim ou no começo.
+const SUFFIX = new Set(['ball', 'gem', 'plate', 'flute', 'incense', 'shard', 'fossil', 'scarf', 'apricorn', 'memory', 'petal', 'mulch']);
+const PREFIX = new Set(['mint', 'exp-candy', 'roto']);
 const itemsDir = path.join(root, 'public', 'items');
 await mkdir(itemsDir, { recursive: true });
-if ((await readdir(itemsDir)).length < 800) {
-  const source = path.join(root, 'node_modules', 'pokesprite-images', 'items');
-  for (const folder of await readdir(source, { withFileTypes: true })) {
-    if (!folder.isDirectory()) continue;
-    for (const file of await readdir(path.join(source, folder.name))) {
-      // Nestas pastas o arquivo só tem a primeira parte do nome ("master", "draco").
-      const name = SHORT_NAMES.has(folder.name) && !file.includes(folder.name) ? file.replace('.png', `-${folder.name}.png`) : file;
-      if (folder.name !== 'tm' && folder.name !== 'hm') await copyFile(path.join(source, folder.name, file), path.join(itemsDir, name));
-    }
+const pack = path.join(root, 'node_modules', 'pokesprite-images', 'items');
+const items = new Map(['tm', 'hm'].map(kind => [`${kind}.png`, path.join(pack, kind, 'normal.png')]));
+items.set('poke-candy.png', path.join(pack, 'poke-candy', 'yellow.png'));
+for (const folder of await readdir(pack, { withFileTypes: true })) {
+  if (!folder.isDirectory() || ['tm', 'hm', 'tr', 'poke-candy'].includes(folder.name)) continue;
+  for (const file of await readdir(path.join(pack, folder.name))) {
+    let name = file;
+    if (SUFFIX.has(folder.name) && !file.includes(folder.name)) name = file.replace('.png', `-${folder.name}.png`);
+    if (PREFIX.has(folder.name)) name = `${folder.name}-${file}`;
+    if (folder.name === 'av-candy') name = file.replace(/^([a-z]+)/, '$1-candy');
+    if (folder.name === 'z-crystals') name = file.replace('--bag', '');
+    items.set(name, path.join(pack, folder.name, file));
   }
-  for (const kind of ['tm', 'hm']) await copyFile(path.join(source, kind, 'normal.png'), path.join(itemsDir, `${kind}.png`));
 }
+// O que o pacote não tem (Scarlet, Violet e Legends: Z-A): figuras da PKHeX em pixel art, por scripts/pixel-icons.mjs.
+const extra = path.join(root, 'Assets', '_standard', 'icones-itens');
+for (const file of await readdir(extra)) items.set(file, path.join(extra, file));
+const present = new Set(await readdir(itemsDir));
+await Promise.all([...present].filter(file => !items.has(file)).map(file => unlink(path.join(itemsDir, file))));
+await Promise.all([...items].filter(([file, source]) => !present.has(file) || source.startsWith(extra)).map(([file, source]) => copyFile(source, path.join(itemsDir, file))));

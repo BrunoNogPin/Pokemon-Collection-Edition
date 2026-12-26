@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react';
-import { itemIcon } from '../domain/items';
+import { itemIcon, NO_ICON } from '../domain/items';
 import { buttonName, type Device } from '../domain/input';
 
 /** Nome dos botões no aparelho em uso: posições do controle ou teclas. */
@@ -46,9 +46,9 @@ export function Panel({ title, aside, children, className = '' }: { title: strin
   return <section className={`panel ${className}`}><header><h2>{title}</h2><span>{aside}</span></header>{children}</section>;
 }
 
-/** Figura do item; some se o pacote de ícones não a tem. */
+/** Figura do item; um saquinho, se nenhum pacote de ícones o tem. */
 export function ItemIcon({ name }: { name: string }) {
   const [missing, setMissing] = useState('');
   const icon = itemIcon(name);
-  return <img className="item-icon" src={`./items/${icon}.png`} alt="" style={missing === icon ? { visibility: 'hidden' } : undefined} onError={() => setMissing(icon)} />;
+  return <img className="item-icon" src={`./items/${missing === icon ? NO_ICON : icon}.png`} alt="" onError={() => setMissing(icon)} />;
 }
