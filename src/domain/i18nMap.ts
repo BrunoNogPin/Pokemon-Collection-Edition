@@ -13,6 +13,7 @@ const TABLE = {
   mapReleaseOne: ['{count} lançamento', '{count} release', '{count} lanzamiento', '{count}作品'],
   mapReleases: ['{count} lançamentos', '{count} releases', '{count} lanzamientos', '{count}作品'],
   mapPlaces: ['Lugares visitados: {count}/{total}', 'Places visited: {count}/{total}', 'Lugares visitados: {count}/{total}', '訪れた場所：{count}/{total}'],
+  mapTeam: ['Passeando: sua equipe em {game}', 'Out for a walk: your {game} team', 'De paseo: tu equipo de {game}', 'おさんぽ中：{game}の手持ち'],
   hintTravel: ['Viajar', 'Travel', 'Viajar', '移動'],
   hintRegion: ['Ver a região', 'View region', 'Ver la región', '地方を見る'],
   hintPlaces: ['Lugares', 'Places', 'Lugares', '名所'],

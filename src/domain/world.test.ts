@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { catalog } from './catalog';
 import { WORLD_TEXTS } from './i18nMap';
 import { THEMES } from './theme';
-import { ART, camera, coast, landBox, regionOf, REGION_IDS, REGIONS, travel, type RegionId } from './world';
+import { ART, camera, coast, homes, landBox, regionOf, REGION_IDS, REGIONS, stroll, travel, walkable, type RegionId } from './world';
 
 describe('mapa-múndi', () => {
   it('tem as mesmas regiões do catálogo, com cores e textos em todos os idiomas', () => {
@@ -60,6 +60,26 @@ describe('mapa-múndi', () => {
       const xs = numbers.filter((_, index) => index % 2 === 0);
       expect(Math.min(...xs)).toBeGreaterThanOrEqual(box.x);
       expect(Math.max(...xs)).toBeLessThanOrEqual(box.x + box.width);
+    }
+  });
+
+  it('a equipe passeia em terra firme, sem atravessar o mar nem tapar um lugar', () => {
+    for (const id of REGION_IDS) {
+      const places = homes(id, 6);
+      let moved = 0;
+      for (let turn = 0; turn < 60; turn++) {
+        const index = turn % 6;
+        const from = places[index];
+        const to = stroll(id, from, places.filter((_, other) => other !== index));
+        if (to !== from) moved++;
+        for (let part = 0; part <= 1; part += 0.1) {
+          const [x, y] = [from[0] + (to[0] - from[0]) * part, from[1] + (to[1] - from[1]) * part];
+          expect(walkable(id, [x, y])).toBe(true);
+          expect(REGIONS[id].spots.every(([, sx, sy]) => Math.hypot(x - sx, y - sy) > 5)).toBe(true);
+        }
+        places[index] = to;
+      }
+      expect(moved).toBeGreaterThan(20);
     }
   });
 });

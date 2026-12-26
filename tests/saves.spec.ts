@@ -206,6 +206,17 @@ test('mapa: viaja, visita um lugar, lembra dele e abre o jogo certo', async ({ p
   await expect(page.getByTestId('map-sheet')).toContainText('Lugares visitados: 0/5');
   await expect(page.locator('.world-sheet .card').nth(2)).toContainText('Continuar'); // só o FireRed tem save
   await expect(page.locator('.world-sheet .card').first()).toContainText('Não adicionado');
+  // A equipe do FireRed passeia pela região; um clique mostra o nome, sem sair dali.
+  const team = page.getByTestId('map-walkers');
+  await expect(team.getByRole('button')).toHaveCount(1);
+  await expect(page.getByTestId('map-sheet')).toContainText('sua equipe em FireRed');
+  await team.getByRole('button', { name: 'Charizard' }).click();
+  await expect(team.getByText('Nv. 30')).toBeVisible();
+  await expect(map).toHaveAttribute('data-zoomed', 'true');
+  await page.keyboard.press('ArrowUp'); // o Yellow não tem save: ninguém passeia
+  await expect(team).toBeHidden();
+  await page.keyboard.press('ArrowDown');
+  await expect(team).toBeVisible();
   await page.keyboard.press('ArrowRight');
   await expect(page.getByTestId('map-tale')).toContainText('Silph Co.');
   await expect(page.getByTestId('map-sheet')).toContainText('Lugares visitados: 1/5');

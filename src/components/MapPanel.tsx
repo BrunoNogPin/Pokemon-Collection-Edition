@@ -10,6 +10,7 @@ import { loadPlaces, savePlaces } from '../domain/storage';
 import { ART, camera, coast, HALVES, landBox, onRight, regionOf, REGION_IDS, REGIONS, travel, type RegionId } from '../domain/world';
 import type { PanelHandle } from './BankPanel';
 import { Icon } from './Icon';
+import { MapWalkers } from './MapWalkers';
 import { SpeciesIcon } from './PokemonIcon';
 
 type Progress = 'champion' | 'started' | 'ready' | 'missing';
@@ -83,12 +84,13 @@ export function MapPanel({ ref, settings, cards, selection, place: { region, zoo
   const texts = WORLD_TEXTS[language][region];
   const placeId = (species: number) => `${region}-${species}`;
 
-  // Ao entrar, a lista começa no jogo já escolhido ou no primeiro que a pessoa tem.
+  // Ao entrar, a lista começa no jogo já escolhido, no primeiro com save ou no primeiro que a pessoa tem.
   const go = (next: MapPlace) => {
     const list = groupsOf[next.region];
     const chosen = list.findIndex(group => group.id === selection.groupId);
+    const played = list.findIndex(group => ['champion', 'started'].includes(groupProgress(group)));
     const owned = list.findIndex(group => groupProgress(group) !== 'missing');
-    setRow(chosen >= 0 ? chosen : Math.max(owned, 0));
+    setRow(chosen >= 0 ? chosen : Math.max(played >= 0 ? played : owned, 0));
     setSpotIndex(-1);
     onPlace(next);
   };
@@ -100,12 +102,14 @@ export function MapPanel({ ref, settings, cards, selection, place: { region, zoo
     setVisited([...visited, id]);
     savePlaces([...visited, id]);
   };
-  // Abre a versão que a pessoa já escolheu, a não ser que só outra dela esteja na coleção.
-  const open = (group: ReleaseGroup) => {
+  // Vale a versão que a pessoa já escolheu, a não ser que só outra dela esteja na coleção.
+  const versionOf = (group: ReleaseGroup) => {
     const chosen = selectedGame(group, selection);
-    const target = progressOf(chosen.id) === 'missing' ? group.games.find(game => progressOf(game.id) === groupProgress(group)) : chosen;
-    onOpenGame(group.id, (target ?? chosen).id);
+    return (progressOf(chosen.id) === 'missing' && group.games.find(game => progressOf(game.id) === groupProgress(group))) || chosen;
   };
+  const open = (group: ReleaseGroup) => onOpenGame(group.id, versionOf(group).id);
+  const walking = versionOf(groups[row]);
+  const party = cards?.[walking.id]?.party ?? [];
 
   useImperativeHandle(ref, () => ({
     command: command => {
@@ -157,6 +161,7 @@ export function MapPanel({ ref, settings, cards, selection, place: { region, zoo
           <g clipPath={HALVES[region] && `url(#half-${region})`}>{coasts[region].map(path => <path key={path} d={path} />)}</g>
         </svg>
         {CLOUDS.map(style => <i key={style.top} className="world-cloud" style={style} />)}
+        {party.length > 0 && <MapWalkers key={`${region}-${walking.id}`} region={region} party={party} />}
         {regions.map(({ id, name, progress, unvisited }) => (
           <button key={id} type="button" tabIndex={-1} className={`world-pin ${id === region ? 'is-active' : ''}`} data-region={id} data-unvisited={unvisited}
             style={{ left: REGIONS[id].pin[0], top: REGIONS[id].pin[1] }} onClick={event => { event.stopPropagation(); go({ region: id, zoomed: true }); }}>
@@ -177,6 +182,7 @@ export function MapPanel({ ref, settings, cards, selection, place: { region, zoo
               <h2>{current.name}</h2>
               <p>{texts.place}</p>
               <p>{t('mapPlaces', { count: spots.filter(([species]) => visited.includes(placeId(species))).length, total: spots.length })}</p>
+              {party.length > 0 && <p>{t('mapTeam', { game: walking.title.replace('Pokémon ', '') })}</p>}
             </header>
             <div className="cards" ref={list}>
               {groups.map((group, index) => {

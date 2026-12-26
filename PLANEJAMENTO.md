@@ -202,7 +202,7 @@ Segundo os autores dos programas, Shield nunca foi testado, ninguém terminou Sw
 | Pedido | Situação |
 |---|---|
 | Fundo para cada jogo | Parcial: um por região |
-| Mapa da região e mapa-múndi | Mapa-múndi feito em 26/12/2026 (aba Mapa). Mapa próprio de cada região, com cidades e rotas: não feito |
+| Mapa da região e mapa-múndi | Mapa-múndi feito em 26/12/2026 (aba Mapa), com a equipe do save passeando pela região, como no Poké Pelago (`MapWalkers.tsx`; os caminhos vêm de `homes` e `stroll`, em `world.ts`). Mapa próprio de cada região, com cidades e rotas: não feito |
 | Ordenar por região e cronologia | Só por lançamento (região foi removida em 14/10) |
 | Box art, letterbox | Adiados pelo autor em 24/12/2026 |
 | Pasta de keys/BIOS nas Configurações | Não feito (o campo sem efeito foi retirado) |

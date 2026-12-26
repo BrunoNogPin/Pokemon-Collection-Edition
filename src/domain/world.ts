@@ -178,3 +178,56 @@ export function camera(width: number, height: number, id: RegionId, zoomed: bool
 }
 /** A região fica na metade direita do mapa: a lista de jogos abre à esquerda. */
 export const onRight = (id: RegionId) => REGIONS[id].view[0] > 1000;
+
+/** Folga entre um Pokémon que passeia e a costa: cobre o recorte da pintura, que foge um pouco do contorno. */
+const SHORE = 13;
+const EDGE: Point[] = [[0, 0], [SHORE, 0], [-SHORE, 0], [0, SHORE], [0, -SHORE], [9, 9], [-9, 9], [9, -9], [-9, -9]];
+
+function inside(land: readonly Point[], x: number, y: number): boolean {
+  let odd = false;
+  land.forEach(([ax, ay], index) => {
+    const [bx, by] = at(land, index + 1);
+    if ((ay > y) !== (by > y) && x < ((bx - ax) * (y - ay)) / (by - ay) + ax) odd = !odd;
+  });
+  return odd;
+}
+
+/** Terra firme, longe da costa e, em Kanto e Johto, do lado certo da ilha. */
+export const walkable = (id: RegionId, [x, y]: Point): boolean => REGIONS[id].land.some(land => EDGE.every(([dx, dy]) => inside(land, x + dx, y + dy)))
+  && !(id === 'kanto' && x < 1330) && !(id === 'johto' && x > 1290);
+
+const apart = (point: Point, others: readonly Point[]) => Math.min(...others.map(other => Math.hypot(point[0] - other[0], point[1] - other[1])));
+
+/** Quem pisa aqui tapa um lugar famoso, e o clique num iria para o outro. */
+const hides = (id: RegionId, [x, y]: Point) => REGIONS[id].spots.some(([, sx, sy]) => Math.abs(x - sx) < 17 && y > sy - 8 && y < sy + 27);
+const free = (id: RegionId, point: Point) => walkable(id, point) && !hides(id, point);
+
+function somewhere(id: RegionId, random: () => number): Point {
+  const { x, y, width, height } = landBox(id);
+  for (;;) {
+    const point: Point = [Math.round(x + random() * width), Math.round(y + random() * height)];
+    if (free(id, point)) return point;
+  }
+}
+
+/** Onde cada Pokémon da equipe começa: espalhados pelas ilhas da região. */
+export function homes(id: RegionId, count: number, random = Math.random): Point[] {
+  const list: Point[] = [];
+  while (list.length < count) {
+    const options = Array.from({ length: 24 }, () => somewhere(id, random));
+    list.push(options.reduce((far, point) => (apart(point, list) > apart(far, list) ? point : far)));
+  }
+  return list;
+}
+
+/** Próximo passeio em linha reta, sem atravessar o mar, passar na frente de um lugar nem parar em cima de outro; o mesmo lugar, se não houver caminho. */
+export function stroll(id: RegionId, from: Point, others: readonly Point[], random = Math.random): Point {
+  for (let attempt = 0; attempt < 40; attempt++) {
+    const to = somewhere(id, random);
+    const distance = Math.hypot(to[0] - from[0], to[1] - from[1]);
+    if (distance < 18 || distance > 110 || apart(to, others) < 32) continue;
+    const steps = Math.ceil(distance / 5);
+    if (Array.from({ length: steps }, (_, step) => step / steps).every(part => free(id, [from[0] + (to[0] - from[0]) * part, from[1] + (to[1] - from[1]) * part]))) return to;
+  }
+  return from;
+}

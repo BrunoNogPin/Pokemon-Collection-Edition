@@ -1,6 +1,6 @@
 /* Mapa-múndi. A pintura fica num plano de 1600 x 900, que o CSS desloca e amplia até a região escolhida;
    nomes e pontos desfazem a ampliação (--inverse) para ficarem sempre do mesmo tamanho. */
-.world-map { position: absolute; inset: 0; z-index: 0; overflow: hidden; background: #28628a; --ease: cubic-bezier(0.3, 0.9, 0.3, 1); }
+.world-map { position: absolute; inset: 0; z-index: 0; overflow: clip; background: #28628a; --ease: cubic-bezier(0.3, 0.9, 0.3, 1); }
 .world { position: absolute; left: 0; top: 0; width: 1600px; height: 900px; transform-origin: 0 0; transition: transform 0.85s var(--ease); }
 .world-art, .world-lands, .world-glow { position: absolute; inset: 0; width: 1600px; height: 900px; overflow: visible; pointer-events: none; }
 .world-art img { position: absolute; max-width: none; }
@@ -36,6 +36,32 @@
 .world-map[data-zoomed="true"] .world-spot { opacity: 1; pointer-events: auto; }
 .world-veil { position: absolute; inset: 0; background: linear-gradient(rgba(5, 20, 30, 0.55), transparent 13% 84%, rgba(5, 20, 30, 0.7)); pointer-events: none; }
 .map-space { flex: 1; pointer-events: none; }
+
+/* A equipe do save passeando pela região: cada um é um ponto no chão, com o desenho em pé sobre ele. */
+.world-walkers { position: absolute; inset: 0; z-index: 0; pointer-events: none; }
+/* Com um nome à mostra, a equipe passa à frente dos lugares. */
+.world-walkers:has(button:is(:hover, .is-happy)) { z-index: 2; }
+.world-walker:has(button:is(:hover, .is-happy)) { z-index: 2000 !important; }
+.world-walker { position: absolute; left: 0; top: 0; width: 0; height: 0; transition: transform 0s linear; }
+.world-walker button { --size: calc(var(--inverse) * 0.55); position: absolute; left: -4.25rem; bottom: -0.45rem; width: 8.5rem; height: 7rem; padding: 0; border: 0; background: none; transform: scale(var(--size)); transform-origin: 50% calc(100% - 0.45rem); transition: transform 0.85s var(--ease); animation: world-arrive 0.5s var(--ease) backwards; animation-delay: calc(var(--late) * -1); }
+.world-map[data-zoomed="true"] .world-walker button { --size: var(--inverse); }
+@keyframes world-arrive { from { opacity: 0; transform: translateY(-1.5rem) scale(var(--size)); } }
+.world-walker button::before { content: ''; position: absolute; left: 50%; bottom: 0.05rem; width: 3.6rem; height: 1rem; border-radius: 50%; background: rgba(8, 30, 20, 0.42); transform: translateX(-50%); }
+.world-walker span, .world-walker i { position: absolute; inset: 0; display: block; }
+.world-walker img { width: 100%; height: 100%; }
+/* A área do mouse é o corpo, não o quadro inteiro da figura. */
+.world-map[data-zoomed="true"] .world-walker button::after { content: ''; position: absolute; left: 50%; bottom: 0; width: 4.8rem; height: 5rem; transform: translateX(-50%); pointer-events: auto; cursor: pointer; }
+.world-walker[data-right="true"] img { transform: scaleX(-1); }
+.world-walker i { animation: world-breathe 1.6s ease-in-out infinite; animation-delay: var(--late); transform-origin: 50% 100%; }
+.world-walker[data-walking="true"] i { animation: world-step 0.42s ease-in-out infinite; }
+@keyframes world-breathe { 50% { transform: scaleY(0.96); } }
+@keyframes world-step { 50% { transform: translateY(-0.55rem); } }
+.world-walker .is-happy span { animation: world-happy 0.45s ease-out 2; }
+@keyframes world-happy { 45% { transform: translateY(-1.8rem); } }
+.world-walker strong { position: absolute; left: 50%; top: calc(100% + 0.3rem); display: none; gap: 0.7rem; padding: 0.4rem 1.1rem; border-radius: 2rem; background: rgba(9, 28, 38, 0.9); font-size: 1.6rem; font-weight: 600; white-space: nowrap; transform: translateX(-50%); }
+.world-walker button:is(:hover, .is-happy) strong { display: flex; }
+.world-walker small { font-size: 1.4rem; font-weight: 500; opacity: 0.8; }
+
 /* O mapa recebe os cliques; por cima dele, só as abas e a legenda dos botões, que divide o rodapé com o nome da região. */
 .library[data-view="map"] > .hints { align-self: flex-end; }
 .library:has(.world-now) > .hints { max-width: 52%; }
