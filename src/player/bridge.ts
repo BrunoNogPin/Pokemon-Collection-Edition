@@ -1,10 +1,13 @@
 import type { CompanionData, DexEntry } from '../domain/bridge';
 import type { TextKey } from '../domain/i18n';
-import type { Language } from '../domain/settings';
+import type { Language, PadLayout } from '../domain/settings';
 
 export interface GameData {
   gameId: string;
   language: Language;
+  padLayout?: PadLayout;
+  /** Tamanho da interface, em %. */
+  uiSize?: number;
   fullscreen: boolean;
   extension: string;
   rom: Uint8Array<ArrayBuffer>;
@@ -26,14 +29,16 @@ export interface PlayerBridge {
   /** Equipe, mochila, local e caixas; sem a memória do jogo, do último save. */
   companion: (wram: Uint8Array | null) => Promise<CompanionData | null>;
   setFullscreen: (value: boolean) => Promise<void>;
+  /** A janela entrou ou saiu da tela cheia. */
+  onFullscreen: (listener: (value: boolean) => void) => () => void;
   close: () => Promise<void>;
   onFlush: (listener: () => void) => () => void;
 }
 
 /** Motor em uso: os três do FullDex e os jogos de Switch. */
 export type EngineId = 'ds' | 'gba' | '3ds' | 'switch';
-export type OptionPage = 'graphics' | 'video' | 'gameplay' | 'controls';
-export interface OverlayInfo { title: string; gameId: string; engine: EngineId; language: Language }
+export type OptionPage = 'graphics' | 'video' | 'gameplay' | 'controls' | 'advanced';
+export interface OverlayInfo { title: string; gameId: string; engine: EngineId; language: Language; padLayout?: PadLayout; uiSize?: number }
 export interface EngineOption {
   id: string;
   page: OptionPage;
@@ -46,6 +51,9 @@ export interface EngineOption {
   /** Quando a mudança passa a valer, se não for na hora. */
   note?: string;
 }
+/** Tecla e botão de cada ação do jogo; o botão é contado pela posição, e null quer dizer que a ação não tem um. */
+export type EngineControls = Record<string, { key: string; pad: number | null }>;
+export interface ControlChange { action: string; kind: 'key' | 'pad'; value: string | number }
 export interface EngineCheat { id: string; on: boolean; buttons: string | null }
 
 /** API do menu que aparece sobre os jogos do FullDex e de Switch, exposta por electron/overlay-preload.cjs. */
@@ -54,7 +62,10 @@ export interface OverlayBridge {
   act: (name: string, value?: unknown) => Promise<void>;
   companion: () => Promise<CompanionData | null>;
   guide: () => Promise<DexEntry[] | null>;
-  onOpen: (listener: (state: { fast: boolean; volume: number; hasState: boolean; options: EngineOption[]; cheats: EngineCheat[]; changed: boolean; keep: boolean }) => void) => () => void;
+  onOpen: (listener: (state: { fast: boolean; volume: number; hasState: boolean; options: EngineOption[]; cheats: EngineCheat[]; controls: EngineControls | null; changed: boolean; keep: boolean; fullscreen: boolean }) => void) => () => void;
+  /** Controles depois de uma troca; refused: a ação que ficou como estava, porque o menu usa aquela tecla ou botão. */
+  onControls: (listener: (state: { controls: EngineControls | null; changed: boolean; refused: string | null }) => void) => () => void;
+  onFullscreen: (listener: (value: boolean) => void) => () => void;
   /** Texto a mostrar enquanto o jogo reabre ou salva um estado; null quando acaba. */
   onBusy: (listener: (busy: TextKey | null) => void) => () => void;
 }

@@ -1,5 +1,6 @@
 // Card do treinador, Bank e importação de saves, usando o tools/savetool (código em savetool/).
 const path = require('node:path');
+const { programFolder } = require('./folders.cjs');
 const fs = require('node:fs');
 const { createHash } = require('node:crypto');
 const { spawn } = require('node:child_process');
@@ -25,14 +26,14 @@ const VERSIONS = [
 
 // Um pedido de cada vez: dois não podem gravar o mesmo arquivo ao mesmo tempo.
 let queue = Promise.resolve();
-function runTool(root, request) {
-  const result = queue.then(() => spawnTool(root, request));
+function runTool(request) {
+  const result = queue.then(() => spawnTool(request));
   queue = result;
   return result;
 }
 
-function spawnTool(root, request) {
-  const program = path.join(root, 'tools', 'savetool', 'savetool.exe');
+function spawnTool(request) {
+  const program = path.join(programFolder, 'tools', 'savetool', 'savetool.exe');
   if (!fs.existsSync(program)) return Promise.resolve(null);
   return new Promise(resolve => {
     const child = spawn(program, [], { stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true, timeout: TIMEOUT_MS });
@@ -63,14 +64,14 @@ async function readCards(root, request) {
   const roms = availableRoms(root, request?.paths);
   const games = gameIds.map(id => [id, locate(root, request?.paths, id, roms)]).filter(([, file]) => fs.existsSync(file));
   if (games.length === 0) return {};
-  const cards = await runTool(root, { command: 'read', language: request?.language, files: games.map(([, file]) => file) });
+  const cards = await runTool({ command: 'read', language: request?.language, files: games.map(([, file]) => file) });
   return Object.fromEntries(games.map(([id], index) => [id, cards?.[index]]).filter(([, card]) => card?.ok));
 }
 
 async function readBoxes(root, request) {
   const file = locate(root, request?.paths, request?.gameId);
   if (!file || (request.gameId !== LAUNCHER_BOXES && !fs.existsSync(file))) return null;
-  const [card] = await runTool(root, { command: 'read', language: request.language, files: [file], boxes: true }) ?? [];
+  const [card] = await runTool({ command: 'read', language: request.language, files: [file], boxes: true }) ?? [];
   return card?.ok ? card : null;
 }
 
@@ -96,7 +97,7 @@ async function movePokemon(root, request) {
   if (!source || !target || slots.length === 0 || !slots.every(isSlot) || ![to.box, to.index].every(Number.isInteger)) return { ok: false, error: 'UNEXPECTED' };
   const files = [...new Set([source, target])];
   for (const file of files) archiveOnce(file);
-  const result = await runTool(root, {
+  const result = await runTool({
     command: 'move', language, confirmed: confirmed === true,
     from: slots.map(({ box, index, species }) => ({ file: source, box, index, species })), to: { file: target, box: to.box, index: to.index },
   });
@@ -117,7 +118,7 @@ async function readDex(root, request) {
   const games = gameIds.map(id => [id, locate(root, request?.paths, id, roms)]).filter(([, file]) => fs.existsSync(file));
   const bank = bankFile(root, request?.paths);
   fs.mkdirSync(path.dirname(bank), { recursive: true });
-  const dex = await runTool(root, { command: 'dex', language: request?.language, files: games.map(([, file]) => file), bank });
+  const dex = await runTool({ command: 'dex', language: request?.language, files: games.map(([, file]) => file), bank });
   if (!dex?.ok) return null;
   const perGame = lists => Object.fromEntries(games.map(([id, file]) => [id, lists[file] ?? []]));
   return { species: dex.species, registered: dex.registered, oldTypes: dex.oldTypes, caught: perGame(dex.caught), seen: perGame(dex.seen) };
@@ -137,7 +138,7 @@ const GUIDE_VERSION = {
 async function readGuide(root, { language, gameIds: wanted, species }) {
   const ids = (Array.isArray(wanted) ? wanted : []).filter(id => id in GUIDE_VERSION);
   if (ids.length === 0) return species ? {} : [];
-  const entries = await runTool(root, { command: 'guide', language, versions: ids.map(id => GUIDE_VERSION[id]), species: species ?? 0 });
+  const entries = await runTool({ command: 'guide', language, versions: ids.map(id => GUIDE_VERSION[id]), species: species ?? 0 });
   if (!Array.isArray(entries)) return null;
   if (!species) return entries;
   return Object.fromEntries(ids.map(id => [id, entries.find(entry => entry.version === GUIDE_VERSION[id])]).filter(([, entry]) => entry));
@@ -145,7 +146,7 @@ async function readGuide(root, { language, gameIds: wanted, species }) {
 
 /** Companion do menu de pausa: do jogo aberto (memory: cópia da memória dele) ou, sem ela, do último save. */
 async function readCompanion(root, { gameId, language, file, rom, memory }) {
-  const result = await runTool(root, { command: 'companion', language, files: [file], game: gameId, memory, rom });
+  const result = await runTool({ command: 'companion', language, files: [file], game: gameId, memory, rom });
   return result?.ok ? result : null;
 }
 
@@ -154,7 +155,7 @@ async function importSave(root, request, source) {
   const target = locate(root, request?.paths, request?.gameId);
   if (!target) return { ok: false, error: 'UNEXPECTED' };
   if (path.resolve(source) === path.resolve(target)) return { ok: true };
-  const [card] = await runTool(root, { command: 'read', files: [source] }) ?? [];
+  const [card] = await runTool({ command: 'read', files: [source] }) ?? [];
   if (!card?.ok) return { ok: false, error: 'NOT_A_SAVE' };
   const accepted = VERSIONS.find(([games]) => games.includes(request.gameId))?.[1];
   if (!accepted?.includes(card.version)) {
@@ -163,7 +164,7 @@ async function importSave(root, request, source) {
   const data = fs.readFileSync(source);
   fs.mkdirSync(path.dirname(target), { recursive: true });
   // Só vale avisar que o anterior foi guardado se havia progresso nele.
-  const [previous] = fs.existsSync(target) ? await runTool(root, { command: 'read', files: [target] }) ?? [] : [];
+  const [previous] = fs.existsSync(target) ? await runTool({ command: 'read', files: [target] }) ?? [] : [];
   archiveSave(target);
   if (!writeSave(target, data.length === DSV_SIZE ? data.subarray(0, DS_SAVE_SIZE) : data)) return { ok: false, error: 'UNEXPECTED' };
   archiveSave(target.replace(/\.sav$/, '.state'), true);

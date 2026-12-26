@@ -45,7 +45,7 @@ interface LibraryProps {
 
 /** O que cada legenda faz quando se clica nela (as de setas são só informação). */
 const HINT_COMMANDS: Partial<Record<TextKey, Command>> = {
-  hintOptions: 'confirm', hintPickUp: 'restart', hintMark: 'select', hintBox: 'boxNext', hintFilters: 'confirm', hintDexGame: 'boxNext',
+  hintOptions: 'confirm', hintPickUp: 'restart', hintMark: 'select', hintBox: 'boxNext', hintGame: 'nextGame', hintFilters: 'confirm', hintDexGame: 'boxNext',
   hintBank: 'view', hintRegion: 'confirm', hintGoGame: 'confirm', hintWorld: 'back', hintBack: 'back', hintSettings: 'menu', hintPlay: 'confirm', hintCredits: 'credits', hintFullscreen: 'fullscreen',
 };
 
@@ -61,12 +61,12 @@ function hintKeys(device: Device, view: LibraryView, versions: boolean, inRegion
   if (view !== 'games') return [
     [['←', '→', '↑', '↓'], 'hintMove'],
     ...(view === 'bank'
-      ? [[name([0], 'Enter'), 'hintOptions'], [name([3], 'R'), 'hintPickUp'], [name([2], 'S'), 'hintMark'], [name([6, 7], 'Q', 'E'), 'hintBox']] as [string[], TextKey][]
+      ? [[name([0], 'Enter'), 'hintOptions'], [name([3], 'R'), 'hintPickUp'], [name([2], 'S'), 'hintMark'], [name([6, 7], 'Q', 'E'), 'hintBox'], [name([8], 'G'), 'hintGame']] as [string[], TextKey][]
       : [[name([0], 'Enter'), 'hintFilters'], [name([6, 7], 'Q', 'E'), 'hintDexGame']] as [string[], TextKey][]),
     [name([1], 'Esc'), 'hintBack'], [name([9], 'F1'), 'hintSettings'],
   ];
   return [
-    [['←', '→'], 'hintRelease'], ...(versions ? [[['↑', '↓'], 'hintVersion']] as [string[], TextKey][] : []), [name([0], 'Enter'), 'hintPlay'], [name([4, 5], 'B'), 'hintBank'],
+    [['←', '→'], 'hintRelease'], ...(versions ? [[['↑', '↓'], 'hintVersion']] as [string[], TextKey][] : []), [name([0], 'Enter'), 'hintPlay'], [name([4, 5], 'V', 'B'), 'hintBank'],
     ...(device === 'keyboard' ? [[['C'], 'hintCredits'], [['F11'], 'hintFullscreen']] as [string[], TextKey][] : [[name([1]), 'hintBack']] as [string[], TextKey][]),
     [name([9], 'F1'), 'hintSettings'],
   ];
@@ -96,7 +96,7 @@ export function LibraryScreen({
         : <><Scenery group={group} game={game} index={gameIndex} /><div className="library-overlay" /></>}
 
       <nav className="view-tabs" aria-label={t('hintView')}>
-        <Tabs tabs={tabs} active={view} keys={keyNames(device, [4, 5], ['B'])} onTab={onViewChange} onStep={step => onCommand(step > 0 ? 'view' : 'viewBack')} />
+        <Tabs tabs={tabs} active={view} keys={keyNames(device, [4, 5], ['V', 'B'])} onTab={onViewChange} onStep={step => onCommand(step > 0 ? 'view' : 'viewBack')} />
       </nav>
 
       {view === 'map' ? <div className="map-space" /> : view === 'bank' ? (

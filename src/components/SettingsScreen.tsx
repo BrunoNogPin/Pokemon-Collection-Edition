@@ -147,7 +147,8 @@ export function SettingsScreen({ ref, settings, cards, device, onChange, onClose
     ],
     screen: () => [
       { id: 'quick-resume', label: t('quickResume'), value: onOff(settings.quickResume), change: () => onChange({ ...settings, quickResume: !settings.quickResume }) },
-      { id: 'ui-scale', label: t('uiScale'), value: `${settings.uiScale}%`, change: step => onChange({ ...settings, uiScale: nextScale(settings.uiScale, step) }) },
+      { id: 'ui-scale', label: t('uiScale'), value: `${settings.uiSize}%`, change: step => onChange({ ...settings, uiSize: nextScale(settings.uiSize, step) }) },
+      { id: 'pad-layout', label: t('padLayout'), value: t(settings.padLayout === 'nintendo' ? 'padNintendo' : 'padStandard'), change: () => onChange({ ...settings, padLayout: settings.padLayout === 'nintendo' ? 'standard' : 'nintendo' }) },
       { id: 'mode', label: t('fullscreen'), value: onOff(fullscreen), change: () => setGraphics({ screenMode: fullscreen ? 'windowed' : 'fullscreen' }) },
       {
         id: 'resolution', label: t('resolution'), value: settings.graphics.resolution, disabled: fullscreen,
@@ -234,6 +235,7 @@ export function SettingsScreen({ ref, settings, cards, device, onChange, onClose
   const notes: Partial<Record<SectionId | 'game', string>> = {
     games: t(found.length ? 'settingsGame' : 'romsNote'),
     game: t('gameNote'),
+    screen: page === 'screen' && selected === 'pad-layout' ? t(settings.padLayout === 'nintendo' ? 'padNintendoNote' : 'padStandardNote') : undefined,
     sound: t('musicNote', { count: tracks }),
     engines: t(bridge ? 'enginesNote' : 'desktopAvailable'),
   };

@@ -40,3 +40,6 @@ tools/dotnet/
 tools/savetool/
 savetool/bin/
 savetool/obj/
+# Peças do Khronos usadas por scripts/build-shim.mjs e o executável montado por npm run package
+tools/vulkan/
+release/

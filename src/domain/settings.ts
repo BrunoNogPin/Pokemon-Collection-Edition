@@ -3,6 +3,8 @@
 const LANGUAGE_CODES = ['pt-BR', 'en', 'es', 'ja'] as const;
 export type Language = (typeof LANGUAGE_CODES)[number];
 export type ScreenMode = 'windowed' | 'fullscreen' | 'borderless';
+/** Padrão: o botão de baixo confirma. Nintendo: o da direita. */
+export type PadLayout = 'standard' | 'nintendo';
 export type BoxArtRegion = 'american' | 'japanese';
 
 export interface GraphicsSettings {
@@ -45,14 +47,16 @@ export interface AppSettings {
   audio: AudioSettings;
   /** Reabrir o jogo de onde parou. */
   quickResume: boolean;
-  /** Tamanho dos textos e botões do launcher, em %. */
-  uiScale: number;
+  padLayout: PadLayout;
+  /** Tamanho dos textos e botões do launcher, em %. Até a versão 0.3 ficava em uiScale, em que o 100 de agora era 80. */
+  uiSize: number;
 }
 
-export const UI_SCALE = { min: 60, max: 160, step: 10 };
+export const UI_SCALE = { min: 70, max: 200, step: 10 };
+const clampScale = (scale: number) => Math.min(UI_SCALE.max, Math.max(UI_SCALE.min, Math.round(scale / UI_SCALE.step) * UI_SCALE.step));
 /** Próximo tamanho; passo 0 volta ao normal. */
 export const nextScale = (scale: number, step: number) =>
-  (step === 0 ? 100 : Math.min(UI_SCALE.max, Math.max(UI_SCALE.min, scale + step * UI_SCALE.step)));
+  (step === 0 ? 100 : clampScale(scale + step * UI_SCALE.step));
 
 export const EMULATOR_SLOTS = [
   { platform: 'gba', label: 'Game Boy / GBC / GBA', suggestion: 'mGBA' },
@@ -76,7 +80,8 @@ export function defaultSettings(): AppSettings {
     },
     letterbox: { fill: '#0b1b1a', enabled: true },
     quickResume: true,
-    uiScale: 100,
+    padLayout: 'standard',
+    uiSize: 100,
     audio: { effects: true, music: true, volume: 50 },
     paths: { romsDir: '', savesDir: 'saves', emulators: {}, roms: {}, biosDir: '' },
   };
@@ -91,9 +96,10 @@ export function parseSettings(raw: unknown): AppSettings {
   const out: AppSettings = structuredClone(fallback);
   out.language = LANGUAGE_CODES.find(code => code === record.language) ?? fallback.language;
   if (typeof record.quickResume === 'boolean') out.quickResume = record.quickResume;
-  if (typeof record.uiScale === 'number' && record.uiScale % UI_SCALE.step === 0) {
-    out.uiScale = Math.min(UI_SCALE.max, Math.max(UI_SCALE.min, record.uiScale));
-  }
+  if (record.padLayout === 'nintendo') out.padLayout = 'nintendo';
+  if (typeof record.uiSize === 'number' && Number.isFinite(record.uiSize)) out.uiSize = clampScale(record.uiSize);
+  // Quem nunca mexeu no tamanho recebe o padrão novo; quem escolheu um continua vendo o mesmo.
+  else if (typeof record.uiScale === 'number' && Number.isFinite(record.uiScale) && record.uiScale !== 100) out.uiSize = clampScale(record.uiScale / 0.8);
   const g = record.graphics as Record<string, unknown> | undefined;
   if (g && typeof g === 'object') {
     if (typeof g.resolution === 'string' && g.resolution.length <= 32) out.graphics.resolution = g.resolution;

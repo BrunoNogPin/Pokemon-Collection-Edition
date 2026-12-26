@@ -1,0 +1,145 @@
+// Quadros extras: as etapas que desenham, na placa de vídeo, a imagem no meio do caminho entre dois quadros do jogo.
+// Só olha para as imagens prontas: a cada bloco, procura de onde ele veio no quadro anterior e o desenha a meio caminho.
+// Cada etapa é compilada à parte, com o nome dela definido (scripts/build-shim.mjs), e vira electron/shim/framegen_spv.h.
+#version 450
+layout(local_size_x = 8, local_size_y = 8) in;
+layout(binding = 0) uniform sampler2D a;
+layout(binding = 1) uniform sampler2D b;
+layout(binding = 2) uniform sampler2D c;
+#if defined(LUMA) || defined(DOWN)
+layout(binding = 3, rgba8) writeonly uniform image2D result;
+#else
+layout(binding = 3, rgba16f) writeonly uniform image2D result;
+#endif
+layout(push_constant) uniform Push { int radius; int first; } push;
+const int BLOCK = 4; // lado de um bloco, em pontos da imagem de brilho
+
+#ifdef LUMA // a: o quadro. Brilho com metade do lado.
+void main() {
+    vec2 size = vec2(imageSize(result)), at = (vec2(gl_GlobalInvocationID.xy) + 0.5) / size, step = 0.25 / size;
+    vec3 sum = textureLod(a, at + step, 0).rgb + textureLod(a, at - step, 0).rgb + textureLod(a, at + vec2(step.x, -step.y), 0).rgb + textureLod(a, at + vec2(-step.x, step.y), 0).rgb;
+    imageStore(result, ivec2(gl_GlobalInvocationID.xy), vec4(dot(sum * 0.25, vec3(0.299, 0.587, 0.114))));
+}
+#endif
+
+#ifdef DOWN // a: o brilho com o dobro do lado.
+void main() { imageStore(result, ivec2(gl_GlobalInvocationID.xy), textureLod(a, (vec2(gl_GlobalInvocationID.xy) + 0.5) / vec2(imageSize(result)), 0)); }
+#endif
+
+#ifdef MATCH // a, b: brilho do quadro novo e do anterior; c: os movimentos achados na imagem menor. Resultado: movimento (fração da tela) e erro.
+const int SAMPLES = 32;
+float block[SAMPLES];
+ivec2 base, size;
+ivec2 spot(int i) { return base + ivec2((i % 4) * 2 + ((i / 4) & 1), i / 4); }
+float error(vec2 move) {
+    float sum = 0.0;
+    for (int i = 0; i < SAMPLES; i++) sum += abs(block[i] - textureLod(b, (vec2(spot(i)) + 0.5 - move) / vec2(size), 0).r);
+    return sum;
+}
+void main() {
+    size = textureSize(a, 0);
+    ivec2 cell = ivec2(gl_GlobalInvocationID.xy);
+    base = cell * BLOCK - 2;
+    for (int i = 0; i < SAMPLES; i++) block[i] = texelFetch(a, clamp(spot(i), ivec2(0), size - 1), 0).r;
+    // Numa área lisa tudo combina: na imagem menor vale "parado"; nas outras, o que ela achou.
+    vec2 best = vec2(0.0);
+    float least = error(best) - (push.first == 1 ? 0.08 : 0.0);
+    if (push.first == 0) {
+        vec2 at = (vec2(cell) + 0.5) / vec2(imageSize(result)), near = 0.9 / vec2(textureSize(c, 0));
+        for (int i = 0; i < 5; i++) {
+            vec2 aside = i == 0 ? vec2(0.0) : vec2((i & 1) * 2 - 1, i > 2 ? 1 : -1);
+            vec2 move = textureLod(c, at + aside * near, 0).xy * vec2(size);
+            float cost = error(move) - (i == 0 ? 0.08 : 0.04);
+            if (cost < least) { least = cost; best = move; }
+        }
+    }
+    vec2 center = best;
+    least = error(best) - 0.04;
+    for (int y = -push.radius; y <= push.radius; y++) for (int x = -push.radius; x <= push.radius; x++) {
+        if (x == 0 && y == 0) continue;
+        vec2 move = center + vec2(x, y);
+        float cost = error(move) + 0.02 * length(vec2(x, y));
+        if (cost < least) { least = cost; best = move; }
+    }
+    // Entre dois pontos: o fundo da parábola que passa pelos vizinhos.
+    float middle = error(best), left = error(best - vec2(1, 0)), right = error(best + vec2(1, 0)), up = error(best - vec2(0, 1)), down = error(best + vec2(0, 1));
+    vec2 bend = vec2(left + right, up + down) - 2.0 * middle;
+    if (best != vec2(0.0)) best += clamp(vec2(bend.x > 0.05 ? 0.5 * (left - right) / bend.x : 0.0, bend.y > 0.05 ? 0.5 * (up - down) / bend.y : 0.0), -0.5, 0.5);
+    imageStore(result, cell, vec4(best / vec2(size), middle / float(SAMPLES), 1.0));
+}
+#endif
+
+#ifdef SMOOTH // a: os movimentos. Fica o que mais combina com os oito vizinhos: um bloco enganado some.
+void main() {
+    ivec2 cell = ivec2(gl_GlobalInvocationID.xy), last = textureSize(a, 0) - 1;
+    vec4 list[9];
+    for (int i = 0; i < 9; i++) list[i] = texelFetch(a, clamp(cell + ivec2(i % 3, i / 3) - 1, ivec2(0), last), 0);
+    int best = 4;
+    float least = 1e9;
+    for (int i = 0; i < 9; i++) {
+        float sum = i == 4 ? -0.002 : 0.0;
+        for (int j = 0; j < 9; j++) sum += distance(list[i].xy, list[j].xy);
+        if (sum < least) { least = sum; best = i; }
+    }
+    imageStore(result, cell, vec4(list[best].xy, list[4].z, 1.0));
+}
+#endif
+
+#ifdef WARP // a, b: o quadro novo e o anterior; c: os movimentos.
+vec2 pixel;
+float gap(vec3 one, vec3 other) { vec3 d = abs(one - other); return max(d.r, max(d.g, d.b)); }
+/** O quanto as duas imagens combinam em volta do ponto: um ponto sozinho engana, sobretudo em letras. */
+float around(vec2 at, vec2 move) {
+    float sum = 0.0;
+    for (int i = 0; i < 9; i++) {
+        vec2 spot = at + pixel * 3.0 * vec2(i % 3 - 1, i / 3 - 1);
+        sum += gap(textureLod(a, spot + move * 0.5, 0).rgb, textureLod(b, spot - move * 0.5, 0).rgb);
+    }
+    return sum / 9.0;
+}
+/** Um desenho igual nos dois quadros, no mesmo lugar: letras e ícones da tela, que não acompanham o cenário. */
+bool fixed_drawing(vec2 at) {
+    vec3 here = textureLod(a, at, 0).rgb;
+    if (gap(here, textureLod(b, at, 0).rgb) > 0.04) return false;
+    float drawing = 0.0;
+    int same = 0;
+    for (int i = 0; i < 9; i++) {
+        if (i == 4) continue;
+        vec2 side = pixel * vec2(i % 3 - 1, i / 3 - 1);
+        if (gap(textureLod(a, at + side, 0).rgb, textureLod(b, at + side, 0).rgb) < 0.05) same++;
+        drawing = max(drawing, gap(here, textureLod(a, at + side * 3.0, 0).rgb));
+    }
+    return drawing > 0.12 && same > 4;
+}
+void main() {
+    vec2 size = vec2(imageSize(result)), at = (vec2(gl_GlobalInvocationID.xy) + 0.5) / size;
+    pixel = 1.0 / size;
+    vec3 color = textureLod(a, at, 0).rgb;
+    // Corte de cena: nada combina com nada. Fica o quadro novo.
+    float cut = 0.0;
+    for (int i = 0; i < 16; i++) cut += textureLod(c, (vec2(i % 4, i / 4) + 0.5) / 4.0, 0).z;
+    if (cut / 16.0 < 0.13) {
+        ivec2 cells = textureSize(c, 0);
+        vec2 move = textureLod(c, at + textureLod(c, at, 0).xy * 0.5, 0).xy;
+        float error = around(at, move);
+        bool doubtful = error > 0.1; // talvez uma letra fixa, com o cenário passando atrás
+        bool still = doubtful && fixed_drawing(at);
+        if (error > 0.035 && !still) { // borda de algo que se mexe: tenta os movimentos em volta
+            for (int i = 0; i < 9; i++) {
+                // Sem misturar blocos vizinhos: a média de dois movimentos não é de ninguém.
+                vec2 other = i == 4 ? vec2(0.0) : texelFetch(c, clamp(ivec2(at * vec2(cells)) + ivec2(i % 3 - 1, i / 3 - 1) * 2, ivec2(0), cells - 1), 0).xy;
+                float cost = around(at, other) + 0.015;
+                if (cost < error) { error = cost; move = other; }
+            }
+        }
+        vec2 ahead = at + move * 0.5, behind = at - move * 0.5;
+        vec3 now = textureLod(a, ahead, 0).rgb, before = textureLod(b, behind, 0).rgb;
+        doubtful = doubtful && length(move * size) > 1.0;
+        bool no_now = clamp(ahead, 0.0, 1.0) != ahead || (doubtful && fixed_drawing(ahead)), no_before = clamp(behind, 0.0, 1.0) != behind || (doubtful && fixed_drawing(behind));
+        float share = 0.5 + 0.5 * smoothstep(0.06, 0.2, max(error, gap(now, before) * 0.5));
+        if (no_now != no_before) share = no_now ? 0.0 : 1.0;
+        if (!still && !(no_now && no_before)) color = mix(before, now, share);
+    }
+    imageStore(result, ivec2(gl_GlobalInvocationID.xy), vec4(color, 1.0));
+}
+#endif

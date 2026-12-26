@@ -37,7 +37,7 @@
 .world-veil { position: absolute; inset: 0; background: linear-gradient(rgba(5, 20, 30, 0.55), transparent 13% 84%, rgba(5, 20, 30, 0.7)); pointer-events: none; }
 .map-space { flex: 1; pointer-events: none; }
 
-/* A equipe do save passeando pela região: cada um é um ponto no chão, com o desenho em pé sobre ele. */
+/* As equipes dos saves passeando, cada uma na sua região: cada um é um ponto no chão, com o desenho em pé sobre ele. */
 .world-walkers { position: absolute; inset: 0; z-index: 0; pointer-events: none; }
 /* Com um nome à mostra, a equipe passa à frente dos lugares. */
 .world-walkers:has(button:is(:hover, .is-happy)) { z-index: 2; }
@@ -54,6 +54,16 @@
 .world-walker[data-right="true"] img { transform: scaleX(-1); }
 .world-walker i { animation: world-breathe 1.6s ease-in-out infinite; animation-delay: var(--late); transform-origin: 50% 100%; }
 .world-walker[data-walking="true"] i { animation: world-step 0.42s ease-in-out infinite; }
+/* Quem nada fica com a parte de baixo dentro da água, com ondas em volta; quem voa fica acima da própria sombra. */
+.world-walker[data-habitat="sea"] img { transform: translateY(24%); clip-path: inset(0 0 24% 0); }
+.world-walker[data-habitat="sea"][data-right="true"] img { transform: translateY(24%) scaleX(-1); }
+.world-walker[data-habitat="sea"] button::before { bottom: -0.25rem; width: 4.6rem; height: 1.2rem; border: 0.14rem solid rgba(220, 246, 255, 0.75); background: rgba(150, 215, 235, 0.35); animation: world-ripple 2.2s ease-in-out infinite; animation-delay: var(--late); }
+@keyframes world-ripple { 50% { opacity: 0.55; width: 5.4rem; } }
+.world-walker[data-habitat="air"] span { bottom: 3.2rem; top: -3.2rem; }
+.world-map[data-zoomed="true"] .world-walker[data-habitat="air"] button::after { bottom: 3.2rem; }
+.world-walker[data-habitat="air"] button::before { width: 2.6rem; height: 0.7rem; opacity: 0.7; }
+.world-walker[data-habitat="air"] i, .world-walker[data-habitat="sea"] i { animation: world-hover 1.9s ease-in-out infinite; animation-delay: var(--late); }
+@keyframes world-hover { 50% { transform: translateY(-0.7rem); } }
 @keyframes world-breathe { 50% { transform: scaleY(0.96); } }
 @keyframes world-step { 50% { transform: translateY(-0.55rem); } }
 .world-walker .is-happy span { animation: world-happy 0.45s ease-out 2; }

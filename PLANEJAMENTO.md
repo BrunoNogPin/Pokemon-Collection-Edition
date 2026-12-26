@@ -1,6 +1,6 @@
 # Pokémon Collection Launcher — Planejamento
 
-> Fonte da verdade do projeto: como ele funciona hoje e o que falta. Atualizado em 25/12/2026.
+> Fonte da verdade do projeto: como ele funciona hoje e o que falta. Atualizado em 26/12/2026.
 > Requisitos originais do autor: [`Ideia.txt`](Ideia.txt) (preservar). O que mudou em cada versão: [`VERSOES.md`](VERSOES.md).
 > Relatos antigos ficam no histórico do Git, não aqui.
 
@@ -9,6 +9,11 @@
 - `iniciar.bat`: abre o aplicativo. Só monta de novo quando algo mudou (`scripts/build-needed.mjs`), e a janela preta se fecha sozinha. Precisa de Node.js.
 - `npm test` · `npm run test:e2e` · `npm run test:desktop` · um jogo de verdade: `node scripts/testa-jogo.mjs <jogo> <pasta de trabalho>`
 - ROMs: pasta `Roms/` (reconhecidas pelo cabeçalho) ou escolhidas em Configurações (F1).
+
+- **Executável:** `npm run package` monta `release/Pokemon Collection Launcher/` (com o `.exe`) e o `.zip` para um release. Só entram arquivos do
+  launcher: o script recusa saves, ROMs, motores e músicas. A coleção (`Roms/`, `saves/`, `engines/`, `music/`) é a da pasta mais próxima, subindo a partir
+  do `.exe`; sem nenhuma, fica ao lado dele (`electron/folders.cjs`). Por isso o de `release/` já usa a coleção do projeto. As configurações são as mesmas.
+  O `.exe` não tem assinatura digital: o Windows avisa na primeira abertura. O `.zip` leva as artes de terceiros: vale para ele a regra do repositório privado.
 
 ## Regras do projeto
 
@@ -29,7 +34,7 @@
 | `electron/player.cjs`, `src/player/` | Jogos de GB e GBC, e o menu de pausa |
 | `electron/trainers.cjs`, `savetool/` (C#) | Leitura e alteração dos saves |
 | `src/` | Interface React. Catálogo em `src/data/catalog.json`, textos em `src/domain/i18n*.ts` |
-| `src/domain/world.ts`, `i18nMap.ts` | Aba Mapa: regiões, lugares famosos, contornos e textos. As sombras das regiões não visitadas saem de `node scripts/build-map-shades.mjs` |
+| `src/domain/world.ts`, `habitat.ts`, `i18nMap.ts` | Aba Mapa: regiões, lugares famosos, contornos, textos e onde cada Pokémon anda (terra, água ou ar). As sombras das regiões não visitadas saem de `node scripts/build-map-shades.mjs` |
 | `Assets/_standard/` | Artes originais: ver [`ASSETS_GUIDE.md`](ASSETS_GUIDE.md) |
 
 `src/data/catalog.json` é gerado de `Pokemon_Main_Core_Games.md` por `npm run catalog:generate`: mude o texto lá, não no JSON.
@@ -60,6 +65,8 @@ O launcher fica na tela de carregamento até o jogo ter imagem, some, e volta an
 ícone e o lugar do launcher na barra de tarefas. Azahar, melonDS e emuladores escolhidos à mão não têm ponte: neles o launcher se minimiza após 3 segundos.
 Com um jogo aberto, o launcher não reage a teclado, controle nem mouse.
 
+**Tela cheia** é uma só: a do launcher e a dos jogos andam juntas, e F11 alterna nos dois. Com o menu de pausa aberto, Alt+Tab esconde o menu junto com o jogo.
+
 ### GB e GBC (no próprio launcher)
 
 - O estado fica em `saves/<rom>.state`; carregar um estado não troca o `.sav`. O save da sessão anterior fica em `saves/backups/*.anterior.sav`.
@@ -76,6 +83,9 @@ Com um jogo aberto, o launcher não reage a teclado, controle nem mouse.
   fechar. Avisa em `game.log` ("not kept as the automatic state"); `overlay.cjs` lê isso (`watchPoint`) e, ao fechar, salva pela vaga manual, devolve a
   vaga como estava e grava o ponto como automático (`keepPoint`, `writeAutomatic`). Na abertura não há progresso: o jogo recomeça.
 - Mudar o formato da imagem no GBA pode reabrir no último save: o estado só serve na mesma largura. O menu avisa.
+
+- **Pokémon seguidor no GBA** usa as figuras da ROM de HeartGold ou SoulSilver, que o FullDex só procura na pasta dele: `lendFollowers` deixa lá um atalho.
+  Precisa do widescreen ligado, e o Pokémon aparece a partir do primeiro passo. Conferido no Emerald.
 
 ### 3DS (FullDex)
 
@@ -109,6 +119,9 @@ Programas de código aberto (MIT) que montam o jogo no PC a partir da cópia da 
   Precisam sobrar 10 GB no SSD. No Z-A, a preparação caiu de 133 para 11 segundos.
 - **Programas que se reabrem:** Let's Go, Arceus e Sword/Shield às vezes acham ocupado o endereço de memória de que precisam. `LARECOMP_REEXEC=20` impede
   o processo solto, e o launcher tenta de novo. No Arceus, a "Tela de título" também reabre o programa: o launcher espera o último fechar.
+- **Quadros extras:** o Let's Go tem gerador próprio; nos outros quem gera é a ponte (`shim/framegen.h` e `framegen.comp`), entre cada dois quadros prontos. Só
+  liga quando a tela mostra o dobro dos quadros do jogo. Fica em `launcher.ini`, ao lado do `larecomp.ini`. Custa meio quadro de atraso nos botões, e em
+  giros rápidos de câmera as letras fixas da tela tremem de leve. No 3DS, a opção é do FullDex (30 para 60 quadros).
 - **Diagnóstico:** `engines/recomp-data/<jogo>/logs/launcher.log`. O ZA Recomp não dá suporte a launchers de terceiros: antes de relatar um erro lá,
   repetir abrindo o `lasrecomp.exe` direto.
 - **Avaliados e deixados de fora:** `raulzrrs/letsgo-recomp`, `voerasdotcom/swsh-recomp`, `itskimo/LodeStar-Recomp`, `gabrielsem16-bot/PokeZ-ARecomp`
@@ -121,18 +134,20 @@ a equipe, e LB/RB (Q/E) alternam com os Pokémon da área. ← entra nos cartõe
 
 - **Ponte (`electron/shim/`):** uma DLL nossa no lugar da SDL de cada motor (`SDL2.dll` no FullDex, `SDL3.dll` nos de Switch), que repassa tudo à original,
   guardada ao lado. Ela para o jogo e avisa o launcher por um pipe; o menu é uma janela por cima. As duas vêm prontas no repositório: depois de mexer no
-  código, `node scripts/build-shim.mjs` as refaz (usa o gcc do FullDex), e um teste acusa se alguém esquecer. Sem a ponte, o jogo abre com o menu dele.
+  código, `node scripts/build-shim.mjs` as refaz (usa o gcc do FullDex e os cabeçalhos e o compilador de shaders do Khronos, em `tools/vulkan/`), e um teste acusa se alguém esquecer. Sem a ponte, o jogo abre com o menu dele.
 - **Start do jogo:** GB, GBC e GBA usam X no Xbox, □ no PlayStation, Enter no teclado. No Switch, segurar o Start aperta o + do jogo.
 - **Configurações do FullDex** (`fulldex-options.cjs`): ele só as lê ao abrir. Ao fechar o menu, o jogo reabre no mesmo ponto (cerca de 1 segundo).
   O volume muda na hora (`saves/launcher-options.json`).
 - **Configurações dos recompilados** (`recomp-options.cjs`): as opções que cada programa tem, gravadas no `larecomp.ini`. Valem na hora; as que pedem
-  reabertura avisam. Trocar botões, mods e o resto ficam no menu do programa, em Opções avançadas.
+  reabertura avisam. Trocar botões também é no menu do launcher (`engine-controls.cjs`).
+- **Os menus dos programas não abrem mais** por tecla nem por botão: tudo o que serve ao jogo está no menu do launcher. Só os mods continuam de fora.
 - **Equipe, área, mochila e caixas** (`TeamSide.tsx`, `BagAndBoxes.tsx`, `savetool/Companion.cs`): só para consulta. Lê a memória do jogo ou, no 3DS e no
   Switch, o último save.
-- **Limites:** o 3DS não tem trapaças nem opções de vídeo próprias; o Switch não tem estados salvos, avanço rápido, trapaças nem Quick Resume.
+- **Só aparece o que o jogo pode mostrar:** sem a aba de Pokémon da área no 3DS e no Switch, e sem Trapaças onde não há nenhuma.
+- **Limites:** o 3DS não tem trapaças; o Switch não tem estados salvos, avanço rápido, trapaças nem Quick Resume.
 - **Fora por decisão do autor:** Fly e conquistas.
-- **Do menu do FullDex, a decidir:** trocar botões, 10 espaços de estado, desfazer o carregamento, voltar no tempo, câmera lenta, próximo chefe e vantagens de
-  tipo, registro de Nuzlocke, zoom, restaurar backup do save.
+- **Fora do menu do launcher:** todos os ajustes e botões estão nele, mas estas ferramentas do FullDex ainda não: 10 espaços de estado (há um), desfazer o
+  carregamento, voltar no tempo, próximo chefe e vantagens de tipo, registro de Nuzlocke e restaurar backup do save. E os mods dos jogos de Switch.
 
 ### Quick Resume
 
@@ -155,7 +170,7 @@ abre do início. "Abrir do início" fica abaixo de Continuar. Vale para GB, GBC,
 ## Visual e som
 
 - **Cores por jogo** em `src/domain/theme.ts` (um teste confere se os textos são legíveis). **Peças comuns** em `src/ui.css`, `ui.tsx`, `MenuView.tsx`, `MonCard.tsx`.
-- **Tamanhos** em `rem`, que acompanha a tela vezes o tamanho escolhido (60% a 160%). `src/domain/fit.ts` marca as janelas apertadas.
+- **Tamanhos** em `rem`, que acompanha a tela vezes o tamanho escolhido (60% a 160%; o 100% de hoje é o antigo 80%). `src/domain/fit.ts` marca as janelas apertadas.
 - **Som ao navegar** sintetizado em `src/domain/audio.ts`. A música toca só na seleção de jogos, com arquivos da pessoa em `music/`.
 - O idioma do launcher não muda o do jogo (vem da ROM). O japonês não foi revisado por falante nativo.
 
@@ -181,9 +196,9 @@ arquivo acima de 50 MB e alteração sem commit. As duas pontes em `electron/shi
 | Jogos | Situação |
 |---|---|
 | Yellow, Crystal, Emerald, FireRed, Black, SoulSilver, Platinum, Ultra Sun, Ultra Moon | Abrem, com menu de pausa conferido |
-| Legends: Z-A 2.0.1 com DLC | Abre, com menu, configurações, reinício e save conferidos. Falta uma partida longa |
+| Legends: Z-A 2.0.1 com DLC | Abre, com menu, configurações, reinício, save e quadros extras conferidos. Falta uma partida longa |
 | X, Y, Omega Ruby, Alpha Sapphire e os demais de GB a DS | Sem ROM para testar |
-| Scarlet, Violet, Let's Go, Arceus, Sword, Shield | Nunca abertos com cópia real: ponte e opções conferidas só pelo código dos programas |
+| Scarlet, Violet, Let's Go, Arceus, Sword, Shield | Nunca abertos com cópia real: ponte, opções e quadros extras conferidos só pelo código dos programas. O preparo do Scarlet parou no meio em 25/12/2026 e continua ao abrir o jogo |
 
 Segundo os autores dos programas, Shield nunca foi testado, ninguém terminou Sword e o PL:A Recomp para Windows só foi testado no Wine.
 
@@ -195,14 +210,15 @@ Segundo os autores dos programas, Shield nunca foi testado, ninguém terminou Sw
 4. Barra de progresso na abertura dos jogos de Switch, para quem só tem HD (proposta, sem aprovação do autor).
 5. Com o card na tela, não há atalho para trocar o save (só em Configurações → Meus jogos).
 6. A linha do tempo tem anos repetidos (dois "2004").
-7. Revisar datas, sinopses e créditos do catálogo (marcados como não verificados).
+7. Ficha completa do Pokémon no Bank: quatro prévias em `Ideias de Menus/Bank/`, à espera da escolha do autor.
+8. Revisar datas, sinopses e créditos do catálogo (marcados como não verificados).
 
 **Pedidos do `Ideia.txt` ainda abertos**
 
 | Pedido | Situação |
 |---|---|
 | Fundo para cada jogo | Parcial: um por região |
-| Mapa da região e mapa-múndi | Mapa-múndi feito em 26/12/2026 (aba Mapa), com a equipe do save passeando pela região, como no Poké Pelago (`MapWalkers.tsx`; os caminhos vêm de `homes` e `stroll`, em `world.ts`). Mapa próprio de cada região, com cidades e rotas: não feito |
+| Mapa da região e mapa-múndi | Mapa-múndi feito em 26/12/2026 (aba Mapa), com a equipe de todos os saves passeando, como no Poké Pelago: os de água nadam e os que voam passam por cima do mar (`MapWalkers.tsx`; caminhos em `homes` e `stroll`, de `world.ts`). Mapa próprio de cada região, com cidades e rotas: não feito |
 | Ordenar por região e cronologia | Só por lançamento (região foi removida em 14/10) |
 | Box art, letterbox | Adiados pelo autor em 24/12/2026 |
 | Pasta de keys/BIOS nas Configurações | Não feito (o campo sem efeito foi retirado) |

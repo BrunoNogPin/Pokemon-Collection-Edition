@@ -33,6 +33,8 @@ export function SavedNote({ data }: { data: CompanionData | null | undefined }) 
 }
 
 interface TeamSideProps {
+  /** O jogo informa onde o jogador está? Sem isso, só a equipe aparece. */
+  located: boolean;
   tab: TeamTab;
   data: CompanionData | null | undefined;
   wild: Wild[];
@@ -47,7 +49,7 @@ interface TeamSideProps {
 }
 
 /** Lado esquerdo do menu de pausa: a equipe ou os Pokémon da área. */
-export function TeamSide({ tab, data, wild, empty, index, keys, onTab, onPick }: TeamSideProps) {
+export function TeamSide({ located, tab, data, wild, empty, index, keys, onTab, onPick }: TeamSideProps) {
   const { language, t } = useI18n();
   const list = useRef<HTMLUListElement>(null);
   useEffect(() => { list.current?.querySelector('.is-active')?.scrollIntoView({ block: 'nearest' }); }, [index, tab]);
@@ -56,7 +58,7 @@ export function TeamSide({ tab, data, wild, empty, index, keys, onTab, onPick }:
   const place = data?.location ?? (data && data.badges !== null ? `${t('badges')}: ${data.badges}` : data?.trainer);
   return (
     <div className="menu-side" data-testid="team" data-tab={tab}>
-      <Tabs tabs={[{ id: 'party', label: t('party') }, { id: 'here', label: t('compHere') }]} active={tab} keys={keys} onTab={onTab} onStep={other} />
+      {located ? <Tabs tabs={[{ id: 'party', label: t('party') }, { id: 'here', label: t('compHere') }]} active={tab} keys={keys} onTab={onTab} onStep={other} /> : <h2 className="side-title">{t('party')}</h2>}
       {message ? <p className="card-empty">{t(message)}</p> : data && (
         <ul ref={list} className="cards">
           {tab === 'party' ? data.party.map((mon, position) => <li key={mon.index}><MonCard mon={mon} active={position === index} onClick={() => onPick(position)} /></li>)

@@ -1,3 +1,4 @@
+import { existsSync } from 'node:fs';
 import { copyFile, mkdir, readdir, stat, unlink, utimes } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import path from 'node:path';
@@ -144,7 +145,9 @@ const MAX_SIDE = 1600;
 const LOSSLESS_BYTES = 300 * 1024;
 
 async function prepare([source, destination]) {
-  const from = path.join(root, 'Assets', '_standard', source);
+  // A versão padronizada (scripts/refine-assets.mjs) vale mais que o original.
+  const refined = path.join(root, 'Assets', '_standard', 'refinado', source.replace(/\.\w+$/, '.webp'));
+  const from = existsSync(refined) ? refined : path.join(root, 'Assets', '_standard', source);
   const to = path.join(assetsDir, destination);
   // A cópia fica com a data da origem: datas iguais, nada a refazer.
   const { atime, mtime, mtimeMs, size } = await stat(from);
@@ -152,7 +155,7 @@ async function prepare([source, destination]) {
   if (done && Math.abs(done.mtimeMs - mtimeMs) < 2) return;
   // Pokémon e treinadores: corta a sobra transparente para todos centralizarem e terem a mesma escala.
   const isArt = /^(mascote|trainers)\//.test(source);
-  if (!isArt && (await sharp(from).metadata()).format === 'webp') {
+  if (from === refined || (!isArt && from.endsWith('.webp'))) {
     await copyFile(from, to);
     await utimes(to, atime, mtime);
     return;

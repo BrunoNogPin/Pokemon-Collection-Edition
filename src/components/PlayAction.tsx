@@ -85,6 +85,8 @@ export const PlayAction = forwardRef<PlayHandle, { game: Game; logo?: string; ma
           gameId,
           paths: settings.paths,
           language: settings.language,
+          padLayout: settings.padLayout,
+          uiSize: settings.uiSize,
           fullscreen: settings.graphics.screenMode !== 'windowed',
           quickResume: settings.quickResume,
           fresh,

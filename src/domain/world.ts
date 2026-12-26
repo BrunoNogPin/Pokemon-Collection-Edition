@@ -1,5 +1,7 @@
 // Mapa-múndi: onde fica cada região e cada lugar famoso, em unidades do desenho (1600 x 900).
-// Só dados e contas, sem imports: scripts/build-map-shades.mjs também usa este arquivo.
+// Só dados e contas, sem imports além de tipos: scripts/build-map-shades.mjs também usa este arquivo.
+import type { Habitat } from './habitat';
+
 export type RegionId = 'kanto' | 'johto' | 'hoenn' | 'sinnoh' | 'hisui' | 'unova' | 'kalos' | 'alola' | 'galar' | 'paldea';
 export type Point = readonly [x: number, y: number];
 /** Lugar famoso; o número é o do Pokémon que aparece nele e também o identifica dentro da região. */
@@ -193,41 +195,65 @@ function inside(land: readonly Point[], x: number, y: number): boolean {
 }
 
 /** Terra firme, longe da costa e, em Kanto e Johto, do lado certo da ilha. */
-export const walkable = (id: RegionId, [x, y]: Point): boolean => REGIONS[id].land.some(land => EDGE.every(([dx, dy]) => inside(land, x + dx, y + dy)))
-  && !(id === 'kanto' && x < 1330) && !(id === 'johto' && x > 1290);
+export const walkable = (id: RegionId, [x, y]: Point): boolean => REGIONS[id].land.some(land => EDGE.every(([dx, dy]) => inside(land, x + dx, y + dy))) && ownSide(id, x);
 
 const apart = (point: Point, others: readonly Point[]) => Math.min(...others.map(other => Math.hypot(point[0] - other[0], point[1] - other[1])));
+/** No lado da ilha que é da região: Kanto e Johto dividem a mesma. */
+const ownSide = (id: RegionId, x: number) => !(id === 'kanto' && x < 1330) && !(id === 'johto' && x > 1290);
+
+/** Até onde os de água se afastam da costa da região. */
+const OFFSHORE = 46;
+function nearLand(id: RegionId, x: number, y: number): boolean {
+  return REGIONS[id].land.some(land => land.some(([ax, ay], index) => {
+    const [bx, by] = at(land, index + 1);
+    const part = Math.min(1, Math.max(0, ((x - ax) * (bx - ax) + (y - ay) * (by - ay)) / ((bx - ax) ** 2 + (by - ay) ** 2)));
+    return Math.hypot(x - ax - part * (bx - ax), y - ay - part * (by - ay)) < OFFSHORE;
+  }));
+}
+/** Mar aberto perto da região, longe da areia de qualquer ilha. */
+export const swimmable = (id: RegionId, [x, y]: Point): boolean => ownSide(id, x) && x > 10 && x < 1590 && y > 20 && y < 885 && nearLand(id, x, y)
+  && REGION_IDS.every(other => REGIONS[other].land.every(land => EDGE.every(([dx, dy]) => !inside(land, x + dx, y + dy))));
 
 /** Quem pisa aqui tapa um lugar famoso, e o clique num iria para o outro. */
 const hides = (id: RegionId, [x, y]: Point) => REGIONS[id].spots.some(([, sx, sy]) => Math.abs(x - sx) < 17 && y > sy - 8 && y < sy + 27);
-const free = (id: RegionId, point: Point) => walkable(id, point) && !hides(id, point);
+/** Castelos e torres que ficam sobre a água, e o nome da região. */
+const inTheWay = (id: RegionId, [x, y]: Point) => REGIONS[id].spots.some(([, sx, sy]) => Math.hypot(x - sx, y - sy) < 30)
+  || REGION_IDS.some(other => Math.abs(x - REGIONS[other].pin[0]) < 60 && y > REGIONS[other].pin[1] - 14 && y < REGIONS[other].pin[1] + 40);
+const free = (id: RegionId, point: Point, habitat: Habitat) => (habitat === 'sea' ? swimmable(id, point) && !inTheWay(id, point)
+  : habitat === 'air' ? ownSide(id, point[0]) : walkable(id, point) && !hides(id, point));
 
-function somewhere(id: RegionId, random: () => number): Point {
+function somewhere(id: RegionId, habitat: Habitat, random: () => number): Point {
   const { x, y, width, height } = landBox(id);
+  const beyond = habitat === 'sea' ? 26 : 0;
   for (;;) {
-    const point: Point = [Math.round(x + random() * width), Math.round(y + random() * height)];
-    if (free(id, point)) return point;
+    const point: Point = [Math.round(x - beyond + random() * (width + beyond * 2)), Math.round(y - beyond + random() * (height + beyond * 2))];
+    if (free(id, point, habitat) && !(habitat === 'air' && hides(id, point))) return point;
   }
 }
 
-/** Onde cada Pokémon da equipe começa: espalhados pelas ilhas da região. */
-export function homes(id: RegionId, count: number, random = Math.random): Point[] {
+/** Alguém que passeia pelo mapa. */
+export interface Visitor { region: RegionId; habitat: Habitat }
+
+/** Onde cada um começa: espalhados pelo lugar em que vivem, sem ficar em cima dos outros. */
+export function homes(visitors: readonly Visitor[], random = Math.random): Point[] {
   const list: Point[] = [];
-  while (list.length < count) {
-    const options = Array.from({ length: 24 }, () => somewhere(id, random));
+  for (const { region, habitat } of visitors) {
+    const options = Array.from({ length: 24 }, () => somewhere(region, habitat, random));
     list.push(options.reduce((far, point) => (apart(point, list) > apart(far, list) ? point : far)));
   }
   return list;
 }
 
-/** Próximo passeio em linha reta, sem atravessar o mar, passar na frente de um lugar nem parar em cima de outro; o mesmo lugar, se não houver caminho. */
-export function stroll(id: RegionId, from: Point, others: readonly Point[], random = Math.random): Point {
+/** Próximo passeio em linha reta, sem sair do chão ou do mar, passar na frente de um lugar nem parar em cima de outro; o mesmo lugar, se não houver caminho. */
+export function stroll({ region, habitat }: Visitor, from: Point, others: readonly Point[], random = Math.random): Point {
+  const longest = habitat === 'air' ? 170 : 110;
   for (let attempt = 0; attempt < 40; attempt++) {
-    const to = somewhere(id, random);
+    const to = somewhere(region, habitat, random);
     const distance = Math.hypot(to[0] - from[0], to[1] - from[1]);
-    if (distance < 18 || distance > 110 || apart(to, others) < 32) continue;
-    const steps = Math.ceil(distance / 5);
-    if (Array.from({ length: steps }, (_, step) => step / steps).every(part => free(id, [from[0] + (to[0] - from[0]) * part, from[1] + (to[1] - from[1]) * part]))) return to;
+    // Com a ilha cheia, basta um pouco de folga.
+    if (distance < 18 || distance > longest || apart(to, others) < (attempt < 20 ? 32 : 20)) continue;
+    const steps = Math.ceil(distance / 2);
+    if (Array.from({ length: steps }, (_, step) => step / steps).every(part => free(region, [from[0] + (to[0] - from[0]) * part, from[1] + (to[1] - from[1]) * part], habitat))) return to;
   }
   return from;
 }

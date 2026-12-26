@@ -1,9 +1,10 @@
 import { existsSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { catalog } from './catalog';
+import { habitatOf } from './habitat';
 import { WORLD_TEXTS } from './i18nMap';
 import { THEMES } from './theme';
-import { ART, camera, coast, homes, landBox, regionOf, REGION_IDS, REGIONS, stroll, travel, walkable, type RegionId } from './world';
+import { ART, camera, coast, homes, landBox, regionOf, REGION_IDS, REGIONS, stroll, swimmable, travel, walkable, type RegionId } from './world';
 
 describe('mapa-múndi', () => {
   it('tem as mesmas regiões do catálogo, com cores e textos em todos os idiomas', () => {
@@ -63,23 +64,33 @@ describe('mapa-múndi', () => {
     }
   });
 
-  it('a equipe passeia em terra firme, sem atravessar o mar nem tapar um lugar', () => {
-    for (const id of REGION_IDS) {
-      const places = homes(id, 6);
+  it.each(['land', 'sea', 'air'] as const)('%s: passeia no lugar dele, sem parar sobre um lugar famoso', habitat => {
+    for (const region of REGION_IDS) {
+      const visitor = { region, habitat };
+      const places = homes(Array(6).fill(visitor));
       let moved = 0;
       for (let turn = 0; turn < 60; turn++) {
         const index = turn % 6;
         const from = places[index];
-        const to = stroll(id, from, places.filter((_, other) => other !== index));
+        const to = stroll(visitor, from, places.filter((_, other) => other !== index));
         if (to !== from) moved++;
         for (let part = 0; part <= 1; part += 0.1) {
-          const [x, y] = [from[0] + (to[0] - from[0]) * part, from[1] + (to[1] - from[1]) * part];
-          expect(walkable(id, [x, y])).toBe(true);
-          expect(REGIONS[id].spots.every(([, sx, sy]) => Math.hypot(x - sx, y - sy) > 5)).toBe(true);
+          const point = [from[0] + (to[0] - from[0]) * part, from[1] + (to[1] - from[1]) * part] as const;
+          // 1 unidade de folga: o passeio é conferido a cada 2.
+          const near = [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]].map(([dx, dy]) => [point[0] + dx, point[1] + dy] as const);
+          if (habitat !== 'air') expect(near.some(place => (habitat === 'sea' ? swimmable : walkable)(region, place)), region).toBe(true);
         }
+        expect(REGIONS[region].spots.every(([, sx, sy]) => Math.hypot(to[0] - sx, to[1] - sy) > 5)).toBe(true);
         places[index] = to;
       }
-      expect(moved).toBeGreaterThan(20);
+      expect(moved, region).toBeGreaterThan(20);
     }
+  });
+
+  it('sabe quem nada, quem voa e quem anda', () => {
+    expect([130, 131, 7].map(species => habitatOf(species))).toEqual(['sea', 'sea', 'sea']);
+    expect([6, 94, 279, 384].map(species => habitatOf(species))).toEqual(['air', 'air', 'air', 'air']);
+    expect([25, 84, 260].map(species => habitatOf(species))).toEqual(['land', 'land', 'sea']);
+    expect(habitatOf(131, true)).toBe('land');
   });
 });

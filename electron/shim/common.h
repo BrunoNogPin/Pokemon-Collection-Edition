@@ -1,7 +1,8 @@
 // O que as duas pontes têm em comum: o canal com o launcher, a janela do jogo e as teclas apertadas pelo launcher.
 // Variáveis de ambiente lidas aqui (as de cada ponte estão no começo dela):
 //   - LAUNCHER_PIPE=<canal>: por onde o launcher manda ordens; sem ele a ponte não muda nada;
-//   - LAUNCHER_TITLE, LAUNCHER_ICON, LAUNCHER_APP_ID: a janela do jogo se apresenta ao Windows como a do launcher.
+//   - LAUNCHER_TITLE, LAUNCHER_ICON, LAUNCHER_APP_ID: a janela do jogo se apresenta ao Windows como a do launcher;
+//   - LAUNCHER_FULLSCREEN=1|0: como o jogo deve abrir; ele avisa "fullscreen 1|0" quando a pessoa muda isso.
 // Compiladas por scripts/build-shim.mjs.
 #ifndef LAUNCHER_COMMON_H
 #define LAUNCHER_COMMON_H
@@ -15,6 +16,8 @@
 #define RELEASE_TIMEOUT_MS 800   // espera soltar o botão que fechou o menu
 #define MAX_STEPS 64
 #define CLOAK 13                 // DWMWA_CLOAK
+#define WINDOW_CHECK_MS 250
+#define SETTLE_MS 4000           // prazo para a janela chegar ao modo pedido ao abrir
 
 // ---------- Canal com o launcher: uma ordem por linha ----------
 static HANDLE channel = INVALID_HANDLE_VALUE;
@@ -155,6 +158,37 @@ static int set_cloak(HWND window, BOOL value) {
     return set_attribute && SUCCEEDED(set_attribute(window, CLOAK, &value, sizeof value));
 }
 
+static int asked_fullscreen(void) {
+    wchar_t text[4];
+    return GetEnvironmentVariableW(L"LAUNCHER_FULLSCREEN", text, 4) == 1 && text[0] == L'1';
+}
+
+/** A janela cobre o monitor inteiro? -1: minimizada, não dá para saber. */
+static int covers_screen(HWND window) {
+    MONITORINFO monitor = { .cbSize = sizeof monitor };
+    RECT box;
+    if (IsIconic(window) || !GetWindowRect(window, &box) || !GetMonitorInfoW(MonitorFromWindow(window, MONITOR_DEFAULTTONEAREST), &monitor)) return -1;
+    const RECT *all = &monitor.rcMonitor;
+    return !(GetWindowLongW(window, GWL_STYLE) & WS_CAPTION) && box.left <= all->left && box.top <= all->top && box.right >= all->right && box.bottom >= all->bottom;
+}
+
+/** Tela cheia é a mesma no launcher e nos jogos: avisa quando ela muda aqui. Duas leituras iguais, porque a troca leva alguns quadros. */
+static void watch_window(void) {
+    static ULONGLONG since, next;
+    static int told = -1, settled, last = -1;
+    ULONGLONG now = GetTickCount64();
+    if (!revealed || !linked() || now < next || !own_window()) return;
+    next = now + WINDOW_CHECK_MS;
+    if (!since) { since = now; told = asked_fullscreen(); }
+    int state = covers_screen(main_window), steady = state >= 0 && state == last;
+    last = state;
+    if (!steady) return;
+    if (!settled) settled = state == told || now - since > SETTLE_MS;
+    if (!settled || state == told) return;
+    told = state;
+    tell("fullscreen %d", state);
+}
+
 /** Título que a janela do jogo deve mostrar. */
 static const char *window_title(const char *own) {
     static char title[400];
@@ -201,16 +235,29 @@ static void join_launcher(void) {
     if (set_id) set_id(id);
 }
 
+/** Só quem está na frente pode dar a vez a outra janela. */
+static void allow_launcher(void) {
+    ULONG server = 0;
+    if (GetNamedPipeServerProcessId(channel, &server)) AllowSetForegroundWindow(server);
+}
+
+/** Com o menu aberto, a pessoa foi a outro programa (o menu se esconde) e voltou para a janela do jogo: ele aparece de novo. */
+static void watch_return(HWND window, int *away) {
+    if (GetForegroundWindow() != window) { *away = 1; return; }
+    if (!*away) return;
+    *away = 0;
+    allow_launcher();
+    tell("front");
+}
+
 /** Avisa o launcher para abrir o menu sobre a janela do jogo. */
 static int ask_menu(HWND window) {
     RECT box = { 0 };
     POINT corner = { 0, 0 };
-    ULONG server = 0;
     if (!window || !linked()) return 0;
     GetClientRect(window, &box);
     ClientToScreen(window, &corner);
-    // Só quem está na frente pode dar a vez a outra janela.
-    if (GetNamedPipeServerProcessId(channel, &server)) AllowSetForegroundWindow(server);
+    allow_launcher();
     tell("menu %ld %ld %ld %ld", corner.x, corner.y, box.right, box.bottom);
     return linked();
 }

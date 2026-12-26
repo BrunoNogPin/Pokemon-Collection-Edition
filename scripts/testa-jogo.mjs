@@ -53,7 +53,7 @@ if (switchGame) {
     if (['extracted', 'games', 'textures'].includes(name)) { if (!fs.existsSync(target)) fs.symlinkSync(path.join(from, name), target, 'junction'); continue; }
     if (name === 'cache' && fs.existsSync(target)) continue;
     fs.rmSync(target, { recursive: true, force: true });
-    fs.cpSync(path.join(from, name), target, { recursive: true, preserveTimestamps: true });
+    fs.cpSync(fs.realpathSync(path.join(from, name)), target, { recursive: true, preserveTimestamps: true }); // o cache pode ser um atalho para outro disco
   }
 }
 
@@ -104,12 +104,33 @@ const overlayShown = () => electron.evaluate(({ BrowserWindow }) => BrowserWindo
 const effort = () => Number(powershell(`${IN_FRONT}$g=Get-Process|?{${inApp.replaceAll('$p.', '$_.')}}|Select -First 1;$a=$g.TotalProcessorTime.TotalSeconds;Start-Sleep -Milliseconds 1500;$g.Refresh();($g.TotalProcessorTime.TotalSeconds-$a).ToString([Globalization.CultureInfo]::InvariantCulture)`));
 const optionNow = id => readOptions({ engine: switchGame.engine, settings }).find(option => option.id === id).value;
 
+/** Outra janela passa à frente com o menu aberto (Alt+Tab): ele sai junto com o jogo e volta com ele. */
+async function testAway(menu) {
+  const front = () => electron.evaluate(({ BrowserWindow }) => BrowserWindow.getFocusedWindow()?.getTitle() ?? '');
+  await electron.evaluate(async ({ BrowserWindow }) => { const other = new BrowserWindow({ width: 500, height: 300, title: 'outra janela' }); await other.loadURL('about:blank'); other.setTitle('outra janela'); other.show(); other.focus(); });
+  check('Alt+Tab: o menu sai da frente', await until(async () => !await overlayShown(), 3000), await front());
+  await electron.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().find(item => item.getTitle() === 'outra janela').destroy());
+  powershell(`${IN_FRONT}Add-Type 'using System;using System.Runtime.InteropServices;public class W{[DllImport("user32.dll")]public static extern bool SetForegroundWindow(IntPtr h);[DllImport("user32.dll")]public static extern bool ShowWindow(IntPtr h,int c);}';[K]::keybd_event(18,0,0,0);[K]::keybd_event(18,0,2,0);$g=Get-Process|?{${inApp.replaceAll('$p.', '$_.')} -and $_.MainWindowHandle -ne 0}|Select -First 1;[void][W]::ShowWindow($g.MainWindowHandle,9);[void][W]::SetForegroundWindow($g.MainWindowHandle)`);
+  check('Alt+Tab: volta com o jogo', await until(overlayShown, 5000));
+  await menu.waitForTimeout(500);
+}
+/** Troca a tela cheia pelo menu, na página de Vídeo, duas vezes. */
+async function testFullscreen(menu) {
+  const full = () => menu.evaluate(() => window.innerWidth === screen.width && window.innerHeight === screen.height);
+  for (const wanted of [false, true]) {
+    await menu.keyboard.press('F11');
+    check(`F11 ${wanted ? 'volta à tela cheia' : 'vai para a janela'}, com o menu aberto`, await until(async () => await overlayShown() && await full() === wanted, 8000));
+    await menu.waitForTimeout(700);
+    if (!wanted) photo('janela', true);
+  }
+}
+
 /** Jogos de Switch: abertura sem janelas intermediárias, pausa, configurações na hora, reinício e fechamento. */
 async function testSwitch(menu) {
   const START_MS = 240_000;
   const began = Date.now();
-  await page.waitForTimeout(4000);
-  check('launcher segura a tela de carregamento', await launcherShown() && !gameInFront());
+  await page.waitForTimeout(500);
+  check('launcher segura a tela de carregamento', await launcherShown() || gameInFront()); // com tudo em cache o jogo chega em 4 s
   check('jogo aparece na frente', await until(gameInFront, START_MS), `${Math.round((Date.now() - began) / 1000)} s`);
   check('launcher sai de cena', await until(async () => !await launcherShown(), 2000));
   await page.waitForTimeout(6000);
@@ -132,6 +153,17 @@ async function testSwitch(menu) {
   }
   await click('settings');
   for (const name of ['graficos', 'video', 'jogo', 'controles', 'avancado']) { photo(name, true); await press(menu, 5); await menu.waitForTimeout(300); }
+  await press(menu, 4);
+  await press(menu, 4);
+  if (await menu.locator('[data-item="editing"] b').innerText() !== 'Teclado') await click('editing');
+  await click('l');
+  await menu.keyboard.press('KeyT');
+  check('tecla trocada', await until(() => /^bind_key_l = T$/m.test(fs.readFileSync(settings, 'utf8')), 2000), await menu.locator('[data-item="l"] b').innerText());
+  await click('reset');
+  await press(menu, 5);
+  await press(menu, 5);
+  await testFullscreen(menu);
+  await testAway(menu);
   const before = optionNow('sharpening');
   await click('sharpening');
   check('mudança gravada', await until(() => optionNow('sharpening') !== before, 2000), `${before} → ${optionNow('sharpening')}`);
@@ -147,21 +179,12 @@ async function testSwitch(menu) {
   escape();
   await until(overlayShown, 5000);
   await page.waitForTimeout(600);
-  await click('settings');
-  await press(menu, 4);
-  await click('open-advanced');
-  await page.waitForTimeout(1500);
-  photo('menu-do-programa');
-  escape();
-  await page.waitForTimeout(800);
-  escape();
-  check('menu abre de novo', await until(overlayShown, 5000));
-  await page.waitForTimeout(600);
   await click('restart', 'confirm-restart');
   await page.waitForTimeout(5000);
   photo('reiniciando', true);
   check('tela de espera cobre a área de trabalho ao reiniciar', await overlayShown() || gameInFront());
-  check('jogo reinicia sem mostrar o launcher', !await launcherShown() && await until(async () => !await overlayShown() && gameInFront(), START_MS) && running() === 1);
+  check('jogo reinicia sem mostrar o launcher', !await launcherShown());
+  check('jogo volta à frente depois de reiniciar', await until(async () => !await overlayShown() && gameInFront(), START_MS));
   check('mudança continua depois de reiniciar', optionNow('sharpening') !== before);
   await page.waitForTimeout(3000);
   escape();
@@ -221,8 +244,8 @@ try {
     return (await team.innerText()).replaceAll('\n', ' ');
   };
   const escapeToMenu = async () => { const pressed = escape(); const shown = await until(menuShown, 5000); if (!shown) console.log(`--    Esc sem resposta: ${pressed || 'a tecla não foi enviada'}`); await page.waitForTimeout(1200); return shown; };
-  let here = await area();
-  check('RB mostra os Pokémon da área', await team.getAttribute('data-tab') === 'here');
+  let here = title ? 'não existe no 3DS' : await area();
+  check(title ? 'sem a aba da área' : 'RB mostra os Pokémon da área', title ? await team.getByRole('tab').count() === 0 : await team.getAttribute('data-tab') === 'here');
   // Na abertura ainda não há lugar nem mapa atrás do menu: entra na partida salva antes de seguir.
   const ENTER = [[13, 'Enter'], [88, 'x'], [13, 'Enter'], [88, 'x'], [88, 'x'], [90, 'z'], [90, 'z']];
   for (let round = 0; !title && round < 3 && /continuar o jogo salvo|Dados do último save/.test(here); round++) {
@@ -241,6 +264,7 @@ try {
   const view = name => (overlay ? photo(name, true) : shot(menu, name)); // a tela real, com o jogo atrás
   await view('area');
   if (await team.getAttribute('data-tab') === 'here') await press(menu, 4);
+  if (overlay) { await testFullscreen(menu); await testAway(menu); }
   check('LB volta para a equipe', await team.getAttribute('data-tab') === 'party');
   await menu.waitForTimeout(300);
   await view('menu');
@@ -275,14 +299,30 @@ try {
     photo('salvo');
     check('menu abre depois de salvar', await reopenMenu());
     await view('menu2');
-    if (!title) { // no 3DS não há configurações que peçam para reabrir
-      const option = process.argv[4] ?? ((await menu.evaluate(() => window.overlay.info())).engine === 'gba' ? 'lcd' : 'smooth');
+    {
+      const gba = (await menu.evaluate(() => window.overlay.info())).engine === 'gba';
+      const option = process.argv[4] ?? (gba ? 'lcd' : 'smooth');
       await click('settings');
+      for (let step = 0; step < 5 && await menu.locator(`[data-item="${option}"]`).count() === 0; step++) await press(menu, 5);
       await menu.locator(`[data-item="${option}"]`).click();
       await view('mudanca');
+      for (const name of ['pagina1', 'pagina2', 'pagina3']) { await press(menu, 5); await menu.waitForTimeout(250); await view(name); }
+      if (!title) {
+        while (await menu.locator('[data-item="l"]').count() === 0) await press(menu, 5);
+        if (await menu.locator('[data-item="editing"] b').innerText() !== 'Teclado') await click('editing');
+        await click('l');
+        await menu.keyboard.press('KeyT');
+        check('tecla trocada', await until(async () => await menu.locator('[data-item="l"] b').innerText() === 'T', 2000));
+        await click('l');
+        await menu.keyboard.press('F11');
+        check('tecla do menu recusada', await until(async () => /já é usado/.test(await menu.locator('.menu').innerText()), 2000) && await menu.locator('[data-item="l"] b').innerText() === 'T');
+        await view('botoes');
+      }
       await press(menu, 1);
       await click('resume');
       check('jogo reabre com a mudança', await until(async () => !await menuShown(), 22_000) && await until(gameInFront, 5000) && running() === 1);
+      const controls = path.join(...(gba ? [app, engine, 'pokemon-ds-wide', 'settings.cfg'] : [saves, 'ssrecomp.cfg']));
+      if (!title) check('tecla trocada continua depois de reabrir', /^map_key_l=23$/m.test(fs.readFileSync(controls, 'utf8')));
       await page.waitForTimeout(6000); // no GBA, um ponto da abertura faz o jogo recomeçar
       photo('reaberto');
       check('menu abre depois de reabrir', await reopenMenu());

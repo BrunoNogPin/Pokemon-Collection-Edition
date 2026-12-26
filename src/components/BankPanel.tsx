@@ -305,6 +305,7 @@ export function BankPanel({ ref, settings, cards, gameId, onBack, onSavesChanged
         else onBack();
         return;
       case 'boxPrevious': case 'boxNext': changeBox(cursor.side, value === 'boxNext' ? 1 : -1); return;
+      case 'nextGame': changeGame(cursor.side, 1); return;
       case 'confirm':
         if (held) drop(cursor);
         else if (cursor.row === 'game') setCursor({ side: otherSide(cursor.side), row: 'game', index: 0 });

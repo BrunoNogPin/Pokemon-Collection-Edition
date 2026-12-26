@@ -108,8 +108,16 @@ export function MapPanel({ ref, settings, cards, selection, place: { region, zoo
     return (progressOf(chosen.id) === 'missing' && group.games.find(game => progressOf(game.id) === groupProgress(group))) || chosen;
   };
   const open = (group: ReleaseGroup) => onOpenGame(group.id, versionOf(group).id);
-  const walking = versionOf(groups[row]);
-  const party = cards?.[walking.id]?.party ?? [];
+  // As equipes de todos os saves passeiam juntas, cada uma na região do seu jogo.
+  const teams = useMemo(() => REGION_IDS.flatMap(id => groupsOf[id].flatMap(group => group.games)
+    .map(game => ({ gameId: game.id, title: game.title.replace('Pokémon ', ''), region: id, party: cards?.[game.id]?.party ?? [] }))).filter(team => team.party.length > 0), [cards]);
+  const here = teams.filter(team => team.region === region);
+
+  /** Clicar num Pokémon escolhe o jogo dele na lista da região. */
+  const pick = (gameId: string) => {
+    const at = groups.findIndex(group => group.games.some(game => game.id === gameId));
+    if (zoomed && at >= 0) setRow(at);
+  };
 
   useImperativeHandle(ref, () => ({
     command: command => {
@@ -161,7 +169,7 @@ export function MapPanel({ ref, settings, cards, selection, place: { region, zoo
           <g clipPath={HALVES[region] && `url(#half-${region})`}>{coasts[region].map(path => <path key={path} d={path} />)}</g>
         </svg>
         {CLOUDS.map(style => <i key={style.top} className="world-cloud" style={style} />)}
-        {party.length > 0 && <MapWalkers key={`${region}-${walking.id}`} region={region} party={party} />}
+        {teams.length > 0 && <MapWalkers key={teams.map(team => `${team.gameId}:${team.party.map(pokemon => pokemon.species)}`).join()} teams={teams} onPick={pick} />}
         {regions.map(({ id, name, progress, unvisited }) => (
           <button key={id} type="button" tabIndex={-1} className={`world-pin ${id === region ? 'is-active' : ''}`} data-region={id} data-unvisited={unvisited}
             style={{ left: REGIONS[id].pin[0], top: REGIONS[id].pin[1] }} onClick={event => { event.stopPropagation(); go({ region: id, zoomed: true }); }}>
@@ -182,7 +190,7 @@ export function MapPanel({ ref, settings, cards, selection, place: { region, zoo
               <h2>{current.name}</h2>
               <p>{texts.place}</p>
               <p>{t('mapPlaces', { count: spots.filter(([species]) => visited.includes(placeId(species))).length, total: spots.length })}</p>
-              {party.length > 0 && <p>{t('mapTeam', { game: walking.title.replace('Pokémon ', '') })}</p>}
+              {here.length > 0 && <p>{t('mapTeam', { game: here.map(team => team.title).join(', ') })}</p>}
             </header>
             <div className="cards" ref={list}>
               {groups.map((group, index) => {

@@ -1,9 +1,11 @@
-export type Command = 'left' | 'right' | 'up' | 'down' | 'confirm' | 'back' | 'menu' | 'fullscreen' | 'view' | 'viewBack' | 'credits' | 'restart' | 'dex' | 'select' | 'boxPrevious' | 'boxNext';
+import type { PadLayout } from './settings';
+
+export type Command = 'left' | 'right' | 'up' | 'down' | 'confirm' | 'back' | 'menu' | 'fullscreen' | 'view' | 'viewBack' | 'credits' | 'restart' | 'dex' | 'select' | 'boxPrevious' | 'boxNext' | 'nextGame';
 export function keyboardCommand(key: string): Command | undefined {
   const keys: Record<string, Command> = {
     ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'up', ArrowDown: 'down',
     Enter: 'confirm', ' ': 'confirm', Escape: 'back', F1: 'menu', F11: 'fullscreen',
-    b: 'view', B: 'view', c: 'credits', C: 'credits', r: 'restart', R: 'restart', p: 'dex', P: 'dex', s: 'select', S: 'select',
+    b: 'view', B: 'view', v: 'viewBack', V: 'viewBack', g: 'nextGame', G: 'nextGame', c: 'credits', C: 'credits', r: 'restart', R: 'restart', p: 'dex', P: 'dex', s: 'select', S: 'select',
     q: 'boxPrevious', Q: 'boxPrevious', e: 'boxNext', E: 'boxNext',
   };
   return keys[key];
@@ -29,6 +31,7 @@ export function padCommand(pad: PadSnapshot): Command | undefined {
   if (pressed(5)) return 'view';
   if (pressed(6)) return 'boxPrevious';
   if (pressed(7)) return 'boxNext';
+  if (pressed(8)) return 'nextGame';
   if (pressed(14) || (pad.axes[0] ?? 0) < -0.55) return 'left';
   if (pressed(15) || (pad.axes[0] ?? 0) > 0.55) return 'right';
   if (pressed(12) || (pad.axes[1] ?? 0) < -0.55) return 'up';
@@ -67,13 +70,23 @@ const BUTTON_NAMES: Record<PadFamily, string[]> = {
   playstation: ['✕', '○', '□', '△', 'L1', 'R1', 'L2', 'R2', 'Create', 'Options', 'L3', 'R3', '↑', '↓', '←', '→', 'PS'],
   nintendo: ['B', 'A', 'Y', 'X', 'L', 'R', 'ZL', 'ZR', '−', '+', 'L3', 'R3', '↑', '↓', '←', '→', 'Home'],
 };
-export const buttonName = (family: PadFamily, index: number) => BUTTON_NAMES[family][index] ?? `#${index + 1}`;
+
+/**
+ * O launcher conta os botões como no controle de Xbox: 0 confirma e 1 volta. No estilo Nintendo quem confirma é o da
+ * direita, então os pares de baixo/direita e de esquerda/cima trocam de lugar na leitura e nos nomes.
+ */
+let padLayout: PadLayout = 'standard';
+export const setPadLayout = (layout: PadLayout | undefined) => { padLayout = layout ?? 'standard'; };
+/** Do botão do launcher para o do aparelho, e vice-versa. */
+export const swapFace = (index: number) => (padLayout === 'nintendo' && index < 4 ? index ^ 1 : index);
+
+export const buttonName = (family: PadFamily, index: number) => BUTTON_NAMES[family][swapFace(index)] ?? `#${index + 1}`;
 
 /** Controles conectados agora, em qualquer posição (a lista do navegador tem buracos). */
 export function connectedPads(): PadState[] {
   return [...(navigator.getGamepads?.() ?? [])]
     .filter(pad => pad !== null && pad.connected)
-    .map(pad => ({ index: pad!.index, id: pad!.id, axes: pad!.axes, buttons: pad!.buttons.map(({ pressed }) => ({ pressed })) }));
+    .map(pad => ({ index: pad!.index, id: pad!.id, axes: pad!.axes, buttons: pad!.buttons.map((_button, index, all) => ({ pressed: all[swapFace(index)]?.pressed ?? false })) }));
 }
 
 // O mesmo controle pode aparecer duas vezes (físico e virtual, como no Steam ou DS4Windows).

@@ -2,6 +2,7 @@
 // A página usa um protocolo próprio porque o núcleo exige isolamento de origem (COOP/COEP).
 const { BrowserWindow, ipcMain, net, protocol } = require('electron');
 const path = require('node:path');
+const { programFolder } = require('./folders.cjs');
 const fs = require('node:fs');
 const { pathToFileURL } = require('node:url');
 const os = require('node:os');
@@ -24,9 +25,9 @@ function inside(directory, relative) {
   return file.startsWith(directory + path.sep) ? file : null;
 }
 
-function servePlayer(root) {
-  const dist = path.join(root, 'dist');
-  const core = path.join(root, 'node_modules', '@thenick775', 'mgba-wasm', 'dist');
+function servePlayer() {
+  const dist = path.join(programFolder, 'dist');
+  const core = path.join(programFolder, 'node_modules', '@thenick775', 'mgba-wasm', 'dist');
   protocol.handle(SCHEME, async request => {
     const pathname = decodeURIComponent(new URL(request.url).pathname).slice(1);
     const file = pathname.startsWith('mgba/') ? inside(core, pathname.slice(5)) : inside(dist, pathname);
@@ -40,7 +41,7 @@ function servePlayer(root) {
 }
 
 /** Abre o jogo e resolve quando a janela aparece. onClosed recebe o código de saída. */
-async function openPlayer(plan, { gameId, language, fullscreen, keep, resume }, onClosed) {
+async function openPlayer(plan, { gameId, language, padLayout, uiSize, fullscreen, keep, resume, onFullscreen }, onClosed) {
   backupSave(plan.save);
   const window = new BrowserWindow({
     width: 1280,
@@ -62,11 +63,13 @@ async function openPlayer(plan, { gameId, language, fullscreen, keep, resume }, 
   });
   // Sem menu: Alt e os atalhos do Electron não atrapalham o jogo.
   window.removeMenu();
-  const current = { window, plan, gameId, language, keep, resume, code: 0, stateKept: false };
+  const current = { window, plan, gameId, language, padLayout, uiSize, keep, resume, code: 0, stateKept: false };
   session = current;
   window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   window.webContents.on('will-navigate', event => event.preventDefault());
   window.webContents.on('render-process-gone', () => { current.code = 1; window.destroy(); });
+
+  for (const [name, value] of [['enter-full-screen', true], ['leave-full-screen', false]]) window.on(name, () => { onFullscreen(value); window.webContents.send('player:fullscreen', value); });
 
   // Fechar pela janela (X, Alt+F4) também grava o save antes.
   let closing = false;
@@ -100,9 +103,11 @@ function handle(channel, listener) {
 }
 
 function registerPlayerChannels(root) {
-  handle('player:game', ({ plan, gameId, language, window, keep, resume }) => ({
+  handle('player:game', ({ plan, gameId, language, padLayout, uiSize, window, keep, resume }) => ({
     gameId,
     language,
+    padLayout,
+    uiSize,
     fullscreen: window.isFullScreen(),
     extension: path.extname(plan.rom).toLowerCase(),
     rom: fs.readFileSync(plan.rom),

@@ -62,7 +62,7 @@ function availableRoms(root, paths) {
 /** Por que um arquivo escolhido à mão não serve para o jogo, ou null. */
 function fileProblem(gameId, file, paths) {
   const extension = path.extname(file).toLowerCase();
-  if (!extensionsFor(gameId).includes(extension)) return 'NOT_A_GAME_FILE';
+  if (!extensionsFor(gameId).includes(extension)) return ['.sav', '.dsv', '.srm'].includes(extension) ? 'SAVE_NOT_GAME' : 'NOT_A_GAME_FILE';
   if (extension === NUP_EXTENSION) return !switchGamesIn(file).includes(gameId) ? 'OTHER_GAME_FILE' : nupOtherVersion(file, gameId) ? 'OTHER_VERSION' : null;
   if (!(gameId in recomp.GAMES) || text(paths?.emulators?.switch).trim()) return null;
   return 'SWITCH_NEEDS_OPEN_COPY';
@@ -110,7 +110,7 @@ function engineArgs(engineId, { rom, gameId, save, fullscreen, executable }) {
     case 'fulldex':
       // GBA: o FullDex só abre direto com exatamente estes dois argumentos.
       if (FULLDEX_GBA_GAMES.has(gameId)) return ['--rom', rom];
-      return [rom, '--save', save, ...fulldexTables(executable, rom), ...(fullscreen ? ['--fullscreen'] : [])];
+      return [rom, '--save', save, ...fulldexTables(executable, rom)]; // a tela cheia vai no arquivo de configurações
     default: // melonDS, Azahar
       return [...(fullscreen ? ['-f'] : []), rom];
   }

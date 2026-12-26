@@ -9,3 +9,9 @@ export function measureFit() {
   root.dataset.fit = [width <= WIDTHS.medium && 'medium', width <= WIDTHS.small && 'small', window.innerHeight / rem <= LOW && 'low'].filter(Boolean).join(' ');
 }
 window.addEventListener('resize', measureFit);
+
+/** Aplica o tamanho escolhido nas Configurações, em %. */
+export function applyScale(size = 100) {
+  document.documentElement.style.setProperty('--ui-scale', String(size / 100));
+  measureFit();
+}

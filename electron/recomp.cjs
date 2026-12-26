@@ -10,7 +10,8 @@ const nup = require('./nup.cjs');
 const { NUP_EXTENSION, SAME_ADDRESSES, switchGamesIn, titleOf } = require('./roms.cjs');
 const { moveCache, repairCache } = require('./fast-cache.cjs');
 const { syncSave } = require('./saves.cjs');
-const { setOptions } = require('./recomp-options.cjs');
+const { setOptions, ownFile } = require('./recomp-options.cjs');
+const { applyPadLayout } = require('./engine-controls.cjs');
 
 // Para acrescentar um jogo: o motor em engines.cjs, os IDs em roms.cjs e uma linha aqui. version: as que o motor aceita.
 // files: onde o programa guarda o jogo montado; save: onde ele grava (os dois dentro da pasta do jogo).
@@ -40,7 +41,7 @@ const settingsFile = (root, gameId) => path.join(dataFolder(root, gameId), 'lare
 const liveSave = (root, gameId) => path.join(dataFolder(root, gameId), GAMES[gameId].save);
 const cacheFolder = (root, gameId) => path.join(dataFolder(root, gameId), 'cache');
 const markerFile = (root, gameId) => path.join(dataFolder(root, gameId), '.launcher-ready');
-const engineEnv = (root, gameId) => ({ LARECOMP_DATA_ROOT: dataFolder(root, gameId), LARECOMP_NO_UPDATE_CHECK: '1' });
+const engineEnv = (root, gameId) => ({ LARECOMP_DATA_ROOT: dataFolder(root, gameId), LARECOMP_NO_UPDATE_CHECK: '1', ...(GAMES[gameId].engine === 'letsgo' ? {} : { LAUNCHER_FRAMES: ownFile(settingsFile(root, gameId)) }) });
 // Às vezes o endereço de memória que o jogo pede está ocupado. Estes programas se reabririam num processo solto, fora do
 // alcance do launcher; com as tentativas esgotadas eles só avisam e saem, e quem abre de novo é o launcher.
 const OWN_RETRY = new Set(['letsgo', 'plarecomp', 'swsh']);
@@ -163,11 +164,14 @@ function changeBuild(file, from, to) {
   } finally { fs.closeSync(handle); }
 }
 
-function applySettings(root, executable, gameId, fullscreen) {
+function applySettings(root, executable, gameId, { fullscreen, padLayout }) {
   const file = settingsFile(root, gameId);
   // Sem configuração ainda: parte da que vem com o programa, como ele mesmo faria.
   const base = [file, path.join(path.dirname(executable), 'za-default.ini')].find(name => fs.existsSync(name));
-  fs.writeFileSync(file, setOptions(base ? fs.readFileSync(base, 'utf8') : '', { fullscreen: fullscreen ? 1 : 0, check_updates: 0 }));
+  const text = base ? fs.readFileSync(base, 'utf8') : '';
+  // pad_layout: a base dos controles de Let's Go, Sword e Shield; quem escolhe os botões são as linhas bind_pad.
+  const layout = GAMES[gameId].engine === 'letsgo' || GAMES[gameId].engine === 'swsh' ? { pad_layout: 'nintendo' } : {};
+  fs.writeFileSync(file, setOptions(text, { fullscreen: fullscreen ? 1 : 0, check_updates: 0, ...layout, ...applyPadLayout(text, padLayout) }));
 }
 
 let playing = 0; // conta as aberturas: uma mudança de disco em andamento desiste se um jogo abrir
@@ -180,14 +184,14 @@ async function speedUp(root, gameId, fastFolder) {
 }
 
 /** Abre o jogo já montado. onStart recebe o programa; onExit, o código de saída, com o save já de volta em saves/. */
-async function play(root, executable, { gameId, save, fullscreen, env }, onStart, onExit) {
+async function play(root, executable, { gameId, save, fullscreen, padLayout, env }, onStart, onExit) {
   const game = GAMES[gameId];
   const data = dataFolder(root, gameId);
   const sync = () => syncSave(save, path.join(data, game.save), content => content.length >= MIN_SAVE_BYTES);
   playing += 1;
   sync();
   repairCache(cacheFolder(root, gameId));
-  applySettings(root, executable, gameId, fullscreen);
+  applySettings(root, executable, gameId, { fullscreen, padLayout });
   fs.mkdirSync(path.join(data, 'logs'), { recursive: true });
   const logFile = path.join(data, 'logs', 'launcher.log');
   const open = async () => {

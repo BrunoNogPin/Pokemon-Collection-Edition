@@ -9,6 +9,11 @@ contextBridge.exposeInMainWorld('player', {
   companion: wram => ipcRenderer.invoke('player:companion', wram),
   guide: () => ipcRenderer.invoke('player:guide'),
   setFullscreen: value => ipcRenderer.invoke('player:fullscreen', value),
+  onFullscreen: listener => {
+    const wrapped = (_event, value) => listener(value);
+    ipcRenderer.on('player:fullscreen', wrapped);
+    return () => ipcRenderer.removeListener('player:fullscreen', wrapped);
+  },
   close: () => ipcRenderer.invoke('player:close'),
   onFlush: listener => {
     const wrapped = () => listener();

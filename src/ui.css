@@ -1,8 +1,8 @@
 /* Peças comuns do launcher e do menu de pausa: painéis, cartões, abas, linhas e legenda.
-   As cores vêm do jogo (domain/theme.ts). 1rem acompanha o tamanho da tela: 16px em 1920 × 1080. */
+   As cores vêm do jogo (domain/theme.ts). 1rem acompanha o tamanho da tela: 12,8px em 1920 × 1080 no tamanho normal (100%). */
 :root {
   color-scheme: dark;
-  font-size: max(11px, calc(min(0.8333vw, 1.4815vh) * var(--ui-scale, 1)));
+  font-size: max(9px, calc(min(0.6667vw, 1.1852vh) * var(--ui-scale, 1)));
   --panel: #0f2826; --pick: #f2c14e; --cursor: #f4f1e8;
   --ink: #0d1412; --paper: #f4f1e8; --accent: var(--pick); --line: rgba(255, 255, 255, 0.28);
 }

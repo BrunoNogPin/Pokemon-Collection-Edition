@@ -1,0 +1,24 @@
+POKÉMON COLLECTION LAUNCHER
+
+Português
+1. Extraia a pasta inteira para um lugar seu, como Documentos. Não abra de dentro do .zip.
+2. Abra "Pokemon Collection Launcher.exe".
+3. No primeiro uso, ponha os seus jogos na pasta Roms: o botão que a abre fica em Configurações.
+Os saves ficam na pasta "saves", ao lado do programa. Para trocar de versão, substitua os arquivos e mantenha
+as pastas Roms, saves, engines e music.
+Se o Windows avisar que não conhece o programa: "Mais informações" e depois "Executar assim mesmo".
+Nenhum jogo, save, chave ou firmware acompanha este programa. Use as cópias dos seus próprios jogos.
+
+English
+1. Extract the whole folder somewhere of yours, such as Documents. Do not run it from inside the .zip.
+2. Open "Pokemon Collection Launcher.exe".
+3. On first use, put your games in the Roms folder: the button that opens it is in Settings.
+Saves are kept in the "saves" folder next to the program. To update, replace the files and keep the Roms,
+saves, engines and music folders.
+No game, save, key or firmware comes with this program. Use copies of your own games.
+
+Programas de terceiros incluídos / Third-party software included:
+  Electron (MIT) - licenças em LICENSE e LICENSES.chromium.html
+  mGBA para WebAssembly, @thenick775/mgba-wasm (MPL-2.0)
+  PKHeX.Core (GPL-3.0), usado pelo leitor de saves (tools/savetool)
+Projeto de fã, sem vínculo com Nintendo, Game Freak, Creatures ou The Pokémon Company.

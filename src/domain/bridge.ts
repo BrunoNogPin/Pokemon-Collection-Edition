@@ -1,4 +1,4 @@
-import type { AppSettings, Language } from './settings';
+import type { AppSettings, Language, PadLayout } from './settings';
 
 export interface EngineInfo {
   id: string;
@@ -96,6 +96,10 @@ export interface LauncherBridge {
   readMusic: (name: string) => Promise<Uint8Array<ArrayBuffer> | null>;
   openMusicFolder: () => Promise<boolean>;
   toggleFullscreen: () => Promise<boolean>;
+  /** A tela cheia mudou, no launcher ou dentro de um jogo. */
+  onFullscreen: (listener: (value: boolean) => void) => () => void;
+  /** Fecha o launcher. */
+  quit: () => Promise<void>;
   applyWindow: (graphics: AppSettings['graphics']) => Promise<boolean>;
   chooseRom: (request: { gameId: string; paths: AppSettings['paths'] }) => Promise<{ file: string } | { error: string; version?: string } | null>;
   chooseFolder: () => Promise<string | null>;
@@ -112,7 +116,7 @@ export interface LauncherBridge {
   /** unprepared: jogos em que falta o preparo único. */
   library: (paths: AppSettings['paths']) => Promise<{ engines: EngineInfo[]; roms: Record<string, string>; unprepared?: string[] }>;
   installEngine: (engineId: string) => Promise<Result>;
-  launchGame: (request: { gameId: string; paths: AppSettings['paths']; language: Language; fullscreen: boolean; quickResume: boolean; fresh: boolean }) => Promise<Result>;
+  launchGame: (request: { gameId: string; paths: AppSettings['paths']; language: Language; padLayout: PadLayout; uiSize: number; fullscreen: boolean; quickResume: boolean; fresh: boolean }) => Promise<Result>;
   /** Jogos que voltariam de onde pararam. */
   resumable: (paths: AppSettings['paths']) => Promise<string[]>;
   /** Monta um jogo de 3DS (só na primeira vez); false se já há outro sendo montado. */

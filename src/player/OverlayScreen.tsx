@@ -1,12 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
 import type { CompanionData, DexEntry } from '../domain/bridge';
 import { LanguageContext, translate, type TextKey } from '../domain/i18n';
-import { connectedPads, keyboardCommand, PadReader, type Device } from '../domain/input';
-import type { EngineCheat, EngineOption, OverlayInfo } from './bridge';
+import { applyScale } from '../domain/fit';
+import { connectedPads, keyboardCommand, PadReader, setPadLayout, type Device } from '../domain/input';
+import { createStickScroller } from '../domain/scroll';
+import type { EngineCheat, EngineControls, EngineOption, OverlayInfo } from './bridge';
 import { themeStyle } from '../domain/theme';
 import { PauseMenu, type MenuHandle } from './PauseMenu';
 
-interface Opened { fast: boolean; volume: number; hasState: boolean; options: EngineOption[]; cheats: EngineCheat[]; /** O Quick Resume vai guardar o ponto ao fechar? */ keep: boolean; }
+interface Opened { fast: boolean; volume: number; hasState: boolean; options: EngineOption[]; cheats: EngineCheat[]; controls: EngineControls | null; /** Ação cuja tecla nova não pôde ser usada. */ refused?: string | null; /** O Quick Resume vai guardar o ponto ao fechar? */ keep: boolean; fullscreen: boolean }
 
 /** O menu de pausa por cima de um jogo do FullDex ou de Switch, que fica parado enquanto ele está aberto. */
 export function OverlayScreen() {
@@ -26,7 +28,7 @@ export function OverlayScreen() {
   const reading = useRef(0);
 
   useEffect(() => {
-    void window.overlay.info().then(next => { setInfo(next); if (next) document.documentElement.lang = next.language; });
+    void window.overlay.info().then(next => { setPadLayout(next?.padLayout); applyScale(next?.uiSize); setInfo(next); if (next) document.documentElement.lang = next.language; });
     const offOpen = window.overlay.onOpen(({ changed: waiting, ...next }) => {
       const turn = ++reading.current;
       reader.current.waitRelease(performance.now());
@@ -38,15 +40,20 @@ export function OverlayScreen() {
       void window.overlay.companion().then(data => { if (turn === reading.current) setCompanion(data); });
     });
     const offBusy = window.overlay.onBusy(setBusy);
-    return () => { offOpen(); offBusy(); };
+    const offControls = window.overlay.onControls(({ changed: waiting, ...next }) => { setChanged(waiting); setOpened(current => current && { ...current, ...next }); });
+    const offFullscreen = window.overlay.onFullscreen(fullscreen => setOpened(current => current && { ...current, fullscreen }));
+    return () => { offOpen(); offBusy(); offControls(); offFullscreen(); };
   }, []);
 
   useEffect(() => {
     let frame = 0;
+    const scroll = createStickScroller();
     const loop = () => {
-      const { commands, used } = reader.current.update(document.hasFocus() ? connectedPads() : [], performance.now());
+      const pads = document.hasFocus() ? connectedPads() : [];
+      if (active.current) scroll(pads, performance.now());
+      const { commands, used } = reader.current.update(pads, performance.now());
       if (used) setDevice(used);
-      if (active.current) for (const command of commands) {
+      if (active.current && !menu.current?.capturePad(pads)) for (const command of commands) {
         if (command === 'menu') act('resume');
         else menu.current?.command(command);
       }
@@ -56,7 +63,9 @@ export function OverlayScreen() {
     const down = (event: KeyboardEvent) => {
       event.preventDefault();
       setDevice('keyboard');
+      if (active.current && menu.current?.captureKey(event.code)) return;
       const command = keyboardCommand(event.key);
+      if (command === 'fullscreen') { if (active.current && !event.repeat) act('fullscreen'); return; }
       if (active.current && command && !(event.repeat && (command === 'confirm' || command === 'back'))) menu.current?.command(command);
     };
     window.addEventListener('keydown', down);
@@ -77,18 +86,19 @@ export function OverlayScreen() {
           hasState={opened.hasState}
           quickResume={opened.keep}
           fast={opened.fast}
+          fullscreen={opened.fullscreen}
           dex={companion ? { caught: new Set(companion.caught), seen: new Set(companion.seen) } : null}
           guide={window.overlay.guide as () => Promise<DexEntry[] | null>}
           companion={companion}
           located={info.engine !== '3ds' && info.engine !== 'switch'}
           cheats={opened.cheats.map(cheat => ({
             id: cheat.id, on: cheat.on,
-            note: cheat.buttons ? translate(info.language, 'cheatButtons', { buttons: cheat.buttons }) : translate(info.language, 'optReopen'),
+            note: cheat.buttons ? translate(info.language, 'cheatButtons', { buttons: cheat.buttons }) : info.engine === 'switch' ? '' : translate(info.language, 'optReopen'),
           }))}
           onCheat={id => {
             const cheats = opened.cheats.map(cheat => (cheat.id === id ? { ...cheat, on: !cheat.on } : cheat));
             patch({ cheats });
-            setChanged(true);
+            setChanged(info.engine !== 'switch');
             act('cheats', cheats.filter(cheat => cheat.on).map(cheat => cheat.id));
           }}
           engine={{
@@ -96,7 +106,9 @@ export function OverlayScreen() {
             onOption: (id, value) => { patch({ options: opened.options.map(option => (option.id === id ? { ...option, value } : option)) }); setChanged(info.engine !== 'switch'); act('option', { id, value }); },
             onVolume: volume => { patch({ volume }); act('volume', volume); },
             onFullscreen: () => act('fullscreen'),
-            onAdvanced: () => act('advanced'),
+            controls: opened.controls, refused: opened.refused ?? null,
+            onControl: change => act('control', change),
+            onResetControls: kind => act('resetControls', kind),
           }}
           onFast={() => { patch({ fast: !opened.fast }); act('fast'); }}
           onRestart={() => act('restart')}

@@ -1,6 +1,6 @@
 {
   "name": "pokemon-collection-launcher",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "private": true,
   "description": "Catálogo e MVP visual de um launcher de coleção pessoal de Pokémon",
   "type": "module",
@@ -19,6 +19,7 @@
     "preview": "vite preview --host 127.0.0.1",
     "start": "npm run build && electron .",
     "desktop": "electron .",
+    "package": "node scripts/package-app.mjs",
     "test": "vitest run",
     "test:e2e": "playwright test",
     "test:desktop": "node scripts/smoke-desktop.mjs"
@@ -29,6 +30,7 @@
     "react-dom": "^19.3.1"
   },
   "devDependencies": {
+    "@electron/packager": "^20.3.1",
     "@playwright/test": "^1.64.1",
     "@types/node": "^24.0.0",
     "@types/react": "^19.0.0",

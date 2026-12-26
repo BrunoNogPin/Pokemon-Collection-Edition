@@ -1,0 +1,117 @@
+// O que o menu do launcher muda nos jogos de 3DS. O programa guarda a tela e os controles em config/settings.toml e o
+// que é do jogo em data/settings.toml; ele só lê os dois ao abrir, então as mudanças valem quando o jogo reabre.
+const path = require('node:path');
+const fs = require('node:fs');
+
+const SCREEN = 'config/settings.toml';
+const GAME = 'data/settings.toml';
+const HACKS = ['quick_checks', 'half_precision', 'plain_math', 'tile_copies', 'gpu_clears', 'gpu_arrays', 'trust_meshes', 'trust_textures', 'small_cache', 'cull'];
+
+/** Opção: { id, page, values, labels, key e table (onde está no arquivo), text (valor entre aspas), games }. O padrão é o primeiro valor ou fallback. */
+const choice = (page, id, pairs, extra = {}) => ({ id, page, file: SCREEN, key: id, values: Object.keys(pairs).map(key => key.replace(/^=/, '')), labels: Object.values(pairs), ...extra });
+const words = (page, id, pairs, extra = {}) => choice(page, id, pairs, { text: true, ...extra });
+const toggle = (page, id, on, extra = {}) => choice(page, id, on ? { true: 'lvl_on', false: 'lvl_off' } : { false: 'lvl_off', true: 'lvl_on' }, extra);
+const ofGame = (key, extra = {}) => ({ file: GAME, table: 'options', key, ...extra });
+const XY = ['x', 'y'];
+const ORAS = ['omega-ruby', 'alpha-sapphire'];
+
+const OPTIONS = [
+  choice('graphics', 'resolution', { '=1': '240p', '=2': '480p', '=3': '720p', '=4.5': '1080p', '=6': '1440p', '=9': '4K' }, { fallback: '4.5' }),
+  choice('graphics', 'interpolate_to', { '=60': 'lvl_on', '=30': 'lvl_off' }),
+  toggle('graphics', 'n3_outlines', true, ofGame('Outlines')),
+  toggle('graphics', 'n3_battle_shading', false, ofGame('Battle shading', { games: ORAS })),
+  words('graphics', 'upscale', { Off: 'lvl_off', Smooth: 'lvl_smooth', Ai: 'lvl_ai' }),
+  toggle('graphics', 'hd_textures', true),
+  toggle('graphics', 'smooth', false),
+  words('video', 'layout', { Merged: 'lvl_one_screen', SideBySide: 'lvl_side_by_side', TopOnly: 'lvl_top_only', BigBeside: 'lvl_big_beside', BigTop: 'lvl_big_top', Original: 'lvl_stacked' }),
+  toggle('video', 'swapped', false),
+  words('video', 'aspect', { SixteenNine: '16:9', Fill: 'lvl_fill', SixteenTen: '16:10', FourThree: '4:3', Original: 'lvl_console', Integer: 'lvl_exact', Stretch: 'lvl_stretch' }),
+  choice('video', 'battle_buttons', { true: 'lvl_buttons_only', false: 'lvl_whole_screen' }),
+  choice('video', 'battle_size', { '=75': '75%', '=100': '100%', '=125': '125%', '=150': '150%' }, { fallback: '100' }),
+  toggle('video', 'menu_layouts', true),
+  toggle('video', 'amie_stacked', true),
+  choice('video', 'n3_bottom_rate', { false: '15 fps', true: '30 fps' }, ofGame('Bottom screen in battle')),
+  toggle('video', 'companion_party', true, { games: XY }),
+  toggle('video', 'companion_map', true, { games: XY }),
+  toggle('video', 'show_clock', false),
+  toggle('video', 'show_fps', false),
+  choice('gameplay', 'n3_language', { '=1': 'English', '=5': 'Español', '=2': 'Français', '=3': 'Deutsch', '=4': 'Italiano', '=0': '日本語', '=7': '한국어' }, { file: GAME, key: 'language' }),
+  choice('gameplay', 'n3_region', { '=2': 'lvl_europe', '=1': 'lvl_americas', '=0': 'lvl_japan', '=3': 'lvl_australia', '=5': 'lvl_korea' }, { file: GAME, key: 'region' }),
+  toggle('gameplay', 'n3_free_camera', true, ofGame('Free camera', { games: XY })),
+  toggle('gameplay', 'nav_in_search', true),
+  choice('gameplay', 'zr_toggle', { false: 'lvl_hold_down', true: 'lvl_press_once' }),
+  words('controls', 'left_stick', { CirclePad: 'lvl_circle_pad', Dpad: 'lvl_dpad' }),
+  words('controls', 'dpad', { Dpad: 'lvl_dpad', CirclePad: 'lvl_circle_pad', Touch: 'lvl_touch_cursor' }),
+  words('controls', 'touch_speed', { Slow: 'lvl_low', Normal: 'lvl_medium', Fast: 'lvl_high' }, { fallback: 'Normal' }),
+  toggle('controls', 'reverse_tilt_x', false),
+  toggle('controls', 'reverse_tilt_y', false),
+  toggle('controls', 'soft_reset', true),
+  words('advanced', 'graphics', { Auto: 'optAuto', Vulkan: 'Vulkan', OpenGl: 'OpenGL' }),
+  words('advanced', 'rotation', { Auto: 'optAuto', Clockwise: 'lvl_clockwise', CounterClockwise: 'lvl_counter_clockwise' }),
+  // "default" tira a linha: vale o que o programa escolheu para este jogo.
+  choice('advanced', 'n3_hacks', { default: 'lvl_game', false: 'lvl_off' }, { file: GAME, keys: HACKS }),
+  choice('advanced', 'skip_bottom', { default: 'lvl_game', false: 'lvl_off' }, { file: GAME }),
+  choice('advanced', 'frame_skip', { default: 'lvl_game', '=0': 'lvl_off', '=1': '1', '=2': '2', '=3': '3' }, { file: GAME }),
+];
+
+const escaped = text => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const lineOf = key => new RegExp(`^[ \\t]*"?${escaped(key)}"?[ \\t]*=[ \\t]*(.*?)[ \\t]*$`);
+
+/** Linhas de uma tabela do arquivo (sem nome, as do começo): [início, fim). */
+function range(lines, table) {
+  const start = table ? lines.findIndex(line => line.trim() === `[${table}]`) : -1;
+  if (table && start < 0) return null;
+  const end = lines.findIndex((line, index) => index > start && line.trim().startsWith('['));
+  return [start + 1, end < 0 ? lines.length : end];
+}
+
+function readToml(text, key, table) {
+  const lines = text.split(/\r?\n/);
+  const place = range(lines, table);
+  const line = place && lines.slice(...place).find(item => lineOf(key).test(item));
+  return line === undefined || line === null ? undefined : lineOf(key).exec(line)[1].replace(/^"(.*)"$/, '$1');
+}
+
+/** Troca (ou tira, com undefined) um valor sem mexer no resto do arquivo. */
+function setToml(text, key, value, table) {
+  const lines = text.split(/\r?\n/);
+  if (table && !range(lines, table)) { if (value === undefined) return text; lines.push(`[${table}]`); }
+  const [start, end] = range(lines, table);
+  const at = lines.findIndex((line, index) => index >= start && index < end && lineOf(key).test(line));
+  const line = `${/^\w+$/.test(key) ? key : `"${key}"`} = ${value}`;
+  if (at >= 0) lines.splice(at, 1, ...(value === undefined ? [] : [line]));
+  else if (value !== undefined) lines.splice(start, 0, line);
+  return lines.join('\n');
+}
+
+const read = file => (fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : '');
+const optionsOf = gameId => OPTIONS.filter(option => !option.games || option.games.includes(gameId));
+const same = (one, other) => one === other || (one !== '' && Number(one) === Number(other));
+
+function readOptions({ gameId, folder }) {
+  const texts = { [SCREEN]: read(path.join(folder, SCREEN)), [GAME]: read(path.join(folder, GAME)) };
+  return optionsOf(gameId).map(({ id, page, values, labels, file, key, keys, table, fallback }) => {
+    const current = readToml(texts[file], keys?.[0] ?? key, table);
+    return { id, page, values, labels, value: values.find(value => current !== undefined && same(value, current)) ?? fallback ?? values[0] };
+  });
+}
+
+function writeOptions({ gameId, folder }, changes) {
+  for (const { id, values, file, key, keys, table, text } of optionsOf(gameId)) {
+    const value = changes[id];
+    if (!values.includes(value)) continue;
+    const target = path.join(folder, file);
+    const written = value === 'default' ? undefined : text ? `"${value}"` : value;
+    fs.mkdirSync(path.dirname(target), { recursive: true });
+    fs.writeFileSync(target, (keys ?? [key]).reduce((current, name) => setToml(current, name, written, table), read(target)));
+  }
+}
+
+/** O estilo do controle escolhido nas Configurações do launcher. */
+function applyPadLayout(folder, padLayout) {
+  const target = path.join(folder, SCREEN);
+  fs.mkdirSync(path.dirname(target), { recursive: true });
+  fs.writeFileSync(target, setToml(read(target), 'buttons', padLayout === 'nintendo' ? '"Nintendo"' : '"Xbox"'));
+}
+
+module.exports = { OPTIONS, readToml, setToml, readOptions, writeOptions, applyPadLayout };

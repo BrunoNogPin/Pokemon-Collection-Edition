@@ -2,15 +2,15 @@
 // (SDL2_fulldex.dll), menos a leitura de eventos, botões e som. Serve para:
 //   - LAUNCHER_PIPE (common.h): Start/Esc param o jogo e abrem o menu do launcher, que responde com ordens (ver "command");
 //   - LAUNCHER_ENGINE=ds|gba|3ds: o que muda em cada um. No GBA, X do controle é o START do jogo;
-//   - LAUNCHER_FULLSCREEN=1 (3DS): aperta F11 assim que o jogo abre;
+//   - LAUNCHER_FULLSCREEN=1: no 3DS, aperta F11 assim que o jogo abre (os outros leem do arquivo de configurações);
 //   - LAUNCHER_RESUME=<arquivo> (3DS): volta para esse estado ao abrir;
 //   - LAUNCHER_STATE=<arquivo> (3DS): guarda um estado ao fechar.
 // O programa de 3DS procura OMEGA_NX_SAVESTATE e OMEGA_NX_LOADSTATE ("quadro:arquivo") uma vez por quadro; respondemos na hora.
 #include "common.h"
 
 enum { QUIT = 0x100, WINDOW_EVENT = 0x200, KEYDOWN = 0x300, KEYUP = 0x301, TEXT = 0x303, MOUSE_FIRST = 0x400, MOUSE_LAST = 0x403, PADAXIS = 0x650, PADDOWN = 0x651, PADUP = 0x652 };
-enum { SCAN_RETURN = 40, SCAN_ESCAPE = 41, SCAN_F11 = 68 };
-enum { PAD_X = 2, PAD_BACK = 4, PAD_GUIDE = 5, PAD_START = 6, PAD_LSTICK = 7, PAD_RSTICK = 8, PAD_BUTTONS = 15, AXIS_LT = 4 };
+enum { SCAN_H = 11, SCAN_N = 17, SCAN_O = 18, SCAN_RETURN = 40, SCAN_ESCAPE = 41, SCAN_F11 = 68 };
+enum { PAD_BACK = 4, PAD_GUIDE = 5, PAD_START = 6, PAD_LSTICK = 7, PAD_RSTICK = 8, PAD_BUTTONS = 15, AXIS_LT = 4 };
 #define HIDDEN 8                 // SDL_WINDOW_HIDDEN
 #define RESUME_FRAME 30          // o jogo já ligou, mas ainda está na tela preta
 #define FRAME_MARGIN 2
@@ -203,7 +203,7 @@ static int command(char *line) {
     wchar_t file[1024];
     int scan, value, wait;
     if (!strcmp(line, "resume")) return 1;
-    if (!strcmp(line, "menu")) menu_wanted = 1;
+    if (!strcmp(line, "menu")) { menu_wanted = 1; menu_after = 0; }
     else if (!strcmp(line, "quit")) { quitting = 1; return 1; }
     else if (sscanf(line, "guard %d", &value) == 1) guarded = value;
     else if (sscanf(line, "volume %d", &value) == 1) volume = value;
@@ -221,11 +221,12 @@ static void menu(void) {
     HWND window = own_window();
     menu_wanted = 0;
     if (!ask_menu(window)) return;
-    int done = 0;
+    int done = 0, away = 0;
     window_thread = GetCurrentThreadId();
     paused = 1;
     while (!done && !quitting && linked()) {
         drain();
+        watch_return(window, &away);
         while (!done && next_command(line, sizeof line)) done = command(line);
         if (!done) Sleep(8);
     }
@@ -240,6 +241,11 @@ static void menu(void) {
     tell("closed");
 }
 
+/** Teclas que abrem o menu e os painéis do próprio FullDex: quem cuida disso é o menu do launcher. */
+static int menu_key(int scan) {
+    return scan == SCAN_ESCAPE || scan == SCAN_N || (engine == GBA && (scan == SCAN_H || scan == SCAN_O));
+}
+
 __declspec(dllexport) const uint8_t *SDL_GetKeyboardState(int *count) {
     static uint8_t keys[512];
     int total = 0;
@@ -249,18 +255,30 @@ __declspec(dllexport) const uint8_t *SDL_GetKeyboardState(int *count) {
     // Enquanto o launcher aperta teclas, as da pessoa não valem: juntas, poderiam escolher outra coisa no menu do FullDex.
     if (step_count) memset(keys, 0, sizeof keys);
     else memcpy(keys, real, total < 512 ? total : 512);
-    if (linked()) keys[SCAN_ESCAPE] = 0;
+    if (linked()) for (int i = 0; i < 512; i++) if (menu_key(i)) keys[i] = 0;
     for (int i = 0; i < 512; i++) keys[i] |= forced[i];
     return keys;
 }
 
+static int start_pad = -1, start_key = SCAN_RETURN, zoom = 1, sticks; // sticks: 1 o esquerdo, 2 o direito
+
 static int menu_button(int button) {
-    return button == PAD_START || button == PAD_GUIDE || (engine == GBA && (button == PAD_LSTICK || button == PAD_RSTICK)) || (engine == N3DS && button == PAD_BACK);
+    return button == PAD_START || button == PAD_GUIDE || (engine == N3DS && button == PAD_BACK);
 }
+
+/** O START do controle abre o menu; o do jogo fica em outro botão, que aperta a tecla dele. */
+static int is_start(int button) { return engine != N3DS && button == start_pad; }
+
+/** Clique dos analógicos: o FullDex abriria os painéis dele. No GBA, o direito afasta a câmera, se o zoom estiver ligado. */
+static int stick_click(int button) {
+    return engine != N3DS && (button == PAD_LSTICK || (engine == GBA && button == PAD_RSTICK && (!zoom || sticks & 2)));
+}
+/** O jogo ainda o vê apertado quando alguma ação usa o clique. */
+static int dead_button(int button) { return stick_click(button) && !(sticks & (button == PAD_LSTICK ? 1 : 2)); }
 
 __declspec(dllexport) uint8_t SDL_GameControllerGetButton(void *pad, int button) {
     for (int i = 0; i < MAX_PADS && pads[i] != pad; i++) if (!pads[i]) { pads[i] = pad; break; }
-    if (linked() && (step_count || menu_button(button) || (engine == GBA && button == PAD_X))) return 0;
+    if (linked() && (step_count || menu_button(button) || dead_button(button) || is_start(button))) return 0;
     return real_button(pad, button);
 }
 
@@ -283,6 +301,7 @@ __declspec(dllexport) int SDL_PollEvent(Event *event) {
     // O 3DS desenha em outra linha de execução, sem passar por aqui: valem os quadros dele. Se nada vier, a janela aparece assim mesmo.
     if (!revealed && (frame > 1 || (own_window() && GetTickCount64() - opened_at > REVEAL_TIMEOUT_MS))) reveal();
     check_state();
+    watch_window();
     while (next_command(line, sizeof line)) command(line);
     if (menu_wanted && !step_count) menu();
     if (kept_count) {
@@ -317,13 +336,15 @@ __declspec(dllexport) int SDL_PollEvent(Event *event) {
             if (GetTickCount64() > menu_after) { menu_wanted = 1; return 0; }
             continue;
         }
-        if ((event->type == KEYDOWN || event->type == KEYUP) && event->key.scancode == SCAN_ESCAPE) continue;
+        if ((event->type == KEYDOWN || event->type == KEYUP) && menu_key(event->key.scancode)) continue;
         if (event->type == PADUP && menu_button(event->pad.button)) continue;
         if (engine == GBA && event->type == PADAXIS && event->axis.axis == AXIS_LT) continue;
-        if (engine == GBA && (event->type == PADDOWN || event->type == PADUP) && event->pad.button == PAD_X) {
+        if (event->type == PADDOWN || event->type == PADUP) {
             int down = event->type == PADDOWN;
-            forced[SCAN_RETURN] = (uint8_t)down;
-            key_event(event, SCAN_RETURN, down);
+            if (is_start(event->pad.button)) {
+                forced[start_key] = (uint8_t)down;
+                key_event(event, start_key, down);
+            } else if (stick_click(event->pad.button)) continue;
         }
         return 1;
     }
@@ -368,7 +389,11 @@ BOOL WINAPI DllMain(HINSTANCE self, DWORD reason, LPVOID reserved) {
     real_getenv = GetEnvironmentVariableW;
     wchar_t text[1024];
     if (GetEnvironmentVariableW(L"LAUNCHER_ENGINE", text, 8)) engine = !wcscmp(text, L"gba") ? GBA : !wcscmp(text, L"3ds") ? N3DS : DS;
-    if (GetEnvironmentVariableW(L"LAUNCHER_FULLSCREEN", text, 4) == 1 && text[0] == L'1') fullscreen = 2;
+    if (GetEnvironmentVariableW(L"LAUNCHER_START_PAD", text, 8)) start_pad = _wtoi(text);
+    if (GetEnvironmentVariableW(L"LAUNCHER_START_KEY", text, 8)) start_key = _wtoi(text) & 511;
+    if (GetEnvironmentVariableW(L"LAUNCHER_STICKS", text, 8)) sticks = _wtoi(text);
+    if (GetEnvironmentVariableW(L"LAUNCHER_ZOOM", text, 8)) zoom = _wtoi(text);
+    if (engine == N3DS && asked_fullscreen()) fullscreen = 2;
     if (GetEnvironmentVariableW(L"LAUNCHER_VOLUME", text, 8)) volume = _wtoi(text);
     if (GetEnvironmentVariableW(L"LAUNCHER_RESUME", load_file, 1000) >= 1000) load_file[0] = 0;
     load_at = RESUME_FRAME;

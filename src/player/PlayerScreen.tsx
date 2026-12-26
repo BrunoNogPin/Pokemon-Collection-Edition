@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { buttonName, connectedPads, keyboardCommand, PadReader, type Device } from '../domain/input';
+import { applyScale } from '../domain/fit';
+import { buttonName, connectedPads, keyboardCommand, PadReader, setPadLayout, type Device } from '../domain/input';
+import { createStickScroller } from '../domain/scroll';
 import { LanguageContext, translate, type TextKey } from '../domain/i18n';
 import { catalog } from '../domain/catalog';
 import type { CompanionData } from '../domain/bridge';
@@ -52,6 +54,8 @@ export function PlayerScreen() {
     void (async () => {
       try {
         const game = await window.player.game();
+        setPadLayout(game.padLayout);
+        applyScale(game.uiSize);
         setLanguage(game.language);
         setTitle(catalog.flatMap(group => group.games).find(entry => entry.id === game.gameId)?.title ?? '');
         document.documentElement.lang = game.language;
@@ -75,7 +79,8 @@ export function PlayerScreen() {
     const resize = () => setArea({ width: window.innerWidth, height: window.innerHeight });
     window.addEventListener('resize', resize);
     const offFlush = window.player.onFlush(() => void quit());
-    return () => { window.removeEventListener('resize', resize); offFlush(); };
+    const offFullscreen = window.player.onFullscreen(setFullscreen);
+    return () => { window.removeEventListener('resize', resize); offFlush(); offFullscreen(); };
   }, [quit]);
 
   useEffect(() => { saveConfig(config); }, [config]);
@@ -114,12 +119,13 @@ export function PlayerScreen() {
   };
 
   // Entrada: um laço lê teclado e controles e entrega ao jogo ou ao menu.
-  const live = useRef({ config, paused, cheats });
-  live.current = { config, paused, cheats };
+  const live = useRef({ config, paused, cheats, fullscreen });
+  live.current = { config, paused, cheats, fullscreen };
   useEffect(() => {
     const keys = new Set<string>();
     const pressedAt = new Map<string, number>();
     const reader = new PadReader();
+    const scroll = createStickScroller();
     let sent = new Set<GameButton>();
     // Botões ainda apertados ao abrir/fechar o menu só valem depois de soltos.
     let ignored = new Set<PadAction>();
@@ -140,6 +146,7 @@ export function PlayerScreen() {
       const active = new Set([...held].filter(action => !ignored.has(action)));
 
       if (live.current.paused) {
+        scroll(pads, performance.now());
         if (!menu.current?.capturePad(pads)) {
           if (active.has('menu')) toggle(false);
           else for (const command of commands) if (command !== 'menu') menu.current?.command(command);
@@ -163,6 +170,7 @@ export function PlayerScreen() {
     const down = (event: KeyboardEvent) => {
       event.preventDefault();
       setDevice('keyboard');
+      if (event.code === 'F11') { if (!event.repeat) void window.player.setFullscreen(!live.current.fullscreen); return; }
       // Antes dos comandos: a tecla que fecha o menu já entra na lista das ignoradas.
       keys.add(event.code);
       if (!event.repeat) pressedAt.set(event.code, performance.now());

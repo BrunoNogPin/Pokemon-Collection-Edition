@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { moveGroup, moveVersion, type Selection } from './domain/catalog';
 import { loadSavedState, loadSettings, saveSettings, saveState, type SavedState } from './domain/storage';
-import { connectedPads, keyboardCommand, PadReader, scaleShortcut, RETURN_MS, type Command, type Device } from './domain/input';
+import { connectedPads, keyboardCommand, PadReader, scaleShortcut, setPadLayout, RETURN_MS, type Command, type Device } from './domain/input';
 import { IntroScreens, StartScreen, type IntroHandle, type IntroStep } from './components/IntroScreens';
 import { LibraryScreen, VIEWS, type LibraryView } from './components/LibraryScreen';
 import type { PanelHandle } from './components/BankPanel';
@@ -10,8 +10,10 @@ import { CreditsScreen } from './components/CreditsScreen';
 import type { PlayHandle } from './components/PlayAction';
 import { nextScale, type AppSettings } from './domain/settings';
 import { GameOpen } from './components/GameOpen';
-import { measureFit } from './domain/fit';
-import { LanguageContext } from './domain/i18n';
+import { applyScale } from './domain/fit';
+import { createStickScroller } from './domain/scroll';
+import { Ask, type AskHandle } from './components/Ask';
+import { LanguageContext, translate } from './domain/i18n';
 import { music, playNavigate } from './domain/audio';
 import type { TrainerCard } from './domain/bridge';
 
@@ -26,6 +28,7 @@ export default function App() {
   const [settings, setSettings] = useState<AppSettings>(loadSettings);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [creditsOpen, setCreditsOpen] = useState(false);
+  const [leaving, setLeaving] = useState(false);
   const [device, setDevice] = useState<Device>('keyboard');
   const saveTimer = useRef<number>(0);
   const play = useRef<PlayHandle>(null);
@@ -35,7 +38,13 @@ export default function App() {
     if (settings.graphics.screenMode !== 'windowed') void window.launcher?.applyWindow(settings.graphics);
   }, []);
 
-  useEffect(() => { document.documentElement.style.setProperty('--ui-scale', String(settings.uiScale / 100)); measureFit(); }, [settings.uiScale]);
+  // Entrou ou saiu da tela cheia, aqui ou dentro de um jogo: a escolha fica guardada e vale para os dois.
+  useEffect(() => window.launcher?.onFullscreen(value => setSettings(current => (
+    (current.graphics.screenMode !== 'windowed') === value ? current : { ...current, graphics: { ...current.graphics, screenMode: value ? 'fullscreen' : 'windowed' } }
+  ))), []);
+
+  useEffect(() => applyScale(settings.uiSize), [settings.uiSize]);
+  setPadLayout(settings.padLayout); // antes de desenhar: os nomes dos botões dependem dele
 
   // Com um jogo aberto o launcher fica parado em segundo plano: nada aqui reage a teclado, mouse ou controle.
   const [playing, setPlaying] = useState<string | null>(null);
@@ -84,6 +93,8 @@ export default function App() {
   useEffect(() => window.launcher?.onGameClosed(refreshCards), [refreshCards]);
 
   const intro = useRef<IntroHandle>(null);
+  const ask = useRef<AskHandle>(null);
+  const quit = useCallback(() => { saveSettings(settings); void window.launcher?.quit(); }, [settings]);
 
   const handleCommand = useCallback((command: Command) => {
     if (playing) return;
@@ -92,6 +103,7 @@ export default function App() {
       void window.launcher?.toggleFullscreen();
       return;
     }
+    if (leaving) { ask.current?.command(command); return; }
     if (creditsOpen) {
       if (command === 'back' || command === 'credits') setCreditsOpen(false);
       // Tela só de leitura: cima e baixo rolam o texto.
@@ -113,7 +125,8 @@ export default function App() {
       return;
     }
     if (screen === 'start') {
-      if (command === 'confirm' || command === 'back') setScreen('library');
+      if (command === 'confirm') setScreen('library');
+      if (command === 'back' && window.launcher) setLeaving(true);
       return;
     }
     if (command === 'view' || command === 'viewBack') {
@@ -133,7 +146,7 @@ export default function App() {
     if (command === 'right') setSelection(current => moveGroup(current, 1));
     if (command === 'up') setSelection(current => moveVersion(current, -1));
     if (command === 'down') setSelection(current => moveVersion(current, 1));
-  }, [screen, view, settingsOpen, creditsOpen, playing]);
+  }, [screen, view, settingsOpen, creditsOpen, leaving, playing]);
 
   // Voltando de um jogo: o botão que confirmou "Fechar jogo" não pode valer como Jogar.
   const focusedAt = useRef(-Infinity);
@@ -150,7 +163,7 @@ export default function App() {
       const scale = scaleShortcut(event);
       if (scale !== undefined) {
         event.preventDefault();
-        setSettings(current => ({ ...current, uiScale: nextScale(current.uiScale, scale) }));
+        setSettings(current => ({ ...current, uiSize: nextScale(current.uiSize, scale) }));
         return;
       }
       if (event.ctrlKey || event.metaKey || event.altKey) return;
@@ -176,12 +189,15 @@ export default function App() {
   const inBank = useRef(false);
   inBank.current = screen === 'library' && view === 'bank' && !settingsOpen && !creditsOpen;
   const atStart = useRef(false);
-  atStart.current = screen === 'start' && !settingsOpen && !creditsOpen;
+  atStart.current = screen === 'start' && !settingsOpen && !creditsOpen && !leaving;
   useEffect(() => {
     let frame = 0;
+    const scroll = createStickScroller();
     const poll = () => {
       // Com o jogo aberto a janela perde o foco; o controle é só do jogo.
-      const { commands, used } = reader.current.update(document.hasFocus() ? connectedPads() : [], performance.now());
+      const pads = document.hasFocus() ? connectedPads() : [];
+      scroll(pads, performance.now());
+      const { commands, used } = reader.current.update(pads, performance.now());
       if (used) setDevice(used);
       if (intro.current) {
         if (used) intro.current.next();
@@ -256,6 +272,7 @@ export default function App() {
         />
       )}
       {playing && <GameOpen title={playing} />}
+      {leaving && <Ask ref={ask} question={translate(settings.language, 'leaveLauncher')} yes={translate(settings.language, 'leaveNow')} onYes={quit} onNo={() => setLeaving(false)} />}
       {creditsOpen && <CreditsScreen device={device} onClose={() => setCreditsOpen(false)} />}
     </div>
     </LanguageContext.Provider>

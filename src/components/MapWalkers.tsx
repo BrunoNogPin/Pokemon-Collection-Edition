@@ -1,25 +1,27 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import type { PokemonInfo } from '../domain/bridge';
 import { useI18n } from '../domain/i18n';
-import { homes, stroll, type Point, type RegionId } from '../domain/world';
+import { habitatOf } from '../domain/habitat';
+import { homes, stroll, type Point, type RegionId, type Visitor } from '../domain/world';
 import { PokemonIcon } from './PokemonIcon';
 
 /** Velocidade do passeio, em unidades do mapa por segundo. */
-const SPEED = 13;
+const SPEED = { land: 13, sea: 10, air: 22 };
 
-/** A equipe do jogo escolhido passeando pela região. Montar de novo (key) a cada equipe. */
-export function MapWalkers({ region, party }: { region: RegionId; party: PokemonInfo[] }) {
+/** As equipes de todos os saves, cada uma na região do seu jogo. Montar de novo (key) quando elas mudam. */
+export function MapWalkers({ teams, onPick }: { teams: { gameId: string; region: RegionId; party: PokemonInfo[] }[]; onPick: (gameId: string) => void }) {
+  const [walkers] = useState(() => teams.flatMap(({ gameId, region, party }) => party.map(pokemon => ({ id: `${gameId}-${pokemon.index}`, gameId, pokemon, region, habitat: habitatOf(pokemon.species, pokemon.egg) }))));
   // O destino de cada um, para nenhum parar em cima do outro.
-  const [places] = useState(() => homes(region, party.length));
+  const [places] = useState(() => homes(walkers));
   const taken = useRef(places);
   return (
     <div className="world-walkers" data-testid="map-walkers">
-      {party.map((pokemon, index) => <Walker key={pokemon.index} pokemon={pokemon} index={index} region={region} taken={taken.current} />)}
+      {walkers.map((walker, index) => <Walker key={walker.id} pokemon={walker.pokemon} index={index} visitor={walker} taken={taken.current} onPick={() => onPick(walker.gameId)} />)}
     </div>
   );
 }
 
-function Walker({ pokemon, index, region, taken }: { pokemon: PokemonInfo; index: number; region: RegionId; taken: Point[] }) {
+function Walker({ pokemon, index, visitor, taken, onPick }: { pokemon: PokemonInfo; index: number; visitor: Visitor; taken: Point[]; onPick: () => void }) {
   const { t } = useI18n();
   const element = useRef<HTMLDivElement>(null);
   const [step, setStep] = useState({ to: taken[index], seconds: 0, right: index % 2 === 1, walking: false });
@@ -32,8 +34,8 @@ function Walker({ pokemon, index, region, taken }: { pokemon: PokemonInfo; index
     const rest = (longest: number) => {
       timer = window.setTimeout(() => {
         const from = taken[index];
-        const to = stroll(region, from, taken.filter((_, other) => other !== index));
-        const seconds = Math.hypot(to[0] - from[0], to[1] - from[1]) / SPEED;
+        const to = stroll(visitor, from, taken.filter((_, other) => other !== index));
+        const seconds = Math.hypot(to[0] - from[0], to[1] - from[1]) / SPEED[visitor.habitat];
         taken[index] = to;
         setStep(({ right }) => ({ to, seconds, right: to[0] === from[0] ? right : to[0] > from[0], walking: seconds > 0 }));
         timer = window.setTimeout(() => { setStep(last => ({ ...last, walking: false })); rest(5000); }, seconds * 1000);
@@ -41,7 +43,7 @@ function Walker({ pokemon, index, region, taken }: { pokemon: PokemonInfo; index
     };
     rest(2000);
     return () => window.clearTimeout(timer);
-  }, [region, index, taken]);
+  }, [visitor, index, taken]);
 
   useEffect(() => {
     if (!cheers) return;
@@ -51,9 +53,9 @@ function Walker({ pokemon, index, region, taken }: { pokemon: PokemonInfo; index
 
   const { to: [x, y], seconds, right, walking } = step;
   return (
-    <div ref={element} className="world-walker" data-walking={walking} data-right={right}
-      style={{ transform: `translate(${x}px, ${y}px)`, transitionDuration: `${seconds}s`, zIndex: Math.round(y), '--late': `${index * -0.13}s` } as CSSProperties}>
-      <button type="button" tabIndex={-1} className={cheers ? 'is-happy' : ''} aria-label={pokemon.nickname} onClick={event => { event.stopPropagation(); setCheers(cheers + 1); }}>
+    <div ref={element} className="world-walker" data-habitat={visitor.habitat} data-walking={walking} data-right={right}
+      style={{ transform: `translate(${x}px, ${y}px)`, transitionDuration: `${seconds}s`, zIndex: Math.round(y), '--late': `${(index % 6) * -0.13}s` } as CSSProperties}>
+      <button type="button" tabIndex={-1} className={cheers ? 'is-happy' : ''} aria-label={pokemon.nickname} onClick={event => { event.stopPropagation(); setCheers(cheers + 1); onPick(); }}>
         <span key={cheers}><i><PokemonIcon pokemon={pokemon} /></i></span>
         <strong>{pokemon.nickname}{!pokemon.egg && <small>{t('level')} {pokemon.level}</small>}</strong>
       </button>

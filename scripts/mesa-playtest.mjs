@@ -1,7 +1,8 @@
 // Mesa de playtest: abre uma cópia limpa do launcher (sem ROMs, saves ou configurações) e a comanda por HTTP,
 // para o agente .claude/agents/ash.md usá-la só pelo que aparece na tela.
-//   node scripts/mesa-playtest.mjs <pasta de trabalho vazia ou inexistente> [--com-saves]
+//   node scripts/mesa-playtest.mjs <pasta de trabalho vazia ou inexistente> [--com-saves] [--executavel]
 // --com-saves: a coleção já configurada, com cópias dos saves (para o agente misty.md).
+// --executavel: usa o programa montado por npm run package, e não os arquivos do projeto.
 // Precisa de npm run build antes. Nada do projeto é alterado: os arquivos são copiados.
 import http from 'node:http';
 import { createRequire } from 'node:module';
@@ -16,8 +17,15 @@ if (!process.argv[2] || (fs.existsSync(S) && fs.readdirSync(S).length > 0)) {
   process.exit(1);
 }
 for (const folder of ['app', 'documentos', 'telas']) fs.mkdirSync(path.join(S, folder), { recursive: true });
-for (const item of ['dist', 'electron', 'src/data', 'package.json', 'tools/savetool']) fs.cpSync(path.join(root, item), path.join(S, 'app', item), { recursive: true });
-fs.symlinkSync(path.join(root, 'node_modules'), path.join(S, 'app', 'node_modules'), 'junction');
+const NAME = 'Pokemon Collection Launcher';
+const packaged = process.argv.includes('--executavel');
+if (packaged) { // só os arquivos do programa: a pasta pode ter a coleção da pessoa
+  const personal = new Set(['Roms', 'saves', 'engines', 'music'].map(name => path.join(root, 'release', NAME, name)));
+  fs.cpSync(path.join(root, 'release', NAME), path.join(S, 'app'), { recursive: true, filter: file => !personal.has(file) });
+} else {
+  for (const item of ['dist', 'electron', 'src/data', 'package.json', 'tools/savetool']) fs.cpSync(path.join(root, item), path.join(S, 'app', item), { recursive: true });
+  fs.symlinkSync(path.join(root, 'node_modules'), path.join(S, 'app', 'node_modules'), 'junction');
+}
 const collection = process.argv.includes('--com-saves');
 if (collection) {
   fs.mkdirSync(path.join(S, 'app', 'saves'));
@@ -39,7 +47,7 @@ fs.writeFileSync(path.join(S, 'documentos', 'notas.txt'), 'lista de compras');
 
 const require = createRequire(import.meta.url);
 const { _electron } = require('playwright');
-const app=await _electron.launch({executablePath:require('electron'),args:['--disable-features=CalculateNativeWinOcclusion','--disable-backgrounding-occluded-windows','--disable-renderer-backgrounding',S+'/app',`--user-data-dir=${S}/perfil`],cwd:S+'/app'});
+const app=await _electron.launch({executablePath:packaged?`${S}/app/${NAME}.exe`:require('electron'),args:['--disable-features=CalculateNativeWinOcclusion','--disable-backgrounding-occluded-windows','--disable-renderer-backgrounding',...(packaged?[]:[S+'/app']),`--user-data-dir=${S}/perfil`],cwd:S+'/app'});
 let page=await app.firstWindow();
 // Fora da área visível: não atrapalha quem está no computador nem é fechada por engano.
 await app.evaluate(({BrowserWindow})=>{const w=BrowserWindow.getAllWindows()[0];w.setSkipTaskbar(true);w.setPosition(-6000,0);w.blur()});

@@ -74,7 +74,7 @@ describe('abertura de jogos', () => {
     expect(plan.executable).toBe(exe);
     expect(plan.args).toEqual([
       path.join(root, 'Roms', 'Pokemon - Black Version.nds'),
-      '--save', path.join(root, 'saves', 'black.sav'), '--jit', '--funcs', path.join(funcs, 'IRBO.txt'), '--fullscreen',
+      '--save', path.join(root, 'saves', 'black.sav'), '--jit', '--funcs', path.join(funcs, 'IRBO.txt'),
     ]);
   });
 
@@ -120,26 +120,30 @@ describe('abertura de jogos', () => {
   });
 
   it('desliga os extras do FullDex sem perder as outras opções', () => {
-    const merged = mergeConfig('volume=80\nparty_hud=1\nextra=0\nextra=0\n');
+    const merged = mergeConfig('volume=80\nparty_hud=1\nstart_button=start\nextra=0\nextra=0\n');
     expect(merged).toContain('volume=80\n');
-    expect(merged).toContain('party_hud=0\n');
+    expect(merged).toContain('party_hud=1\n');
     expect(merged).toContain('start_button=menu\n');
     expect(merged.match(/^extra=/gm)).toHaveLength(1);
+    expect(mergeConfig('a=1\nb=2\n', { a: undefined })).toBe('b=2\n');
   });
 
   it('põe os menus do FullDex no idioma do launcher', () => {
     const file = path.join(root, 'ssrecomp.cfg');
     writeFileSync(file, 'list_lang=en\n');
-    applyPlugAndPlay(root, 'pt-BR');
+    applyPlugAndPlay(root, 'pt-BR', { fullscreen: true, padLayout: 'nintendo' });
     expect(readFileSync(file, 'utf8')).toContain('list_lang=pt\n');
+    expect(readFileSync(file, 'utf8')).toMatch(/party_hud=0\n[^]*fullscreen=1\nbuttons=positions\n/);
+    writeFileSync(file, 'party_hud=1\n'); // ligado no menu de pausa: fica ligado
     applyPlugAndPlay(root, 'ja');
+    expect(readFileSync(file, 'utf8')).toContain('party_hud=1\n');
     expect(readFileSync(file, 'utf8')).toContain('list_lang=ja\n');
   });
 
   it('passa a pasta de saves e a tela cheia aos jogos de GBA do FullDex', () => {
-    applyGbaSettings(root, 'C:\\saves', true);
-    expect(readFileSync(path.join(root, 'settings.cfg'), 'utf8')).toBe('saves_folder=C:\\saves\nfullscreen=1\nauto_resume=0\n');
-    applyGbaSettings(root, 'C:\\saves', true, { keep: true, resume: true });
+    applyGbaSettings(root, 'C:\\saves', { fullscreen: true });
+    expect(readFileSync(path.join(root, 'settings.cfg'), 'utf8')).toBe('saves_folder=C:\\saves\nfullscreen=1\nbuttons=labels\nauto_resume=0\n');
+    applyGbaSettings(root, 'C:\\saves', { fullscreen: true }, { keep: true, resume: true });
     expect(readFileSync(path.join(root, 'settings.cfg'), 'utf8')).toContain('auto_resume=1\nauto_state=1\n');
   });
 
@@ -239,6 +243,7 @@ describe('abertura de jogos', () => {
     expect(fileProblem('violet', locked, { emulators: { switch: emulator } })).toBeNull();
     expect(fileProblem('brilliant-diamond', locked, {})).toBeNull();
     expect(fileProblem('emerald', path.join(root, 'notas.txt'), {})).toBe('NOT_A_GAME_FILE');
+    expect(fileProblem('emerald', path.join(root, 'Emerald.sav'), {})).toBe('SAVE_NOT_GAME');
     expect(unprepared(root, { scarlet: file, emerald: 'e.gba' })).toEqual(['scarlet']);
     // Preparado: abre com o save em saves/. Trocar a cópia ou o motor pede o preparo de novo.
     const data = recomp.dataFolder(root, 'scarlet');

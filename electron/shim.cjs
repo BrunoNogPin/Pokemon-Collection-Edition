@@ -17,7 +17,7 @@ const REPLY_TIMEOUT_MS = 3000;
 /** Identifica o código das pontes: um teste confere se as DLLs prontas são dele. */
 function sourceHash() {
   const hash = createHash('sha1');
-  for (const name of ['common.h', 'sdl2.c', 'sdl3.c']) hash.update(fs.readFileSync(path.join(FOLDER, name), 'utf8').replaceAll('\r\n', '\n'));
+  for (const name of ['common.h', 'framegen.comp', 'framegen.h', 'sdl2.c', 'sdl3.c']) hash.update(fs.readFileSync(path.join(FOLDER, name), 'utf8').replaceAll('\r\n', '\n'));
   return hash.digest('hex');
 }
 
@@ -45,10 +45,11 @@ function installShim(kind, folder) {
 }
 
 /**
- * Canal com um jogo. onMenu recebe { x, y, width, height } quando ele para para mostrar o menu.
+ * Canal com um jogo. onMenu recebe { x, y, width, height } quando ele para para mostrar o menu;
+ * onFront, quando a pessoa volta à janela dele com o menu aberto; onFullscreen, quando ele entra ou sai da tela cheia.
  * send manda uma ordem; ask manda e espera a resposta que começa com a palavra dada (null se não vier).
  */
-function createLink({ onMenu, onReady, onClosing, onLost }) {
+function createLink({ onMenu, onReady, onClosing, onLost, onFront, onFullscreen }) {
   const name = `\\\\.\\pipe\\pokemon-launcher-${randomUUID()}`;
   const waiting = new Map();
   let socket = null;
@@ -57,6 +58,8 @@ function createLink({ onMenu, onReady, onClosing, onLost }) {
     if (word === 'menu') onMenu({ x: Number(values[0]), y: Number(values[1]), width: Number(values[2]), height: Number(values[3]) });
     else if (word === 'ready') onReady?.();
     else if (word === 'closing') onClosing?.();
+    else if (word === 'front') onFront?.();
+    else if (word === 'fullscreen') onFullscreen?.(values[0] === '1');
     waiting.get(word)?.(values);
   };
   const server = net.createServer(connection => {

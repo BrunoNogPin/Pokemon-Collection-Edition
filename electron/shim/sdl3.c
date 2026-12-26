@@ -3,12 +3,13 @@
 // (LAS Recomp) e exportam as funções usadas aqui: renderer_present_count, menu_is_open, settings_load e settings_save, rt_reboot_requested.
 //   - Start, Esc, F1 e o botão Guia abrem o menu do launcher, com o jogo parado. Segurar Start manda o "+" do jogo;
 //   - "reload" faz o programa reler o larecomp.ini, para as mudanças do menu valerem na hora;
+//   - LAUNCHER_FRAMES=<arquivo>: quadros extras, desenhados pela ponte (framegen.h);
 //   - a tela inicial do próprio programa nunca aparece: voltar a ela fecha o jogo e devolve a pessoa ao launcher.
 #include "common.h"
 
 enum { QUIT = 0x100, KEYDOWN = 0x300, KEYUP = 0x301, TEXT = 0x303, MOUSE_FIRST = 0x400, MOUSE_LAST = 0x403, PADAXIS = 0x650, PADDOWN = 0x651, PADUP = 0x652 };
-enum { SCAN_ESCAPE = 41, SCAN_F1 = 58 };
-enum { PAD_GUIDE = 5, PAD_START = 6, PAD_BUTTONS = 15 };
+enum { SCAN_ESCAPE = 41, SCAN_F1 = 58, SCAN_F9 = 66, SCAN_F10 = 67, SCAN_F12 = 69 };
+enum { PAD_BACK = 4, PAD_GUIDE = 5, PAD_START = 6, PAD_BUTTONS = 15 };
 #define HIDDEN 8                 // SDL_WINDOW_HIDDEN
 #define HOLD_MS 350              // Start mais longo que isto é o "+" do jogo
 #define REVEAL_TIMEOUT_MS 300000 // a primeira abertura prepara os shaders por minutos antes do primeiro quadro
@@ -38,7 +39,6 @@ static uint8_t (*pause_stream)(void *);
 static uint8_t (*resume_stream)(void *);
 static uint8_t (*set_hint)(const char *, const char *);
 static uint32_t (*key_from_scancode)(int32_t, uint16_t, uint8_t);
-static int (*real_queue)(void *, const void *);
 
 static uint64_t (*game_frames)(void);
 static uint8_t (*native_menu)(void);
@@ -56,10 +56,8 @@ static int in_native_menu(void) { return native_menu && native_menu(); }
 // ---------- Pausa: o jogo espera ao entregar um quadro, e o som para na caixa ----------
 static void *streams[MAX_STREAMS];
 
-static int hooked_queue(void *queue, const void *info) {
-    while (paused && GetCurrentThreadId() != window_thread) Sleep(4);
-    return real_queue(queue, info);
-}
+static void wait_paused(void) { while (paused && GetCurrentThreadId() != window_thread) Sleep(4); }
+#include "framegen.h"
 
 __declspec(dllexport) void *SDL_OpenAudioDeviceStream(uint32_t device, const void *spec, void *callback, void *data) {
     void *stream = real_stream(device, spec, callback, data);
@@ -96,6 +94,7 @@ static int reload_settings(void) {
     if (!mark) return 0;
     *mark = 0;
     settings_load();
+    fg_read();
     return 1;
 }
 
@@ -135,8 +134,9 @@ static int anything_held(void) {
 static int command(const char *line) {
     int scan, wait;
     if (!strcmp(line, "resume")) return 1;
-    if (!strcmp(line, "menu")) menu_wanted = 1;
+    if (!strcmp(line, "menu")) { menu_wanted = 1; menu_after = 0; }
     else if (!strcmp(line, "quit")) { quitting = 1; return 1; }
+    else if (!strcmp(line, "frames")) tell("frames %d %u %u %u %.1f %.0f", fg.ready, fg.given, fg.drawn, fg.missed, fg.period, fg.refresh); // para os testes
     else if (!strcmp(line, "reload")) tell("reloaded %d", reload_settings());
     else if (sscanf(line, "tap %d %d", &scan, &wait) == 2) { add_step(scan, 1, wait); add_step(scan, 0, 90); }
     return 0;
@@ -149,8 +149,9 @@ static void menu(void) {
     menu_wanted = 0;
     if (!ask_menu(window)) return;
     set_paused(1);
-    for (int done = 0; !done && !quitting && linked();) {
+    for (int done = 0, away = 0; !done && !quitting && linked();) {
         drain();
+        watch_return(window, &away);
         while (!done && next_command(line, sizeof line)) done = command(line);
         if (!done) Sleep(8);
     }
@@ -169,7 +170,7 @@ static void menu(void) {
 
 // ---------- Start: um toque é o menu; segurado, é o "+" do jogo ----------
 static ULONGLONG start_at;
-static int start_passed;
+static int start_passed, back_held;
 static Event start_event;
 
 /** O evento deve chegar ao jogo? */
@@ -178,14 +179,19 @@ static int passes(Event *event) {
     if (event->type == QUIT) { quitting = 2; tell("closing"); return 1; }
     if (in_native_menu()) { start_at = 0; return 1; }
     if (event->type == KEYDOWN || event->type == KEYUP) {
-        if (event->key.scancode != SCAN_ESCAPE && event->key.scancode != SCAN_F1) return 1;
+        int scan = event->key.scancode;
+        if (scan == SCAN_F9 || scan == SCAN_F10 || scan == SCAN_F12) return 0; // painéis de teste e configurações do próprio programa
+        if (scan != SCAN_ESCAPE && scan != SCAN_F1) return 1;
         if (event->type == KEYDOWN && !event->key.repeat) menu_wanted = 1;
         return 0;
     }
     if (event->type != PADDOWN && event->type != PADUP) return 1;
     int down = event->type == PADDOWN;
     if (event->pad.button == PAD_GUIDE) { if (down) menu_wanted = 1; return 0; }
+    // "+" e "−" juntos abrem o menu do próprio programa: com um deles apertado, o outro não passa.
+    if (event->pad.button == PAD_BACK) { if (down && start_passed) return 0; back_held = down; return 1; }
     if (event->pad.button != PAD_START) return 1;
+    if (down && back_held) return 0;
     if (down) { start_at = GetTickCount64(); start_event = *event; return 0; }
     if (start_passed) { start_passed = 0; return 1; }
     if (start_at) menu_wanted = 1;
@@ -215,6 +221,7 @@ static int own_event(Event *event) {
         event->key.down = (uint8_t)step.down;
         return 1;
     }
+    if (start_at && back_held) start_at = 0;
     if (start_at && GetTickCount64() - start_at >= HOLD_MS) {
         start_at = 0;
         start_passed = 1;
@@ -248,6 +255,7 @@ __declspec(dllexport) uint8_t SDL_WaitEventTimeout(Event *event, int32_t timeout
         if (linked() && settings_save) settings_save(); // o menu do launcher lê do arquivo, que assim traz todas as opções
     }
     while (next_command(line, sizeof line)) command(line);
+    watch_window();
     leaving();
     for (;;) {
         if (menu_wanted && GetTickCount64() < menu_after) menu_wanted = 0;
@@ -303,6 +311,6 @@ BOOL WINAPI DllMain(HINSTANCE self, DWORD reason, LPVOID reserved) {
     reboot_requested = (void *)GetProcAddress(program, "rt_reboot_requested");
     link_launcher();
     join_launcher();
-    if (linked()) real_queue = hook_import("vkQueuePresentKHR", hooked_queue);
+    if (linked()) fg_install();
     return real_wait && real_poll && real_button && real_window && real_show && real_stream && real_destroy && pause_stream && resume_stream && key_from_scancode && release_keys;
 }

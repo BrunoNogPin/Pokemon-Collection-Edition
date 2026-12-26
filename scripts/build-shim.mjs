@@ -1,7 +1,9 @@
 // Compila as pontes entre o launcher e os jogos (electron/shim): SDL2.dll, para o FullDex, e SDL3.dll, para os de Switch.
 //   node scripts/build-shim.mjs
 // Só é preciso depois de mudar electron/shim/*.c ou *.h; as DLLs prontas vão para o repositório.
-// Usa o gcc que vem nos jogos de 3DS já preparados pelo FullDex.
+// Usa o gcc que vem nos jogos de 3DS já preparados pelo FullDex e duas peças oficiais do Khronos em tools/vulkan (fora do Git):
+//   headers/  o pacote Vulkan-Headers 1.3.296 (github.com/KhronosGroup/Vulkan-Headers)
+//   glslang/  o compilador de shaders (github.com/KhronosGroup/glslang/releases); sem ele, vale o framegen_spv.h já pronto
 import { execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import fs from 'node:fs';
@@ -37,8 +39,19 @@ function exportNames(dll) {
 
 const [gcc] = find('fulldex', 'w64devkit/bin/gcc.exe');
 if (!gcc) { console.error('Nenhum jogo de 3DS preparado: falta o gcc que vem com eles.'); process.exit(1); }
+const vulkan = path.join(root, 'tools', 'vulkan', 'headers', 'include');
+if (!fs.existsSync(vulkan)) { console.error('Faltam os cabeçalhos do Vulkan em tools/vulkan/headers.'); process.exit(1); }
+const glslang = path.join(root, 'tools', 'vulkan', 'glslang', 'bin', 'glslang.exe');
 const temporary = fs.mkdtempSync(path.join(os.tmpdir(), 'launcher-shim-'));
 try {
+  if (fs.existsSync(glslang)) {
+    const stages = ['luma', 'down', 'match', 'smooth', 'warp'].map(stage => {
+      const output = path.join(temporary, `${stage}.h`);
+      execFileSync(glslang, ['-V', `-D${stage.toUpperCase()}`, '-S', 'comp', '--vn', `spv_${stage}`, '-o', output, path.join(folder, 'framegen.comp')], { stdio: ['ignore', 'pipe', 'inherit'] });
+      return fs.readFileSync(output, 'utf8').replace(/^\s*(\/\/|#pragma).*$/gm, '').trim();
+    });
+    fs.writeFileSync(path.join(folder, 'framegen_spv.h'), `// Gerado de framegen.comp por scripts/build-shim.mjs.\n${stages.join('\n')}\n`);
+  }
   for (const { dll, kept, source, engines } of Object.values(SHIMS)) {
     const own = [...fs.readFileSync(path.join(folder, source), 'utf8').matchAll(/__declspec\(dllexport\)[^(]*?(\w+)\(/g)].map(match => match[1]);
     // Um motor com a ponte já instalada tem a original com o outro nome.
@@ -48,7 +61,7 @@ try {
     if (missing.length > 0) throw new Error(`${dll}: ${missing.join(', ')} não existe na original`);
     const definitions = path.join(temporary, `${dll}.def`);
     fs.writeFileSync(definitions, ['EXPORTS', ...names.map(name => (own.includes(name) ? name : `${name} = ${path.parse(kept).name}.${name}`)), ''].join('\n'));
-    execFileSync(gcc, ['-shared', '-O2', '-s', '-Wall', '-Wextra', '-Wno-cast-function-type', '-o', path.join(folder, dll), path.join(folder, source), definitions, '-luser32'], {
+    execFileSync(gcc, ['-shared', '-O2', '-s', '-Wall', '-Wextra', '-Wno-cast-function-type', '-o', path.join(folder, dll), path.join(folder, source), definitions, '-I', vulkan, '-luser32'], {
       stdio: 'inherit', env: { ...process.env, PATH: `${path.dirname(gcc)};${process.env.PATH ?? ''}` },
     });
     console.log(`${dll}: ${names.length} funções, ${own.length} próprias, ${originals.length} originais conferidas`);

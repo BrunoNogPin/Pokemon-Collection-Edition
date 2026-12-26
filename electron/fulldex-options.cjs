@@ -4,29 +4,55 @@ const path = require('node:path');
 const fs = require('node:fs');
 const { mergeConfig } = require('./fulldex-config.cjs');
 const { readGameCode } = require('./roms.cjs');
+const n3ds = require('./n3ds-options.cjs');
 const DS_CHEATS = require('../src/data/fulldex-cheats.json');
 
 const ON_OFF = ['0', '1'];
 const SPEEDS = ['1', '2', '3', '4'];
 const LOUDNESS = ['100', '90', '80', '70', '60', '50', '40', '30', '20', '10', '0'];
 /** Configuração do FullDex: chave, página do menu, valores (o primeiro é o padrão) e jogos em que existe. */
+const UNOVA = ['black', 'white', 'black2', 'white2'];
 const DS_OPTIONS = [
-  { id: 'aspect', page: 'video', values: ['auto', '16:9', '16:10', '4:3'] },
+  { id: 'view', page: 'video', values: ['merged', 'hybrid', 'side', 'vertical', 'top', 'bottom'] },
+  { id: 'large_screen', page: 'video', values: ['auto', 'top', 'bottom'] },
+  { id: 'aspect', page: 'video', values: ['auto', '16:9', '16:10', '3:2', '4:3'] },
   { id: 'wide', page: 'video', values: ['1', '0'] },
-  { id: 'wide_lines', page: 'video', values: ['720', '192', '288', '384', '540', '1080', '1440', '2160'] },
+  { id: 'wide_map', page: 'video', values: ['1', '0'], games: UNOVA },
+  { id: 'wide_lines', page: 'video', values: ['1080', '192', '288', '384', '540', '720', '1440', '2160'] },
   { id: 'fps60', page: 'video', values: ['1', '0'] },
   { id: 'busy_detail', page: 'video', values: ON_OFF },
   { id: 'smooth', page: 'video', values: ON_OFF },
   { id: 'screen_filter', page: 'video', values: ['0', '1', '2'] },
-  { id: 'battle_buttons', page: 'video', values: ['sunmoon', 'strip', 'panel', 'corner', 'classic'], games: ['black', 'white', 'black2', 'white2'] },
+  { id: 'battle_buttons', page: 'video', values: ['sunmoon', 'strip', 'panel', 'corner', 'classic'], games: UNOVA },
+  { id: 'zoom', page: 'video', values: ['1', '0'] },
+  { id: 'zoom_text', page: 'video', values: ['1', '0'] },
+  { id: 'battle_zoom', page: 'video', values: ['0', '1', '2'] },
+  { id: 'party_hud', page: 'video', values: ON_OFF },
+  { id: 'map_hud', page: 'video', values: ON_OFF },
+  { id: 'status_bar', page: 'video', values: ON_OFF },
+  { id: 'show_fps', page: 'video', values: ON_OFF },
   { id: 'music', page: 'video', values: LOUDNESS },
   { id: 'effects', page: 'video', values: LOUDNESS },
   { id: 'ff_mute', page: 'video', values: ON_OFF },
   { id: 'fast_speed', page: 'gameplay', values: ['4', '5', '6', '7', '8', '2', '3'] },
+  { id: 'fast_button', page: 'gameplay', values: ['hold', 'toggle'] },
   { id: 'smart_fast', page: 'gameplay', values: ON_OFF },
   { id: 'turbo_a', page: 'gameplay', values: ON_OFF },
+  { id: 'slow_divisor', page: 'gameplay', values: ['1', '2', '4'] },
+  { id: 'exp_all', page: 'gameplay', values: ON_OFF },
+  { id: 'perfect_ivs', page: 'gameplay', values: ON_OFF },
+  { id: 'no_evs', page: 'gameplay', values: ON_OFF },
+  { id: 'level_cap_warn', page: 'gameplay', values: ON_OFF },
+  { id: 'encounters_shown', page: 'gameplay', values: ON_OFF },
   { id: 'hm_anywhere', page: 'gameplay', values: ON_OFF },
   { id: 'both_versions', page: 'gameplay', values: ON_OFF, games: ['heartgold', 'soulsilver'] },
+  { id: 'ff_low_res', page: 'advanced', values: ON_OFF },
+  { id: 'busy_fast', page: 'advanced', values: ON_OFF },
+  { id: 'wide_gpu', page: 'advanced', values: ['1', '0'] },
+  { id: 'ds3d_gpu', page: 'advanced', values: ['1', '0'] },
+  { id: 'ff_music_fast', page: 'advanced', values: ON_OFF },
+  { id: 'music_through_jingles', page: 'advanced', values: ON_OFF },
+  { id: 'music_quiet', page: 'advanced', values: ON_OFF },
 ];
 const GBA_OPTIONS = [
   { id: 'widescreen', page: 'video', values: ['auto', '16:9', '16:10', '3:2', '4:3'], host: 'aspect' },
@@ -34,10 +60,14 @@ const GBA_OPTIONS = [
   { id: 'hd_filter', page: 'video', values: ON_OFF },
   { id: 'lcd', page: 'video', values: ON_OFF, host: 'gba_lcd' },
   { id: 'colour', page: 'video', values: ON_OFF },
+  { id: 'zoom', page: 'video', values: ['1', '0'] },
+  { id: 'zoom_text', page: 'video', values: ['1', '0'] },
   { id: 'day_night', page: 'video', values: ON_OFF },
+  { id: 'show_fps', page: 'video', values: ON_OFF },
   { id: 'ff_mute', page: 'video', values: ON_OFF, host: 'ff_mute' },
   { id: 'follower', page: 'gameplay', values: ON_OFF },
   { id: 'ff_speed', page: 'gameplay', values: ['3', '4', '8', '2'] },
+  { id: 'fast_button', page: 'gameplay', values: ['hold', 'toggle'], host: 'fast_button' },
   { id: 'battle_speed', page: 'gameplay', values: SPEEDS },
   { id: 'text_speed', page: 'gameplay', values: SPEEDS },
   { id: 'bike_speed', page: 'gameplay', values: SPEEDS },
@@ -70,21 +100,21 @@ const read = file => (fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : '');
 const readConfig = file => new Map(read(file).split(/\r?\n/).map(line => [line.slice(0, line.indexOf('=')), line.slice(line.indexOf('=') + 1)]).filter(([key]) => key));
 
 function optionsFor({ gameId, engine, saves, folder }) {
-  if (engine === '3ds') return { list: [], files: [] };
   const list = (engine === 'gba' ? GBA_OPTIONS : DS_OPTIONS).filter(option => !option.games || option.games.includes(gameId));
   return { list, files: engine === 'gba' ? [path.join(folder, 'gba-settings.ini'), path.join(folder, 'settings.cfg')] : [path.join(saves, 'ssrecomp.cfg')] };
 }
 
 /** Configurações deste jogo com o valor de agora. */
 function readOptions(game) {
+  if (game.engine === '3ds') return n3ds.readOptions(game);
   const { list, files } = optionsFor(game);
-  if (list.length === 0) return [];
   const current = readConfig(files[0]);
   return list.map(({ id, page, values }) => ({ id, page, values, value: values.includes(current.get(id)) ? current.get(id) : values[0] }));
 }
 
 /** Grava as mudanças ({ id: valor }); só com o jogo fechado, porque ele regrava estes arquivos ao sair. */
 function writeOptions(game, changes) {
+  if (game.engine === '3ds') { n3ds.writeOptions(game, changes); return; }
   const { list, files } = optionsFor(game);
   const valid = list.filter(({ id, values }) => values.includes(changes[id]));
   if (valid.length === 0) return;

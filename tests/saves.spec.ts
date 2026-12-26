@@ -25,7 +25,7 @@ test.beforeEach(async ({ page }) => {
     Object.assign(window, {
       calls,
       launcher: {
-        resumable: async () => [], onPrepareProgress: () => () => {}, listMusic: async () => [], onGameClosed: () => () => {}, applyWindow: async () => true,
+        resumable: async () => [], onPrepareProgress: () => () => {}, listMusic: async () => [], onGameClosed: () => () => {}, onFullscreen: () => () => {}, quit: async () => { calls.push('quit'); }, applyWindow: async () => true,
         library: async () => ({ engines: [], roms: { emerald: 'C:\\e.gba' } }),
         trainers: async () => { const { launcher: _, ...games } = structuredClone(saves); return games; },
         boxes: async ({ gameId }: { gameId: string }) => structuredClone(saves[gameId]),
@@ -106,6 +106,17 @@ test('manda um Pokémon para o outro jogo pelo teclado', async ({ page }) => {
   await expect(page.getByTestId('details')).toBeVisible();
 });
 
+test('G passa ao próximo jogo no lado em uso do Bank', async ({ page }) => {
+  await page.keyboard.press('B');
+  await page.keyboard.press('B');
+  const name = page.getByTestId('bank-0').locator('[data-row="game"] strong');
+  await expect(name).toHaveText('Pokémon Emerald');
+  await page.keyboard.press('g');
+  await expect(name).toHaveText('Pokémon FireRed');
+  await page.keyboard.press('G');
+  await expect(name).toHaveText('Pokémon Emerald');
+});
+
 test('mostra a Pokédex do launcher e filtra os que faltam', async ({ page }) => {
   await page.keyboard.press('p');
   await expect(page.getByTestId('dex-count')).toHaveText('1/2');
@@ -181,9 +192,22 @@ test('arrasta com o mouse, marca vários e troca de caixa', async ({ page }) => 
   await expect(left.getByRole('button', { name: 'Pidgey 30' })).toBeVisible();
 });
 
+test('Esc na tela inicial pergunta antes de fechar', async ({ page }) => {
+  await page.reload();
+  const ask = page.getByRole('dialog');
+  await expect(page.getByTestId('library')).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await expect(ask).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(ask).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await ask.getByRole('button').first().click();
+  expect(await page.evaluate(() => (window as unknown as { calls: unknown[] }).calls)).toEqual(['quit']);
+});
+
 test('muda o tamanho da interface pelo teclado e pelas configurações', async ({ page }) => {
   const size = (percent: number) => expect.poll(() => page.evaluate(() => parseFloat(getComputedStyle(document.documentElement).fontSize)))
-    .toBeCloseTo(((page.viewportSize()?.width ?? 0) / 120) * (percent / 100), 0);
+    .toBeCloseTo(((page.viewportSize()?.width ?? 0) / 150) * (percent / 100), 0);
   await page.setViewportSize({ width: 1920, height: 1080 });
   await page.keyboard.press('Control+=');
   await page.keyboard.press('Control+=');
@@ -206,15 +230,18 @@ test('mapa: viaja, visita um lugar, lembra dele e abre o jogo certo', async ({ p
   await expect(page.getByTestId('map-sheet')).toContainText('Lugares visitados: 0/5');
   await expect(page.locator('.world-sheet .card').nth(2)).toContainText('Continuar'); // só o FireRed tem save
   await expect(page.locator('.world-sheet .card').first()).toContainText('Não adicionado');
-  // A equipe do FireRed passeia pela região; um clique mostra o nome, sem sair dali.
+  // As equipes dos dois saves passeiam, cada uma na sua região; um clique mostra o nome, sem sair dali.
   const team = page.getByTestId('map-walkers');
-  await expect(team.getByRole('button')).toHaveCount(1);
-  await expect(page.getByTestId('map-sheet')).toContainText('sua equipe em FireRed');
+  await expect(team.getByRole('button')).toHaveCount(2);
+  await expect(page.getByTestId('map-sheet')).toContainText('Passeando: equipe de FireRed');
+  await expect(team.locator('[data-habitat="air"]')).toHaveCount(1);
   await team.getByRole('button', { name: 'Charizard' }).click();
-  await expect(team.getByText('Nv. 30')).toBeVisible();
+  await expect(team.getByRole('button', { name: 'Charizard' }).getByText('Nv. 30')).toBeVisible();
   await expect(map).toHaveAttribute('data-zoomed', 'true');
-  await page.keyboard.press('ArrowUp'); // o Yellow não tem save: ninguém passeia
-  await expect(team).toBeHidden();
+  await page.keyboard.press('ArrowUp');
+  await team.getByRole('button', { name: 'Charizard' }).click(); // e escolhe o jogo dele na lista
+  await expect(page.locator('.world-sheet .card').nth(2)).toHaveClass(/is-active/);
+  await page.keyboard.press('ArrowUp'); // o Yellow não tem save: as equipes continuam lá
   await page.keyboard.press('ArrowDown');
   await expect(team).toBeVisible();
   await page.keyboard.press('ArrowRight');

@@ -14,4 +14,6 @@ contextBridge.exposeInMainWorld('overlay', {
   guide: () => ipcRenderer.invoke('overlay:guide'),
   onOpen: listen('overlay:open'),
   onBusy: listen('overlay:busy'),
+  onControls: listen('overlay:controls'),
+  onFullscreen: listen('overlay:fullscreen'),
 });

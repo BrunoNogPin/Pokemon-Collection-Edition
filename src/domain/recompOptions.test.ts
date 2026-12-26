@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
@@ -48,11 +48,47 @@ describe('configurações dos jogos de Switch', () => {
     expect(readFileSync(settings, 'utf8').match(/^world_detail_\w+ = 3$/gm)).toHaveLength(5);
   });
 
+  it('guarda os quadros extras num arquivo do launcher, que a ponte lê', () => {
+    writeOptions({ engine: 'zarecomp', settings }, { frame_gen: '2' });
+    expect(existsSync(settings)).toBe(false);
+    expect(readFileSync(path.join(root, 'launcher.ini'), 'utf8')).toBe('frame_gen=2\n');
+    expect(find('zarecomp', 'frame_gen').value).toBe('2');
+    expect(find('swsh', 'frame_gen').values).toEqual(['0', '2']);
+    writeOptions({ engine: 'letsgo', settings }, { frame_gen: '3' }); // Let's Go tem o gerador dele
+    expect(readFileSync(settings, 'utf8')).toBe('frame_gen = 3\n');
+  });
+
   it('usa o volume de 0 a 100', () => {
     expect(readVolume({ settings })).toBe(100);
     writeVolume({ settings }, 40);
     expect(readFileSync(settings, 'utf8')).toBe('volume = 0.40\n');
     expect(readVolume({ settings })).toBe(40);
+  });
+});
+
+describe('pasta da coleção no executável', () => {
+  it('usa a coleção mais próxima, subindo a partir do programa, ou a pasta dele', () => {
+    const { collectionFolder } = require('../../electron/folders.cjs');
+    const program = path.join(root, 'release', 'launcher');
+    mkdirSync(program, { recursive: true });
+    expect(collectionFolder(program)).toBe(program);
+    for (const name of ['Roms', 'saves']) mkdirSync(path.join(root, name));
+    expect(collectionFolder(program)).toBe(root);
+  });
+});
+
+describe('Pokémon seguidor', () => {
+  it('empresta o HeartGold ou o SoulSilver ao motor de GBA, sem mexer no arquivo da pessoa', () => {
+    const { lendFollowers } = require('../../electron/fulldex-config.cjs');
+    const rom = path.join(root, 'SoulSilver.nds');
+    writeFileSync(rom, 'jogo');
+    const lent = path.join(root, 'motor', 'roms', 'seguidores.nds');
+    lendFollowers(path.join(root, 'motor'), {});
+    expect(existsSync(lent)).toBe(false);
+    lendFollowers(path.join(root, 'motor'), { soulsilver: rom });
+    lendFollowers(path.join(root, 'motor'), { soulsilver: rom });
+    expect(readFileSync(lent, 'utf8')).toBe('jogo');
+    expect(readFileSync(rom, 'utf8')).toBe('jogo');
   });
 });
 

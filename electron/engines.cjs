@@ -2,6 +2,7 @@
 // e extrai em engines/<id>. Nada é redistribuído junto com o launcher.
 // Versões fixadas de propósito: atualizar = trocar tag, asset e sha256 aqui.
 const path = require('node:path');
+const { programFolder } = require('./folders.cjs');
 const fs = require('node:fs');
 const { createHash } = require('node:crypto');
 const { execFile } = require('node:child_process');
@@ -123,7 +124,7 @@ function engineExecutable(root, id) {
   const engine = ENGINES[id];
   if (!engine) return null;
   if (engine.builtin) {
-    const file = path.join(root, engine.builtin);
+    const file = path.join(programFolder, engine.builtin);
     return fs.existsSync(file) ? file : null;
   }
   const dir = engineDir(root, id);

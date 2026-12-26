@@ -6,6 +6,7 @@ const { spawn } = require('node:child_process');
 const { prepareGame } = require('./prepare.cjs');
 const { syncSave } = require('./saves.cjs');
 const { installShim } = require('./shim.cjs');
+const { applyPadLayout } = require('./n3ds-options.cjs');
 
 const TITLES = {
   x: '0004000000055D00', y: '0004000000055E00', 'omega-ruby': '000400000011C400', 'alpha-sapphire': '000400000011C500',
@@ -84,17 +85,18 @@ function syncGameSave(folder, gameId, save) {
  * Abre o jogo já montado. onStart recebe cada processo (o menu do jogo pode pedir para reabrir);
  * onExit recebe o código de saída e se ficou guardado um estado para o Quick Resume.
  */
-async function play(fulldex, { gameId, rom, save, language, fullscreen, keep, resume, env }, onStart, onExit) {
+async function play(fulldex, { gameId, rom, save, language, isFullscreen, padLayout, resume, env, ended }, onStart, onExit) {
   const folder = makeFolder(fulldex, gameId, rom);
   syncGameSave(folder, gameId, save);
+  applyPadLayout(folder, padLayout);
   const shim = installShim('sdl2', folder);
   const state = stateFile(folder);
   const open = async resuming => {
     const startedAt = Date.now();
     const child = spawn(path.join(folder, PROGRAM), [], {
       cwd: folder, stdio: 'ignore', env: { ...process.env, ...(shim ? env() : {}), OMEGA_NX_SAVE: save, FULLDEX_LANG: LANGUAGES[language] ?? 'en',
-        ...(shim && fullscreen ? { LAUNCHER_FULLSCREEN: '1' } : {}),
-        ...(shim && keep ? { LAUNCHER_STATE: state } : {}),
+        LAUNCHER_FULLSCREEN: shim && isFullscreen() ? '1' : '0',
+        ...(shim ? { LAUNCHER_STATE: state } : {}), // sem o Quick Resume, ainda serve para reabrir no mesmo ponto
         ...(shim && resuming ? { LAUNCHER_RESUME: state } : {}) },
     });
     await new Promise((resolve, reject) => { child.once('spawn', resolve); child.once('error', reject); });
@@ -102,7 +104,10 @@ async function play(fulldex, { gameId, rom, save, language, fullscreen, keep, re
     child.once('exit', code => {
       if (code === RESTART_CODE) { open(false).catch(error => { console.error('[3ds]', error); onExit(1); }); return; }
       try { syncGameSave(folder, gameId, save); } catch (error) { console.error('[3ds]', error); }
-      onExit(code, shim && fs.existsSync(state) && fs.statSync(state).mtimeMs >= startedAt);
+      const kept = shim && fs.existsSync(state) && fs.statSync(state).mtimeMs >= startedAt;
+      const next = ended(code); // fechado só para aplicar mudanças do menu: volta
+      if (next) open(next === 'same' && kept).catch(error => { console.error('[3ds]', error); onExit(1); });
+      else onExit(code, kept);
     });
   };
   await open(Boolean(resume) && fs.existsSync(state));
