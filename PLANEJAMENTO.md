@@ -206,4 +206,4 @@ Segundo os autores dos programas, Shield nunca foi testado, ninguém terminou Sw
 | Box art, letterbox | Adiados pelo autor em 24/12/2026 |
 | Pasta de keys/BIOS nas Configurações | Não feito (o campo sem efeito foi retirado) |
 | Todos os saves em `saves/` | Falta Sun e Moon (Azahar) |
-| Visual de coletânea (`Ideias de Menus/`) | Faltam ano em destaque e faixa de logos: aguardam decisão do autor |
+| Visual de coletânea (`Ideias de Menus/`) | Prévias de ano em destaque, Pokémon ao lado do treinador no Start e dica do menu no carregamento vistas em 25/12/2026: o autor preferiu as telas como estão, por ora |
