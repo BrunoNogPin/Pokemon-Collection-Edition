@@ -27,7 +27,7 @@ No Git Bash, comece cada comando com `export PATH="$PATH:/c/Program Files/nodejs
 
 - Suba só se o pedido que você recebeu diz que o autor mandou subir. Se ele só quis ver ou preparar, pare antes do passo 6.
 - Repositório público, ou visibilidade sem confirmar: não suba. As artes são de terceiros. Nunca mude a visibilidade.
-- ROMs, saves, músicas, motores e senhas não sobem. O script barra; não contorne nem afrouxe a lista.
+- ROMs, saves, músicas, motores e senhas não sobem. O script barra; não contorne nem afrouxe a lista. A única exceção, dada pelo autor, são as duas pontes em `electron/shim`.
 - Nunca force um envio, reescreva o histórico, apague ramo ou etiqueta, nem mexa no `main` sem pedido do autor.
 - Alteração sem commit não é sua: avise, não inclua nem descarte.
 - Se o GitHub pedir login, pare e peça ao autor. Nunca peça nem escreva senha ou token.

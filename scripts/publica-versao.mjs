@@ -18,6 +18,8 @@ const FORBIDDEN = [
   /\.(gb|gbc|gba|nds|3ds|cci|cxi|cia|xci|xcz|nsp|nsz|nup|nca|sav|dsv|srm|state|mp3|ogg|flac|wav|m4a|exe|dll|pem|pfx)$/i,
   /(^|\/)(\.env[^/]*|[^/]*\.keys)$/i,
 ];
+// Exceção autorizada pelo autor em 25/12/2026: as pontes do menu de pausa, geradas do código do projeto (scripts/build-shim.mjs).
+const ALLOWED = new Set(['electron/shim/SDL2.dll', 'electron/shim/SDL3.dll']);
 const MAX_MB = 50; // o GitHub avisa a partir daí e recusa acima de 100
 
 /** Endereço do repositório no GitHub ("dono/nome"), pelo remoto origin. */
@@ -52,7 +54,7 @@ async function check() {
   const commits = git('log', '--format=%h %s', 'HEAD', '--not', '--remotes=origin').split('\n').filter(Boolean);
   const objects = git('rev-list', '--objects', 'HEAD', '--not', '--remotes=origin').split('\n').filter(line => line.includes(' '));
   for (const file of new Set(objects.map(line => line.slice(line.indexOf(' ') + 1)))) {
-    if (FORBIDDEN.some(rule => rule.test(file))) problems.push(`Não pode subir: ${file}`);
+    if (!ALLOWED.has(file) && FORBIDDEN.some(rule => rule.test(file))) problems.push(`Não pode subir: ${file}`);
   }
   if (objects.length) {
     const sizes = execFileSync('git', ['cat-file', '--batch-check=%(objecttype) %(objectsize) %(rest)'], { cwd: root, encoding: 'utf8', input: objects.join('\n'), maxBuffer: 64 << 20 });
