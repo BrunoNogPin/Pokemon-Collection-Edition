@@ -47,6 +47,9 @@ O `standardize` só reduz; quem amplia é o enhance. O sync corta a sobra transp
 - **Trocar o ícone de um Pokémon:** ponha o arquivo novo em `Assets/_standard/icones-home/<número>.webp` e `icones-home/shiny/<número>.webp` (256 × 256, fundo transparente, desenho apoiado embaixo) e rode `npm run assets:sync`.
   Os comuns são os do menu do Pokémon HOME (HylianEternal/HOMESprites, 128 px), ampliados pelo Real-ESRGAN (`realesrgan-x4plus-anime`). O HOME não tem os
   brilhantes nesse estilo: são os comuns recoloridos com as cores dos brilhantes oficiais, e 15 foram acertados à mão.
+- **Forma de um Pokémon:** `icones-home/<número>-<forma>.webp` e a mesma em `shiny/`, com a forma na numeração da PKHeX (`f` é a fêmea de Unfezant, Frillish,
+  Jellicent e Pyroar), e o número acrescentado em `src/domain/formIcons.json`. Um teste confere se a lista e os arquivos batem. O HOMESprites numera algumas
+  espécies de outro jeito (Raichu, Kyurem, Meowstic, Arceus, Genesect, Vivillon, Minior, Tatsugiri): confira pela figura, não pelo número.
 - **Ícone de item:** `node scripts/pixel-icons.mjs <entrada> Assets/_standard/icones-itens 32` e `npm run assets:sync`.
 - **Trocar uma arte:** substitua o arquivo em `Assets/_standard/` pelo novo, já no padrão, com o mesmo nome, e rode `node scripts/refine-assets.mjs <nome>`
   (só logo e Pokémon) e `npm run assets:sync`.

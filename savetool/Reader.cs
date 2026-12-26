@@ -55,7 +55,8 @@ static partial class Reader
         if (pk.Species == 0) return null;
         var strings = GameInfo.Strings;
         var name = strings.Species[pk.Species];
-        var mon = new Mon(index, pk.Species, name, pk.IsEgg ? name : pk.Nickname, pk.CurrentLevel, pk.IsShiny, pk.IsEgg, ItemName(pk), pk.OriginalTrainerName);
+        var mon = new Mon(index, pk.Species, name, pk.IsEgg ? name : pk.Nickname, pk.CurrentLevel, pk.IsShiny, pk.IsEgg, ItemName(pk), pk.OriginalTrainerName,
+            Form: pk.IsEgg ? null : Form(pk.Species, pk.Form, pk.Gender, pk.Format));
         if (!details || pk.IsEgg) return mon;
         return mon with
         {
@@ -69,6 +70,19 @@ static partial class Reader
             Sheet = Sheet(pk),
         };
     }
+
+    /** Forma que escolhe o ícone, com a numeração dos jogos atuais; "f" é a fêmea nas espécies em que ela é outro desenho. */
+    static string? Form(ushort species, int form, int gender, int format) => (Species)species switch
+    {
+        Species.Unfezant or Species.Frillish or Species.Jellicent => gender == 1 ? "f" : null,
+        Species.Pyroar when form == 0 && gender == 1 => "f",
+        Species.Pikachu when format == 6 => null, // as fantasias de Omega Ruby usam os números dos bonés
+        Species.Arceus when format == 4 => (form > 9 ? form - 1 : form == 9 ? 0 : form).ToString(), // a 4ª geração tinha o tipo ???
+        Species.Raticate or Species.Marowak when format == 7 && form == 2 => "1", // totem de Alola
+        Species.Zygarde when form is 2 or 3 => form == 2 ? "1" : null, // os mesmos 10% e 50%, com outra habilidade
+        Species.Ogerpon => (form % 4).ToString(), // as terastalizadas vêm depois das quatro máscaras
+        _ => form.ToString(),
+    };
 
     static (int Now, int Ups) Pp(PKM pk, int slot) => slot switch
     {
@@ -210,7 +224,7 @@ static partial class Reader
         {
             var member = record[i];
             if (member.Species is 0 or > 493) continue;
-            team.Add(Winner(i, member.Species, member.Nickname, member.Level));
+            team.Add(Winner(i, member.Species, member.Nickname, member.Level, form: Form(member.Species, member.Form, 2, 4)));
         }
         return team.Count == 0 ? null : new Champion((int)Math.Min(block.ClearCount, 9999), team.ToArray());
     }
@@ -224,7 +238,7 @@ static partial class Reader
         for (var i = 0; i < 6 && next > 0; i++)
         {
             var member = new HallFame6Entity(hall.GetEntity(next - 1, i), save.Language);
-            if (member.Species is > 0 and <= 721) team.Add(Winner(i, member.Species, member.Nickname, (int)member.Level, member.IsShiny));
+            if (member.Species is > 0 and <= 721) team.Add(Winner(i, member.Species, member.Nickname, (int)member.Level, member.IsShiny, Form(member.Species, (int)member.Form, (int)member.Gender, 6)));
         }
         return team.Count == 0 ? null : new Champion((int)clears, team.ToArray());
     }
@@ -245,6 +259,6 @@ static partial class Reader
         return team.Count == 0 ? null : new Champion(entry[0], team.ToArray());
     }
 
-    static Mon Winner(int index, ushort species, string nickname, int level, bool shiny = false) =>
-        new(index, species, GameInfo.Strings.Species[species], nickname, level, shiny, false, null, "");
+    static Mon Winner(int index, ushort species, string nickname, int level, bool shiny = false, string? form = null) =>
+        new(index, species, GameInfo.Strings.Species[species], nickname, level, shiny, false, null, "", Form: form);
 }

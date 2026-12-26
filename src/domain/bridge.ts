@@ -16,6 +16,8 @@ export type Result = { ok: true; engine?: string; resumed?: boolean } | { ok: fa
 export interface PokemonInfo {
   index: number; species: number; name: string; nickname: string; level: number;
   shiny: boolean; egg: boolean; item: string | null; trainer: string;
+  /** Número da forma no jogo, ou "f" quando a fêmea tem outro desenho. */
+  form?: string | null;
   // Só na leitura das caixas
   nature?: string | null; ability?: string | null; moves?: MoveSlot[] | null; gender?: number; types?: number[] | null;
   // Só na equipe do Companion

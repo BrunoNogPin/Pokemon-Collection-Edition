@@ -38,7 +38,7 @@ record Request(string Command, string? Language, string[]? Files, bool Boxes, Sl
 record Failure(string Error, string? Detail = null) { public bool Ok => false; }
 record Mon(int Index, ushort Species, string Name, string Nickname, int Level, bool Shiny, bool Egg, string? Item, string Trainer,
     string? Nature = null, string? Ability = null, MoveSlot[]? Moves = null, int Gender = 2, int[]? Types = null,
-    int? Hp = null, int? MaxHp = null, string? Status = null, Sheet? Sheet = null);
+    int? Hp = null, int? MaxHp = null, string? Status = null, Sheet? Sheet = null, string? Form = null);
 record MoveSlot(string Name, int Type, int Pp, int MaxPp, int Id);
 /**
  * Resto da ficha. Stats: PS, Ataque, Defesa, Atq. Esp., Def. Esp. e Velocidade (na 1ª geração, um só Especial).
