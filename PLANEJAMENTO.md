@@ -1,7 +1,7 @@
 # Pokémon Collection Launcher — Planejamento
 
 > Fonte da verdade do projeto: como ele funciona hoje e o que falta. Atualizado em 26/12/2026.
-> Como usar, pastas e tipos de arquivo: [`README.md`](README.md). Requisitos originais do autor: [`Ideia.txt`](Ideia.txt) (preservar). O que mudou em cada versão: [`VERSOES.md`](VERSOES.md).
+> Guia de quem joga: [`README.md`](README.md) (sem assunto de código). Comandos e pastas do código: [`DESENVOLVIMENTO.md`](DESENVOLVIMENTO.md). Requisitos originais do autor: [`Ideia.txt`](Ideia.txt) (preservar). O que mudou em cada versão: [`VERSOES.md`](VERSOES.md).
 > Relatos antigos ficam no histórico do Git, não aqui.
 
 ## Como rodar
