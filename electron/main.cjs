@@ -193,6 +193,9 @@ handle('launcher:prepare-game', (window, request) => {
   return isSwitch ? recomp.prepare(root, executable, gameId, rom, report) : n3ds.prepare(executable, gameId, rom, report);
 });
 
+/** O cache dos jogos de Switch, quando o launcher está num HD. Fica na pasta do launcher no disco do Windows. */
+const switchCache = () => path.join(app.getPath('userData'), 'cache-switch');
+
 handle('launcher:launch-game', async (window, request) => {
   if (running) return { ok: false, error: { code: 'ALREADY_RUNNING', message: 'Já existe um jogo aberto.' } };
   const plan = planLaunch(root, request);
@@ -253,7 +256,7 @@ handle('launcher:launch-game', async (window, request) => {
       const options = { engine: plan.engineId, settings: recomp.settingsFile(root, request.gameId) };
       if (installShim('sdl3', path.dirname(plan.executable))) await openMenu('switch', { live: recomp.liveSave(root, request.gameId), options });
       const open = () => recomp.play(root, plan.executable, { gameId: request.gameId, save: plan.save, fullscreen: request.fullscreen, env: overlay?.env() }, child => { running = child; }, code => {
-        if (!overlay?.ended(code)) { finished(code); return; }
+        if (!overlay?.ended(code)) { finished(code); void recomp.speedUp(root, request.gameId, switchCache()); return; }
         open().catch(error => { console.error('[launch]', error); finished(1); });
       });
       await open();

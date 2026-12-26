@@ -308,6 +308,10 @@ O launcher baixa só o programa, do release oficial e com SHA-256 fixado; o jogo
   de preparo dos efeitos gráficos, 30 quadros estáveis do menu até a estação de Lumiose. O save automático voltou para fora do jogo e o card o leu.
   O menu de pausa, as configurações, o reinício e o fechamento foram conferidos nele com `scripts/testa-jogo.mjs`.
   **Ainda não testado:** os outros sete jogos com uma cópia real (neles, a ponte e as opções foram conferidas só pelo código dos programas), partidas longas de Z-A e a DLC em Sword e Shield.
+- **Cache no SSD:** ao abrir, esses jogos leem milhares de arquivos pequenos (`cache/`, 1 GB no Z-A). No HD, com download em andamento, isso levou
+  133 s. Com o launcher num HD e o Windows num SSD, `electron/fast-cache.cjs` passa essa pasta para
+  `%APPDATA%/pokemon-collection-launcher/cache-switch/<jogo>` quando o jogo fecha e deixa um atalho no lugar. Precisa sobrar 10 GB no SSD.
+- **iniciar.bat** só monta o launcher de novo quando algo mudou (`scripts/build-needed.mjs`).
 - **Maturidade, segundo os autores:** Shield nunca foi testado e ninguém terminou Sword no SwSh Recomp; o PL:A Recomp para Windows só foi testado no Wine.
 - O ZA Recomp não dá suporte a launchers de terceiros: antes de relatar um erro lá, repetir abrindo o `lasrecomp.exe` direto.
 

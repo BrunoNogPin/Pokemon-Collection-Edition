@@ -8,6 +8,7 @@ const { ENGINES } = require('./engines.cjs');
 const { prepareGame } = require('./prepare.cjs');
 const nup = require('./nup.cjs');
 const { NUP_EXTENSION, SAME_ADDRESSES, switchGamesIn, titleOf } = require('./roms.cjs');
+const { moveCache, repairCache } = require('./fast-cache.cjs');
 const { syncSave } = require('./saves.cjs');
 const { setOptions } = require('./recomp-options.cjs');
 
@@ -37,6 +38,7 @@ const dataFolder = (root, gameId) => path.join(root, 'engines', 'recomp-data', g
 const settingsFile = (root, gameId) => path.join(dataFolder(root, gameId), 'larecomp.ini');
 /** O save que o jogo aberto está usando. */
 const liveSave = (root, gameId) => path.join(dataFolder(root, gameId), GAMES[gameId].save);
+const cacheFolder = (root, gameId) => path.join(dataFolder(root, gameId), 'cache');
 const markerFile = (root, gameId) => path.join(dataFolder(root, gameId), '.launcher-ready');
 const engineEnv = (root, gameId) => ({ LARECOMP_DATA_ROOT: dataFolder(root, gameId), LARECOMP_NO_UPDATE_CHECK: '1' });
 // Às vezes o endereço de memória que o jogo pede está ocupado. Estes programas se reabririam num processo solto, fora do
@@ -168,12 +170,23 @@ function applySettings(root, executable, gameId, fullscreen) {
   fs.writeFileSync(file, setOptions(base ? fs.readFileSync(base, 'utf8') : '', { fullscreen: fullscreen ? 1 : 0, check_updates: 0 }));
 }
 
+let playing = 0; // conta as aberturas: uma mudança de disco em andamento desiste se um jogo abrir
+
+/** Com o jogo fechado, passa o cache dele para o SSD, se houver um. fastFolder: a pasta do launcher no disco do Windows. */
+async function speedUp(root, gameId, fastFolder) {
+  const before = playing;
+  try { return await moveCache(cacheFolder(root, gameId), path.join(fastFolder, gameId), () => playing === before); }
+  catch (error) { console.error('[switch]', error); return false; }
+}
+
 /** Abre o jogo já montado. onStart recebe o programa; onExit, o código de saída, com o save já de volta em saves/. */
 async function play(root, executable, { gameId, save, fullscreen, env }, onStart, onExit) {
   const game = GAMES[gameId];
   const data = dataFolder(root, gameId);
   const sync = () => syncSave(save, path.join(data, game.save), content => content.length >= MIN_SAVE_BYTES);
+  playing += 1;
   sync();
+  repairCache(cacheFolder(root, gameId));
   applySettings(root, executable, gameId, fullscreen);
   fs.mkdirSync(path.join(data, 'logs'), { recursive: true });
   const logFile = path.join(data, 'logs', 'launcher.log');
@@ -214,4 +227,4 @@ async function waitProgram(name) {
   return found;
 }
 
-module.exports = { GAMES, dataFolder, settingsFile, liveSave, buildPercent, isPrepared, prepare, play };
+module.exports = { GAMES, dataFolder, settingsFile, liveSave, buildPercent, isPrepared, prepare, play, speedUp };

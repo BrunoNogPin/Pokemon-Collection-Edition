@@ -22,6 +22,10 @@ if defined INSTALAR (
   )
 )
 
+rem Nada mudou desde a ultima vez: abre direto.
+node scripts\build-needed.mjs
+if not errorlevel 1 goto abrir
+
 echo [2/2] Preparando... esta janela fecha sozinha.
 node scripts\build-savetool.mjs
 call npm run build >nul
@@ -32,6 +36,8 @@ if errorlevel 1 (
   pause
   exit /b 1
 )
+node scripts\build-needed.mjs feito
 
+:abrir
 rem O aplicativo abre por conta propria: nenhuma janela preta fica aberta atras dele.
 start "" node_modules\electron\dist\electron.exe .
