@@ -18,6 +18,6 @@ describe('ícones dos itens', () => {
 
   it('todo Pokémon tem ícone, comum e brilhante', () => {
     const species = Array.from({ length: 1025 }, (_, i) => i + 1);
-    expect(species.filter(n => !existsSync(`public/sprites/${n}.png`) || !existsSync(`public/sprites/shiny/${n}.png`))).toEqual([]);
+    expect(species.filter(n => !existsSync(`public/sprites/${n}.webp`) || !existsSync(`public/sprites/shiny/${n}.webp`))).toEqual([]);
   });
 });

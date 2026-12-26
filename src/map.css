@@ -48,7 +48,7 @@
 @keyframes world-arrive { from { opacity: 0; transform: translateY(-1.5rem) scale(var(--size)); } }
 .world-walker button::before { content: ''; position: absolute; left: 50%; bottom: 0.05rem; width: 3.6rem; height: 1rem; border-radius: 50%; background: rgba(8, 30, 20, 0.42); transform: translateX(-50%); }
 .world-walker span, .world-walker i { position: absolute; inset: 0; display: block; }
-.world-walker img { width: 100%; height: 100%; }
+.world-walker img { width: 100%; height: 100%; object-position: 50% 100%; }
 /* A área do mouse é o corpo, não o quadro inteiro da figura. */
 .world-map[data-zoomed="true"] .world-walker button::after { content: ''; position: absolute; left: 50%; bottom: 0; width: 4.8rem; height: 5rem; transform: translateX(-50%); pointer-events: auto; cursor: pointer; }
 .world-walker[data-right="true"] img { transform: scaleX(-1); }

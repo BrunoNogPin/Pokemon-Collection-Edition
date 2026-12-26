@@ -19,7 +19,7 @@ describe('mapa-múndi', () => {
     for (const { spots } of Object.values(REGIONS)) {
       expect(new Set(spots.map(([species]) => species)).size).toBe(spots.length);
       for (const [species, x, y] of spots) {
-        expect(existsSync(`public/sprites/${species}.png`)).toBe(true);
+        expect(existsSync(`public/sprites/${species}.webp`)).toBe(true);
         expect(x > 0 && x < 1600 && y > 0 && y < 900).toBe(true);
       }
     }

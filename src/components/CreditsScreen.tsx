@@ -26,6 +26,7 @@ const credits: { category: TextKey; items: string[][] }[] = [
     category: 'creditsBuilt',
     items: [
       ['PokéSprite (msikma)', 'MIT', 'github.com/msikma/pokesprite'],
+      ['HOMESprites (HylianEternal)', '—', 'github.com/HylianEternal/HOMESprites'],
       ['.NET', 'MIT', 'github.com/dotnet/runtime'],
       ['Electron', 'MIT', 'github.com/electron/electron'],
       ['React', 'MIT', 'github.com/facebook/react'],

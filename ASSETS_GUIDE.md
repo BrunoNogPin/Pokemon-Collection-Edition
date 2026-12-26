@@ -11,7 +11,7 @@ Assets/_incoming/  →  assets:enhance  →  Assets/_enhanced/  →  assets:stan
 - `Assets/_incoming/` — entrada dos arquivos novos. Esvaziar depois de integrar.
 - `Assets/_enhanced/` — intermediários do enhance; podem ser apagados. O `enhance-manifest.json` fica: é o cache.
 - `Assets/_needs-attention/` — JPG sem transparência que precisa de recorte à mão (Photopea, GIMP) e volta para `_incoming/` em PNG.
-- `Assets/_standard/` — **os originais do projeto**, em `logo/`, `mascote/`, `trainers/`, `background/`, `itens-menu/`, `mapa/`, `icones-gen9/` e `icones-itens/`.
+- `Assets/_standard/` — **os originais do projeto**, em `logo/`, `mascote/`, `trainers/`, `background/`, `itens-menu/`, `mapa/`, `icones-home/` e `icones-itens/`.
 - `Assets/_standard/refinado/` — logos e Pokémon de capa com o acabamento comum, feitos de `_standard/` por `node scripts/refine-assets.mjs [nome…]`: mesma
   nitidez, recorte sem franja branca nem serrilhado e letras de versão iguais em Red, Green e Blue. O sync usa estes quando existem.
 - `public/assets/` — gerada (fora do Git). Não editar à mão: o que não está na lista do sync é apagado.
@@ -44,7 +44,10 @@ O `standardize` só reduz; quem amplia é o enhance. O sync corta a sobra transp
 
 ## Receitas
 
-- **Refazer ícones de Pokémon da 9ª geração:** `node scripts/cut-icon-sheet.mjs <folha> Assets/_standard/icones-gen9 2.88 <números>`; para itens, `node scripts/pixel-icons.mjs <entrada> Assets/_standard/icones-itens 32`. Depois, `npm run assets:sync`.
+- **Trocar o ícone de um Pokémon:** ponha o arquivo novo em `Assets/_standard/icones-home/<número>.webp` e `icones-home/shiny/<número>.webp` (256 × 256, fundo transparente, desenho apoiado embaixo) e rode `npm run assets:sync`.
+  Os comuns são os do menu do Pokémon HOME (HylianEternal/HOMESprites, 128 px), ampliados pelo Real-ESRGAN (`realesrgan-x4plus-anime`). O HOME não tem os
+  brilhantes nesse estilo: são os comuns recoloridos com as cores dos brilhantes oficiais, e 15 foram acertados à mão.
+- **Ícone de item:** `node scripts/pixel-icons.mjs <entrada> Assets/_standard/icones-itens 32` e `npm run assets:sync`.
 - **Trocar uma arte:** substitua o arquivo em `Assets/_standard/` pelo novo, já no padrão, com o mesmo nome, e rode `node scripts/refine-assets.mjs <nome>`
   (só logo e Pokémon) e `npm run assets:sync`.
 - **Arte nova:** ponha em `_incoming/` (fundos com `bg-` no início do nome), rode `npm run assets:process`, acrescente a linha em

@@ -45,7 +45,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .card { flex: none; display: grid; grid-template-columns: 1fr 7.7rem auto; align-items: center; gap: 0 0.4rem; height: 7.45rem; padding: 0 0.95rem; border-radius: 0.65rem; background: color-mix(in srgb, var(--panel) 88%, transparent); }
 .card > span { min-width: 0; }
 .card > span > strong { display: block; overflow: hidden; text-overflow: ellipsis; font-size: 1.85rem; font-weight: 600; white-space: nowrap; }
-.card > .pokemon-icon { width: 7.7rem; height: 6.4rem; object-fit: contain; transform: scale(1.3) translateY(-0.5rem); }
+.card > .pokemon-icon { width: 7.7rem; height: 7rem; }
 .card > small { align-self: start; padding-top: 1rem; font-size: 1.45rem; text-align: right; white-space: nowrap; }
 .card-note { display: flex; align-items: center; gap: 0.6rem; margin-top: 0.55rem; font-size: 1.35rem; opacity: 0.85; }
 .card-section { grid-template-columns: 4.3rem 1fr; }
@@ -69,16 +69,17 @@ button { font: inherit; color: inherit; cursor: pointer; }
 
 /* Casas de caixa e Pokédex. */
 .slot { position: relative; display: grid; place-items: center; width: 100%; min-width: 0; padding: 0; border: 0; border-radius: 0.6rem; background: rgba(255, 255, 255, 0.09); }
-.slot .pokemon-icon { width: 78%; height: 78%; object-fit: contain; transform: scale(1.35) translateY(-0.5rem); }
+.slot .pokemon-icon { position: absolute; inset: 3% 5%; width: 90%; height: 90%; }
 .slot small { position: absolute; right: 0.4rem; bottom: 0.25rem; font-size: 1.1rem; }
-.pokemon-icon { image-rendering: pixelated; }
+.slot:not(.is-active) small { text-shadow: 0 0 0.25rem #000, 0 0 0.25rem #000, 0 0 0.5rem #000; }
+.pokemon-icon { object-fit: contain; }
 .item-icon { width: 3.4rem; height: 3.4rem; flex: none; object-fit: contain; image-rendering: pixelated; }
 .card-note .item-icon { width: 2.4rem; height: 2.4rem; }
 
 /* Ficha de um Pokémon. */
 .mon { display: flex; flex-direction: column; align-items: center; min-height: 0; overflow: hidden auto; scrollbar-width: thin; text-align: center; }
 .mon > * { flex-shrink: 0; }
-.mon > .pokemon-icon { width: 16rem; height: 11rem; margin-top: -1.5rem; object-fit: contain; }
+.mon > .pokemon-icon { width: 11rem; height: 11rem; margin-top: -1.5rem; }
 .mon h3 { font-size: 2.1rem; font-weight: 600; }
 .mon > p { margin-top: 0.4rem; }
 .mon .health { width: 100%; margin-top: 1rem; }
@@ -118,7 +119,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .sheet { flex: 0 1 auto; overflow: hidden auto; padding: 1.2rem 1.6rem; font-size: 1.5rem; scrollbar-width: thin; }
 .menu-content > .panel.sheet > * { flex: none; }
 .panel > .sheet-head { justify-content: flex-start; align-items: center; gap: 1.6rem; margin-bottom: 0.7rem; padding: 0; border: 0; }
-.sheet-head .pokemon-icon { flex: none; width: 9rem; height: 8rem; object-fit: contain; transform: scale(1.3) translateY(-0.6rem); }
+.sheet-head .pokemon-icon { flex: none; width: 9rem; height: 9rem; }
 .sheet-head > div { min-width: 0; }
 .sheet h3 { font-size: 2.3rem; font-weight: 600; }
 .sheet h3 small { font-size: 1.7rem; font-weight: 500; opacity: 0.85; }
@@ -159,7 +160,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .sheet-full { height: 100%; padding: 1rem 1.4rem; font-size: 1.32rem; display: flex; flex-direction: column; justify-content: space-evenly; gap: 0.3rem; text-align: left; }
 .sheet-full > * { flex: none; }
 .sheet-full .sheet-head { display: flex; align-items: center; gap: 1.4rem; }
-.sheet-full .sheet-head .pokemon-icon { width: 7.4rem; height: 6.4rem; transform: none; }
+.sheet-full .sheet-head .pokemon-icon { width: 7.4rem; height: 7.4rem; }
 .sheet-full section { margin-top: 0.5rem; line-height: 1.25; }
 .sheet-full section > p { margin-top: 0.15rem; }
 .sheet-full h4 { margin-bottom: 0.2rem; font-size: 1.2rem; }
@@ -175,7 +176,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 :root[data-fit~="medium"] .sheet {
   padding-block: 0.8rem;
   .sheet-head { margin-bottom: 0.3rem; }
-  .sheet-head .pokemon-icon { height: 6.6rem; transform: none; }
+  .sheet-head .pokemon-icon { height: 6.6rem; }
   section { margin-top: 0.7rem; line-height: 1.2; }
   h4 { margin-bottom: 0.3rem; }
   .sheet-moves li { margin-top: 0.3rem; padding-block: 0.3rem; }
@@ -184,7 +185,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 /* Pergunta por cima da tela. */
 .bank-ask { position: fixed; inset: 0; z-index: 5; display: grid; place-items: center; background: rgba(0, 0, 0, 0.6); }
 .bank-ask > div { width: min(52rem, 90%); padding: 2rem; border-radius: 0.95rem; background: var(--panel); text-align: center; line-height: 1.4; }
-.bank-ask .pokemon-icon { width: 13.6rem; }
+.bank-ask .pokemon-icon { width: 11rem; }
 .bank-ask ul { margin: 0.9rem 0; padding-left: 1.6rem; list-style: disc; color: var(--pick); text-align: left; }
 .bank-ask p { margin: 0.9rem 0; }
 .bank-note { font-size: 1.3rem; opacity: 0.8; }

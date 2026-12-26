@@ -1,6 +1,5 @@
 import { existsSync } from 'node:fs';
-import { copyFile, mkdir, readdir, stat, unlink, utimes } from 'node:fs/promises';
-import { createRequire } from 'node:module';
+import { copyFile, cp, mkdir, readdir, stat, unlink, utimes } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import sharp from 'sharp';
@@ -190,28 +189,21 @@ for (const file of await readdir(assetsDir)) {
 
 console.log(`Assets locais sincronizados em ${assetsDir} (${assets.length} arquivos).`);
 
-// Ícones dos Pokémon (card do treinador e Bank), pelo número da Pokédex: sprites/25.png, sprites/shiny/25.png.
+// Ícones dos Pokémon, pelo número da Pokédex: sprites/25.webp, sprites/shiny/25.webp, mais egg e unknown.
 const spritesDir = path.join(root, 'public', 'sprites');
-const icons = path.join(root, 'node_modules', 'pokesprite-images', 'pokemon-gen8');
 await mkdir(path.join(spritesDir, 'shiny'), { recursive: true });
-if ((await readdir(spritesDir)).length < 800) {
-  const species = createRequire(import.meta.url)('pokesprite-images/data/pokemon.json');
-  for (const { idx, slug } of Object.values(species)) {
-    await copyFile(path.join(icons, 'regular', `${slug.eng}.png`), path.join(spritesDir, `${Number(idx)}.png`));
-    await copyFile(path.join(icons, 'shiny', `${slug.eng}.png`), path.join(spritesDir, 'shiny', `${Number(idx)}.png`));
-  }
-  await copyFile(path.join(icons, 'egg.png'), path.join(spritesDir, 'egg.png'));
-  await copyFile(path.join(icons, 'unknown.png'), path.join(spritesDir, 'unknown.png'));
+// Sobras da época em que os ícones eram PNG.
+for (const folder of [spritesDir, path.join(spritesDir, 'shiny')]) {
+  await Promise.all((await readdir(folder)).filter(file => file.endsWith('.png')).map(file => unlink(path.join(folder, file))));
 }
-
-// 9ª geração: o pokesprite não tem; folhas em pixel art cortadas por scripts/cut-icon-sheet.mjs. Sem arte brilhante, vale a comum.
-const newest = path.join(root, 'Assets', '_standard', 'icones-gen9');
-for (let species = 906; species <= 1025; species++) {
-  const regular = path.join(newest, `${species}.png`);
-  const shiny = path.join(newest, 'shiny', `${species}.png`);
-  await copyFile(regular, path.join(spritesDir, `${species}.png`));
-  await copyFile(await stat(shiny).then(() => shiny, () => regular), path.join(spritesDir, 'shiny', `${species}.png`));
-}
+await cp(path.join(root, 'Assets', '_standard', 'icones-home'), spritesDir, {
+  recursive: true,
+  preserveTimestamps: true,
+  filter: async (from, to) => { // só o que mudou
+    const [source, copy] = await Promise.all([stat(from), stat(to).catch(() => null)]);
+    return source.isDirectory() || copy?.size !== source.size || Math.abs(copy.mtimeMs - source.mtimeMs) > 2000;
+  },
+});
 
 // Ícones dos itens (mochila), com o nome que domain/items.ts calcula: items/potion.png, items/poke-ball.png.
 // Nestas pastas do pacote o arquivo só tem parte do nome ("master", "red"); a pasta completa, no fim ou no começo.

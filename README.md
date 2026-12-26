@@ -198,5 +198,5 @@ estão em [`PLANEJAMENTO.md`](PLANEJAMENTO.md); as artes, em [`ASSETS_GUIDE.md`]
 
 ### Projetos que tornam isto possível
 
-mGBA, FullDex, Azahar, PokeV-Recomp, ZA Recomp, AnotherLetsGoRecomp, PL:A Recomp, SwSh Recomp, PKHeX.Core, PokeAPI, pokesprite, SDL, Electron e React.
+mGBA, FullDex, Azahar, PokeV-Recomp, ZA Recomp, AnotherLetsGoRecomp, PL:A Recomp, SwSh Recomp, PKHeX.Core, PokeAPI, pokesprite, HOMESprites, Real-ESRGAN, SDL, Electron e React.
 Cada um tem a própria licença; os motores são baixados das páginas dos autores, sem alteração nos arquivos distribuídos por eles.
