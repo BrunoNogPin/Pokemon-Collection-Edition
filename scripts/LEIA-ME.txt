@@ -1,6 +1,7 @@
 POKÉMON COLLECTION LAUNCHER
 
 Português
+Guia completo, com fotos: abra GUIA.html, nesta pasta.
 1. Extraia a pasta inteira para um lugar seu, como Documentos. Não abra de dentro do .zip.
 2. Abra "Pokemon Collection Launcher.exe".
 3. No primeiro uso, ponha os seus jogos na pasta Roms: o botão que a abre fica em Configurações.

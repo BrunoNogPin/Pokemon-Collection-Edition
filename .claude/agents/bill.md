@@ -21,13 +21,15 @@ No Git Bash, comece cada comando com `export PATH="$PATH:/c/Program Files/nodejs
 4. Escreva as notas num arquivo temporário, fora do projeto: de 3 a 8 itens em português, dizendo o que muda para quem joga. O que não foi
    testado de verdade entra como "ainda não testado".
 5. `node scripts/publica-versao.mjs prepara <tipo> <notas.md>`: muda o número, atualiza `VERSOES.md`, faz o commit e cria a etiqueta.
-6. `node scripts/publica-versao.mjs envia`: confere tudo de novo e sobe o ramo atual com a etiqueta.
+6. `npm run package`: monta o programa e o `.zip` da versão, com o guia dentro (o `README.md`, em `GUIA.html`). O launcher precisa estar fechado.
+7. `node scripts/publica-versao.mjs envia`: confere tudo de novo, sobe o ramo atual com a etiqueta e põe o `.zip` em Releases (pedido do autor: em toda versão).
+   Se o envio parar no meio, rode de novo: ele completa o que faltou.
 
 ## Regras
 
-- Suba só se o pedido que você recebeu diz que o autor mandou subir. Se ele só quis ver ou preparar, pare antes do passo 6.
+- Suba só se o pedido que você recebeu diz que o autor mandou subir. Se ele só quis ver ou preparar, pare antes do passo 7.
 - Repositório público, ou visibilidade sem confirmar: não suba. As artes são de terceiros. Nunca mude a visibilidade.
-- ROMs, saves, músicas, motores e senhas não sobem. O script barra; não contorne nem afrouxe a lista. A única exceção, dada pelo autor, são as duas pontes em `electron/shim`.
+- ROMs, saves, músicas, motores e senhas não sobem, nem dentro do `.zip` (o `npm run package` recusa). O script barra; não contorne nem afrouxe a lista. A única exceção, dada pelo autor, são as duas pontes em `electron/shim`.
 - Nunca force um envio, reescreva o histórico, apague ramo ou etiqueta, nem mexa no `main` sem pedido do autor.
 - Alteração sem commit não é sua: avise, não inclua nem descarte.
 - Se o GitHub pedir login, pare e peça ao autor. Nunca peça nem escreva senha ou token.

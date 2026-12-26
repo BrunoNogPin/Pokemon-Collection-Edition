@@ -6,6 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { packager } from '@electron/packager';
+import { buildGuide } from './build-guide.mjs';
 
 const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const release = path.join(root, 'release');
@@ -37,6 +38,7 @@ try {
     icon: path.join(root, 'electron', 'icon.ico'), appVersion: version, win32metadata: { ProductName: 'Pokémon Collection Launcher', FileDescription: 'Pokémon Collection Launcher', CompanyName: 'Pokémon Collection Launcher' },
   });
   fs.copyFileSync(path.join(root, 'scripts', 'LEIA-ME.txt'), path.join(built, 'LEIA-ME.txt'));
+  fs.writeFileSync(path.join(built, 'GUIA.html'), buildGuide());
 
   // Troca o programa sem tocar no que a pessoa tenha posto ao lado do .exe (Roms, saves, engines, music).
   const target = path.join(release, NAME);

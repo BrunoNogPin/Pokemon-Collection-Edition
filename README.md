@@ -15,7 +15,12 @@ e dá para levá-los de um jogo para outro.
 
 Você precisa de um computador com **Windows 10 ou 11 (64 bits)** e de internet na primeira vez.
 
-1. **Extraia o `.zip` do launcher** que você recebeu para uma pasta sua, como Documentos. Não abra o programa de dentro do `.zip`.
+<!-- só no GitHub -->
+Baixe o arquivo `Pokemon-Collection-Launcher-….zip` da [versão mais recente](https://github.com/BrunoNogPin/Pokemon-Collection-Launcher/releases/latest).
+Os itens "Source code" da mesma página são só o código: não servem para jogar.
+
+<!-- fim -->
+1. **Extraia o `.zip` do launcher** para uma pasta sua, como Documentos. Não abra o programa de dentro do `.zip`.
 2. **Abra `Pokemon Collection Launcher.exe`.** Se o Windows avisar que não conhece o programa, clique em "Mais informações" e em "Executar assim mesmo".
    O aviso aparece porque o programa não tem assinatura digital.
 3. **Ponha seus jogos na pasta `Roms`**, ao lado do programa. O nome do arquivo não importa: o launcher reconhece o jogo pelo conteúdo.
@@ -187,4 +192,6 @@ por favor, **não publique este projeto nem o programa em lugares abertos**.
 Ele só existe graças a mGBA, FullDex, Azahar, PokeV-Recomp, ZA Recomp, AnotherLetsGoRecomp, PL:A Recomp, SwSh Recomp, PKHeX.Core, PokeAPI, pokesprite, HOMESprites, Real-ESRGAN, SDL, Electron e React.
 Cada um tem a própria licença.
 
+<!-- só no GitHub -->
 [Novidades de cada versão](VERSOES.md) · [Para mexer no código](DESENVOLVIMENTO.md)
+<!-- fim -->
