@@ -1,6 +1,6 @@
-// Padroniza os Pokémon de capa e os logos: tira o contorno claro que sobrou do recorte, amplia os pequenos com o
-// Real-ESRGAN (tools/realesrgan) e corta a sobra transparente, para todos chegarem à tela com a mesma nitidez.
-//   node scripts/refine-assets.mjs [nome…]      lê Assets/_standard/{mascote,logo} e grava em Assets/_standard/refinado/
+// Padroniza os logos: amplia os pequenos com o Real-ESRGAN (tools/realesrgan) e corta a sobra transparente, para todos
+// chegarem à tela com a mesma nitidez. Os Pokémon de capa ficam como vieram: o autor preferiu os originais.
+//   node scripts/refine-assets.mjs [nome…]      lê Assets/_standard/logo e grava em Assets/_standard/refinado/logo
 // Rode depois de trocar uma arte e antes do sync-assets. Os originais ficam como estão.
 import { spawn } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync } from 'node:fs';
@@ -16,8 +16,6 @@ const MAX_SIDE = 1600;
 const PLAIN = 0.35; // parte da ampliação simples na mistura
 const GHOST = 24; // transparência que não se vê
 const SPECK = 40; // pixels de uma sujeira solta
-/** Largura, em pixels da arte original, do contorno claro que veio com o recorte. */
-const FRINGE = { giratina: 2, eevee: 3, pikachu: 2, 'pikachu-letsgo': 3, zekrom: 1, 'necrozma-moon': 1, 'kyurem-black': 1, rayquaza: 1 };
 /** Red, Green e Blue: o "Pokémon" do logo de Gold e o nome da versão de cada um, na mesma altura e na mesma distância. */
 const LETTERS = 150; // altura das letras da versão, para um logo de 1600 de largura
 const LETTERS_TOP = 568;
@@ -58,13 +56,6 @@ function clean(art) {
 function keepLargest(art) {
   const [, ...rest] = pieces(art).sort((one, other) => other.length - one.length);
   for (const group of rest) erase(art, group);
-}
-
-/** Encolhe a silhueta em 1 pixel: cada ponto fica com a menor opacidade da vizinhança. */
-function shrink({ data, width, height }) {
-  const alpha = Uint8Array.from({ length: width * height }, (_, index) => data[index * 4 + 3]);
-  const at = (x, y) => (x < 0 || y < 0 || x >= width || y >= height ? 0 : alpha[y * width + x]);
-  for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) data[(y * width + x) * 4 + 3] = Math.min(at(x, y), at(x - 1, y), at(x + 1, y), at(x, y - 1), at(x, y + 1));
 }
 
 /** Estende as cores da borda para fora da silhueta, pela média dos vizinhos, para nada de estranho vazar ao ampliar. */
@@ -123,7 +114,6 @@ async function enlarge(art, work, name) {
 async function refine(file, name, work) {
   let art = await load(file);
   clean(art);
-  for (let step = 0; step < (FRINGE[name] ?? 0); step++) shrink(art);
   art = await trimmed(art);
   const small = Math.max(art.width, art.height) < MAX_SIDE * 0.85;
   if (small) art = await trimmed(await enlarge(art, work, name));
@@ -165,19 +155,18 @@ async function wordmark(work) {
 
 const work = mkdtempSync(path.join(os.tmpdir(), 'artes-'));
 try {
-  const jobs = ['mascote', 'logo'].flatMap(kind => {
-    mkdirSync(path.join(standard, 'refinado', kind), { recursive: true });
-    return readdirSync(path.join(standard, kind)).filter(file => /\.(png|webp)$/.test(file)).map(file => ({ kind, file, name: path.parse(file).name }));
-  }).filter(({ name }) => (only.length ? only.includes(name) : true));
+  mkdirSync(path.join(standard, 'refinado', 'logo'), { recursive: true });
+  const jobs = readdirSync(path.join(standard, 'logo')).filter(file => /\.(png|webp)$/.test(file)).map(file => ({ file, name: path.parse(file).name }))
+    .filter(({ name }) => (only.length ? only.includes(name) : true));
   if (!existsSync(upscaler)) throw new Error('Falta tools/realesrgan (o programa que amplia as artes).');
   const word = jobs.some(({ name }) => FIRST[name]) ? await wordmark(work) : null;
   // Dois por vez: o Real-ESRGAN usa a placa de vídeo.
   await Promise.all([0, 1].map(async () => {
     for (let job = jobs.shift(); job; job = jobs.shift()) {
-      const file = path.join(standard, job.kind, job.file);
+      const file = path.join(standard, 'logo', job.file);
       const { art, small } = FIRST[job.name] ? { art: await firstLogo(file, word, work, job.name), small: true } : await refine(file, job.name, work);
-      const { width, height } = await save(art, path.join(standard, 'refinado', job.kind, `${job.name}.webp`));
-      console.log(`${small ? 'ampliado ' : 'aparado  '} ${job.kind}/${job.name} ${width}×${height}`);
+      const { width, height } = await save(art, path.join(standard, 'refinado', 'logo', `${job.name}.webp`));
+      console.log(`${small ? 'ampliado ' : 'aparado  '} ${job.name} ${width}×${height}`);
     }
   }));
 } finally { rmSync(work, { recursive: true, force: true }); }

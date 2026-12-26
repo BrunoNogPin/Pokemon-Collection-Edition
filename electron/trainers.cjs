@@ -144,10 +144,26 @@ async function readGuide(root, { language, gameIds: wanted, species }) {
   return Object.fromEntries(ids.map(id => [id, entries.find(entry => entry.version === GUIDE_VERSION[id])]).filter(([, entry]) => entry));
 }
 
-/** Companion do menu de pausa: do jogo aberto (memory: cópia da memória dele) ou, sem ela, do último save. */
-async function readCompanion(root, { gameId, language, file, rom, memory }) {
-  const result = await runTool({ command: 'companion', language, files: [file], game: gameId, memory, rom });
+/**
+ * Companion do menu de pausa: do jogo aberto (memory: cópia da memória dele) ou, sem ela, do último save.
+ * all: a mochila traz também os itens que faltam (trapaças ligadas).
+ */
+async function readCompanion(root, { gameId, language, file, rom, memory, all }) {
+  const result = await runTool({ command: 'companion', language, files: [file], game: gameId, memory, rom, all: all === true });
   return result?.ok ? result : null;
+}
+
+const isWanted = item => typeof item?.type === 'string' && Number.isInteger(item.id) && item.id > 0 && item.id < 65536 && Number.isInteger(item.count) && item.count >= 0 && item.count <= 999;
+/** Quantidades pedidas pela tela da mochila, ou null se não servem. */
+const wantedItems = items => (Array.isArray(items) && items.length > 0 && items.length <= 3000 && items.every(isWanted) ? items.map(({ type, id, count }) => ({ type, id, count })) : null);
+
+/**
+ * Muda itens da mochila: com memory, escreve em patch o que mudar na memória do jogo aberto; sem ela, muda o save (com o
+ * jogo fechado), guardando antes uma cópia. Devolve { ok, changed, full } ou { ok: false }.
+ */
+async function giveItems({ gameId, file, rom, memory, patch, items }) {
+  if (!memory) archiveSave(file);
+  return await runTool({ command: 'give', files: [file], game: gameId, memory, rom, patch, items }) ?? { ok: false, error: 'UNEXPECTED' };
 }
 
 /** Copia um save escolhido pelo usuário para o lugar que o jogo usa, guardando o anterior. */
@@ -171,4 +187,4 @@ async function importSave(root, request, source) {
   return { ok: true, replaced: previous?.ok === true };
 }
 
-module.exports = { readCards, readBoxes, readDex, readGuide, readCompanion, movePokemon, importSave };
+module.exports = { readCards, readBoxes, readDex, readGuide, readCompanion, wantedItems, giveItems, movePokemon, importSave };

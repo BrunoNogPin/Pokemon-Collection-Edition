@@ -48,9 +48,22 @@ export interface AppSettings {
   /** Reabrir o jogo de onde parou. */
   quickResume: boolean;
   padLayout: PadLayout;
+  /** Permissão para usar cheats: a de cada jogo ou, sem escolha própria, a geral. */
+  cheats: { all: boolean; games: Record<string, boolean> };
   /** Tamanho dos textos e botões do launcher, em %. Até a versão 0.3 ficava em uiScale, em que o 100 de agora era 80. */
   uiSize: number;
 }
+
+/**
+ * Próximo valor de "Cheats em todos os jogos": desligado, a escolha de cada jogo (own, se houver) e ligado.
+ * As escolhas de cada jogo voltam ao passar por elas de novo.
+ */
+export function nextCheats(now: 'off' | 'mixed' | 'on', own: AppSettings['cheats'] | null, step: number): AppSettings['cheats'] {
+  const values = [{ all: false, games: {} }, ...(own ? [own] : []), { all: true, games: {} }];
+  const at = now === 'off' ? 0 : now === 'on' ? values.length - 1 : 1;
+  return values[(at + step + values.length) % values.length];
+}
+export const cheatsAllowed = ({ cheats }: Pick<AppSettings, 'cheats'>, gameId: string) => cheats.games[gameId] ?? cheats.all;
 
 export const UI_SCALE = { min: 70, max: 200, step: 10 };
 const clampScale = (scale: number) => Math.min(UI_SCALE.max, Math.max(UI_SCALE.min, Math.round(scale / UI_SCALE.step) * UI_SCALE.step));
@@ -81,6 +94,7 @@ export function defaultSettings(): AppSettings {
     letterbox: { fill: '#0b1b1a', enabled: true },
     quickResume: true,
     padLayout: 'standard',
+    cheats: { all: false, games: {} },
     uiSize: 100,
     audio: { effects: true, music: true, volume: 50 },
     paths: { romsDir: '', savesDir: 'saves', emulators: {}, roms: {}, biosDir: '' },
@@ -97,6 +111,11 @@ export function parseSettings(raw: unknown): AppSettings {
   out.language = LANGUAGE_CODES.find(code => code === record.language) ?? fallback.language;
   if (typeof record.quickResume === 'boolean') out.quickResume = record.quickResume;
   if (record.padLayout === 'nintendo') out.padLayout = 'nintendo';
+  const c = record.cheats as Record<string, unknown> | undefined;
+  if (c && typeof c === 'object') {
+    if (typeof c.all === 'boolean') out.cheats.all = c.all;
+    if (c.games && typeof c.games === 'object') out.cheats.games = Object.fromEntries(Object.entries(c.games).filter(([id, value]) => id.length <= 64 && typeof value === 'boolean'));
+  }
   if (typeof record.uiSize === 'number' && Number.isFinite(record.uiSize)) out.uiSize = clampScale(record.uiSize);
   // Quem nunca mexeu no tamanho recebe o padrão novo; quem escolheu um continua vendo o mesmo.
   else if (typeof record.uiScale === 'number' && Number.isFinite(record.uiScale) && record.uiScale !== 100) out.uiSize = clampScale(record.uiScale / 0.8);

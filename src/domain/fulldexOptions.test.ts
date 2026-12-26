@@ -5,6 +5,7 @@ import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 const { readOptions, writeOptions, readCheats, writeCheats, readVolume, writeVolume } = createRequire(import.meta.url)('../../electron/fulldex-options.cjs');
+const { applyPermission } = createRequire(import.meta.url)('../../electron/cheats.cjs');
 
 let root: string;
 beforeEach(() => { root = mkdtempSync(path.join(os.tmpdir(), 'opcoes-')); });
@@ -27,6 +28,18 @@ describe('opções dos jogos do FullDex', () => {
     expect(readCheats(emerald()).filter((cheat: { on: boolean }) => cheat.on).map((cheat: { id: string }) => cheat.id)).toEqual(['money']);
     writeCheats(emerald(), []);
     expect(file('cheats/emerald-on.txt')).toBe('MEU CODIGO\n');
+  });
+
+  it('sem a permissão os cheats ficam guardados, e voltam com ela', () => {
+    const on = () => readCheats(emerald()).filter((cheat: { on: boolean }) => cheat.on).map((cheat: { id: string }) => cheat.id);
+    writeCheats(emerald(), ['money', 'pp']);
+    applyPermission(emerald(), { readCheats, writeCheats }, false);
+    expect(on()).toEqual([]);
+    applyPermission(emerald(), { readCheats, writeCheats }, false);
+    applyPermission(emerald(), { readCheats, writeCheats }, true);
+    expect(on().sort()).toEqual(['money', 'pp']);
+    applyPermission(emerald(), { readCheats, writeCheats }, true);
+    expect(on().sort()).toEqual(['money', 'pp']);
   });
 
   it('traz o volume do FullDex uma vez e deixa o dele no máximo', () => {

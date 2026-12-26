@@ -244,7 +244,11 @@ describe('abertura de jogos', () => {
     expect(fileProblem('brilliant-diamond', locked, {})).toBeNull();
     expect(fileProblem('emerald', path.join(root, 'notas.txt'), {})).toBe('NOT_A_GAME_FILE');
     expect(fileProblem('emerald', path.join(root, 'Emerald.sav'), {})).toBe('SAVE_NOT_GAME');
-    expect(unprepared(root, { scarlet: file, emerald: 'e.gba' })).toEqual(['scarlet']);
+    // O motor que falta também conta, menos com um emulador escolhido.
+    expect(unprepared(root, { scarlet: file, emerald: 'e.gba' }, {})).toEqual(['scarlet']);
+    const empty = path.join(root, 'sem-motores');
+    expect(unprepared(empty, { emerald: 'e.gba' }, {})).toEqual(['emerald']);
+    expect(unprepared(empty, { emerald: 'e.gba' }, { emulators: { gba: emulator } })).toEqual([]);
     // Preparado: abre com o save em saves/. Trocar a cópia ou o motor pede o preparo de novo.
     const data = recomp.dataFolder(root, 'scarlet');
     mkdirSync(data, { recursive: true });

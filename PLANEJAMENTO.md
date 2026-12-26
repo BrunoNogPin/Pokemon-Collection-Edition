@@ -1,7 +1,7 @@
 # Pokémon Collection Launcher — Planejamento
 
 > Fonte da verdade do projeto: como ele funciona hoje e o que falta. Atualizado em 26/12/2026.
-> Requisitos originais do autor: [`Ideia.txt`](Ideia.txt) (preservar). O que mudou em cada versão: [`VERSOES.md`](VERSOES.md).
+> Como usar, pastas e tipos de arquivo: [`README.md`](README.md). Requisitos originais do autor: [`Ideia.txt`](Ideia.txt) (preservar). O que mudou em cada versão: [`VERSOES.md`](VERSOES.md).
 > Relatos antigos ficam no histórico do Git, não aqui.
 
 ## Como rodar
@@ -31,6 +31,7 @@
 | `electron/launch.cjs`, `roms.cjs`, `engines.cjs` | Escolha do motor, reconhecimento de ROMs, instalação (versão e SHA-256 fixados) |
 | `electron/overlay.cjs`, `shim.cjs`, `shim/` | Menu de pausa sobre os jogos e a ponte com eles |
 | `electron/n3ds.cjs`, `recomp.cjs`, `nup.cjs`, `fast-cache.cjs` | Jogos de 3DS e de Switch |
+| `electron/generator.cjs`, `gerador/` | Acelerador do preparo dos jogos de Switch |
 | `electron/player.cjs`, `src/player/` | Jogos de GB e GBC, e o menu de pausa |
 | `electron/trainers.cjs`, `savetool/` (C#) | Leitura e alteração dos saves |
 | `src/` | Interface React. Catálogo em `src/data/catalog.json`, textos em `src/domain/i18n*.ts` |
@@ -85,7 +86,11 @@ Com um jogo aberto, o launcher não reage a teclado, controle nem mouse.
 - Mudar o formato da imagem no GBA pode reabrir no último save: o estado só serve na mesma largura. O menu avisa.
 
 - **Pokémon seguidor no GBA** usa as figuras da ROM de HeartGold ou SoulSilver, que o FullDex só procura na pasta dele: `lendFollowers` deixa lá um atalho.
-  Precisa do widescreen ligado, e o Pokémon aparece a partir do primeiro passo. Conferido no Emerald.
+  Precisa do widescreen ligado, e o Pokémon aparece a partir do primeiro passo. O FullDex o desenha sempre por baixo de tudo; a ponte
+  (`shim/follower.h`) o traz para a frente de quem está mais acima na tela. Conferido no Emerald e no FireRed.
+- **Menu de batalha no DS:** o padrão é `strip`, com os botões do próprio jogo (escolha do autor em 26/12/2026). `shim/battle.h` troca, na memória do
+  programa, as cores do estilo colorido e o recorte da fila de Poké Bolas do Black/White, que cortava a sexta. São endereços achados pelo conteúdo: se
+  o FullDex mudar, nada é trocado.
 
 ### 3DS (FullDex)
 
@@ -111,6 +116,12 @@ Programas de código aberto (MIT) que montam o jogo no PC a partir da cópia da 
   `engines/recomp-data/<jogo>/origem/`, apagada no fim. Cada arquivo é conferido pelo SHA-256. Só em Sword e Shield a DLC vai para `extracted/aoc/<ID>/`.
 - **Z-A 2.0.1:** o ZA Recomp não a lista, mas os endereços que ele usa têm o mesmo código da 2.0.2. O launcher troca, só na cópia de trabalho, os 8
   primeiros bytes do ID de compilação (`SAME_ADDRESSES`, em `roms.cjs`). O `.nup` não é alterado.
+- **Preparo acelerado (`generator.cjs`, `gerador/`):** o tradutor dos motores (`lasgen`) usa um núcleo só. O nosso roda dentro dele e divide o trabalho:
+  no Scarlet, de 5min49 para cerca de 1min30. As funções gigantes saem primeiro, e as duas que levavam 9 e 16 minutos no compilador dispensam o
+  otimizador (menos de 1% do tempo de jogo cada). `LAUNCHER_RAM_MB`, lido pela ponte, deixa o motor abrir 13 compiladores em vez de 6 num PC de 16 GB.
+  Se algo sair do esperado, roda o `lasgen` original. Recompilar: `node scripts/build-shim.mjs`.
+- **Fim do preparo:** `startFast` põe a pasta de peças no SSD antes de começar (juntá-las num HD levava 4 minutos; no SSD, segundos), e `drawIcons` desenha
+  os ícones dos botões de Scarlet e Violet enquanto o código compila (eram 3 minutos no fim, com o processador parado).
 - **Preparo único:** 10 a 40 minutos e de 6 a 18 GB por jogo, em `engines/recomp-data/<jogo>/` (até o dobro durante o preparo quando o `.nup` é aberto
   antes). Refeito se a cópia ou o motor mudar. Sword e Shield não têm preparo por comando: a janela do programa fica oculta (`LARECOMP_SETUP_DIR`).
 - **Save:** vale o mais novo entre `saves/<jogo>.sav` e o da pasta do jogo; o outro vai para `saves/backups/launcher/`.
@@ -119,8 +130,15 @@ Programas de código aberto (MIT) que montam o jogo no PC a partir da cópia da 
   Precisam sobrar 10 GB no SSD. No Z-A, a preparação caiu de 133 para 11 segundos.
 - **Programas que se reabrem:** Let's Go, Arceus e Sword/Shield às vezes acham ocupado o endereço de memória de que precisam. `LARECOMP_REEXEC=20` impede
   o processo solto, e o launcher tenta de novo. No Arceus, a "Tela de título" também reabre o programa: o launcher espera o último fechar.
+- **Abertura do Z-A:** ele prepara 4.271 efeitos de vídeo a cada vez e, com menos de 24 GB de memória, joga tudo fora: só serve para encher o cache em
+  disco. Com o cache já feito por este motor e nesta placa (`shaders`, em `recomp.cjs`; marca em `cache/launcher-shaders.txt`), a etapa é pulada. Com o
+  computador recém-ligado, de 29 para 14 segundos; de novo em seguida, de 5 para 3.
+- **Z-A a 60 fps:** num PC intermediário o motor escolhe 30, de quando o jogo ficava em câmera lenta abaixo de 60. Hoje a velocidade não depende dos
+  quadros (59,6 de 60 passos por segundo, medidos). O launcher troca essa escolha uma única vez (`smoother`). Andando pela cidade: 56 em média, com quedas
+  a 41. A resolução dinâmica não muda nada ali: o limite é o processador. Let's Go, Sword, Shield e Arceus começam em 30, porque nos próprios programas
+  o modo de 60 é experimental; dá para trocar no menu.
 - **Quadros extras:** o Let's Go tem gerador próprio; nos outros quem gera é a ponte (`shim/framegen.h` e `framegen.comp`), entre cada dois quadros prontos. Só
-  liga quando a tela mostra o dobro dos quadros do jogo. Fica em `launcher.ini`, ao lado do `larecomp.ini`. Custa meio quadro de atraso nos botões, e em
+  liga quando a tela mostra o dobro dos quadros do jogo. O contador do motor conta só os quadros do jogo; `frame_fps=1` mostra os dois. Fica em `launcher.ini`, ao lado do `larecomp.ini`. Custa meio quadro de atraso nos botões, e em
   giros rápidos de câmera as letras fixas da tela tremem de leve. No 3DS, a opção é do FullDex (30 para 60 quadros).
 - **Diagnóstico:** `engines/recomp-data/<jogo>/logs/launcher.log`. O ZA Recomp não dá suporte a launchers de terceiros: antes de relatar um erro lá,
   repetir abrindo o `lasrecomp.exe` direto.
@@ -141,8 +159,11 @@ a equipe, e LB/RB (Q/E) alternam com os Pokémon da área. ← entra nos cartõe
 - **Configurações dos recompilados** (`recomp-options.cjs`): as opções que cada programa tem, gravadas no `larecomp.ini`. Valem na hora; as que pedem
   reabertura avisam. Trocar botões também é no menu do launcher (`engine-controls.cjs`).
 - **Os menus dos programas não abrem mais** por tecla nem por botão: tudo o que serve ao jogo está no menu do launcher. Só os mods continuam de fora.
-- **Equipe, área, mochila e caixas** (`TeamSide.tsx`, `BagAndBoxes.tsx`, `savetool/Companion.cs`): só para consulta. Lê a memória do jogo ou, no 3DS e no
-  Switch, o último save.
+- **Equipe, área, mochila e caixas** (`TeamSide.tsx`, `BagAndBoxes.tsx`, `savetool/Companion.cs`): lê a memória do jogo ou, no 3DS e no Switch, o último save.
+- **Cheats desligados de início** (`cheats` em `settings.ts`: todos, ou por jogo). Sem permissão, os que estavam ativos ficam guardados em
+  `saves/launcher-cheats.json` e voltam quando ela volta (`cheats.cjs`).
+- **Itens na mochila** (`savetool/Items.cs`): o save é alterado pelo PKHeX, e só os trechos que mudaram vão para a memória do jogo (ordem `patch` da ponte
+  no GBA e no DS; direto na memória no GB). No 3DS e no Switch o jogo fecha, o save é alterado e ele reabre nele. Itens-chave ficam de fora.
 - **Só aparece o que o jogo pode mostrar:** sem a aba de Pokémon da área no 3DS e no Switch, e sem Trapaças onde não há nenhuma.
 - **Limites:** o 3DS não tem trapaças; o Switch não tem estados salvos, avanço rápido, trapaças nem Quick Resume.
 - **Fora por decisão do autor:** Fly e conquistas.
@@ -189,7 +210,7 @@ Em `.claude/agents/`, com nomes de gente da franquia (escolha do autor):
 | Bill | Fecha uma versão e sobe para o GitHub, só quando o autor manda | `scripts/publica-versao.mjs` |
 
 **GitHub:** `BrunoNogPin/Pokemon-Collection-Launcher` (privado, branch `main`). O script recusa repositório público, arquivo proibido em qualquer commit novo,
-arquivo acima de 50 MB e alteração sem commit. As duas pontes em `electron/shim/` são a única exceção à proibição de `.dll`.
+arquivo acima de 50 MB e alteração sem commit. As duas pontes em `electron/shim/` e o `gerador.exe` são a única exceção à proibição de programas prontos.
 
 ## O que já foi testado de verdade
 
@@ -198,20 +219,21 @@ arquivo acima de 50 MB e alteração sem commit. As duas pontes em `electron/shi
 | Yellow, Crystal, Emerald, FireRed, Black, SoulSilver, Platinum, Ultra Sun, Ultra Moon | Abrem, com menu de pausa conferido |
 | Legends: Z-A 2.0.1 com DLC | Abre, com menu, configurações, reinício, save e quadros extras conferidos. Falta uma partida longa |
 | X, Y, Omega Ruby, Alpha Sapphire e os demais de GB a DS | Sem ROM para testar |
-| Scarlet, Violet, Let's Go, Arceus, Sword, Shield | Nunca abertos com cópia real: ponte, opções e quadros extras conferidos só pelo código dos programas. O preparo do Scarlet parou no meio em 25/12/2026 e continua ao abrir o jogo |
+| Scarlet 4.0.0 | Preparado e aberto, com quadros extras e contador conferidos na tela de título (60 → 120 fps). O autor jogou |
+| Legends: Arceus | Preparo inteiro sem erro, em 32 min com o PC ocupado (1.1.1). O código gerado equivale ao do tradutor original nos três módulos conferidos. Ainda não aberto |
+| Violet, Let's Go, Sword, Shield | Nunca abertos com cópia real: ponte, opções e quadros extras conferidos só pelo código dos programas |
 
 Segundo os autores dos programas, Shield nunca foi testado, ninguém terminou Sword e o PL:A Recomp para Windows só foi testado no Wine.
 
 ## O que falta
 
-1. Switch: montar e abrir o Scarlet, depois os outros seis, conferindo menu e configurações.
+1. Switch: abrir o Arceus, depois os outros quatro, conferindo menu e configurações.
 2. Testar o menu de pausa com o controle físico, principalmente o X como START no Emerald e no FireRed.
 3. Testar em batalha as trapaças ainda sem teste, e as da 2ª geração.
 4. Barra de progresso na abertura dos jogos de Switch, para quem só tem HD (proposta, sem aprovação do autor).
 5. Com o card na tela, não há atalho para trocar o save (só em Configurações → Meus jogos).
 6. A linha do tempo tem anos repetidos (dois "2004").
-7. Ficha completa do Pokémon no Bank: quatro prévias em `Ideias de Menus/Bank/`, à espera da escolha do autor.
-8. Revisar datas, sinopses e créditos do catálogo (marcados como não verificados).
+7. Revisar datas, sinopses e créditos do catálogo (marcados como não verificados).
 
 **Pedidos do `Ideia.txt` ainda abertos**
 

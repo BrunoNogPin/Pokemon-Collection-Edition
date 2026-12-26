@@ -22,7 +22,7 @@ export interface PokemonInfo {
   hp?: number | null; maxHp?: number | null; status?: string | null;
   sheet?: MonSheetData | null;
 }
-export interface MoveSlot { name: string; type: number; pp: number; maxPp: number }
+export interface MoveSlot { name: string; type: number; pp: number; maxPp: number; id: number }
 /** Resto da ficha, na leitura das caixas e do Companion. */
 export interface MonSheetData {
   /** PS, Ataque, Defesa, Atq. Esp., Def. Esp. e Velocidade; na 1ª geração são cinco, com um só Especial. */
@@ -35,13 +35,22 @@ export interface MonSheetData {
   metDate: string | null; metPlace: string | null; metLevel: number; hatched: boolean;
   /** Frase de personalidade; o texto não existe em português na biblioteca. */
   trait: number | null; traitText: string | null;
+  /** Geração em que ele está guardado. Ivs e evs seguem a ordem de stats; evKind é o nome do esforço no jogo (EV, AV ou EL). */
+  format: number; ivs: number[]; ivMax: number; evs: number[]; evKind: string;
+  /** Jogo em que foi encontrado; language é o código da franquia (1 japonês, 2 inglês…). hiddenPower e tera são tipos. */
+  game: string | null; language: number; friendship: number | null; hiddenPower: number | null; tera: number | null;
+  ribbons: number; event: boolean; alpha: boolean;
 }
 /** Painel do menu de pausa. live: lido do jogo aberto; senão, do último save. */
 export interface CompanionData {
   live: boolean; playing: boolean; trainer: string; money: number; badges: number | null; location: string | null;
-  party: PokemonInfo[]; bag: { type: string; items: { name: string; count: number }[] }[]; boxes: PokemonBox[];
+  party: PokemonInfo[]; bag: { type: string; items: BagItem[] }[]; boxes: PokemonBox[];
   caught: number[]; seen: number[];
 }
+/** id só vem com os cheats permitidos, nos itens que podem mudar; a lista traz também os que faltam, com 0. */
+export interface BagItem { name: string; count: number; id: number; max: number }
+export interface WantedItem { type: string; id: number; count: number }
+export type GiveResult = { ok: true; changed: number; full: number } | { ok: false; error: string };
 export interface PokemonBox { name: string; size: number; mons: PokemonInfo[] }
 export interface TrainerCard {
   generation: number; trainer: string; trainerId: string; playTime: string; money: number;
@@ -113,15 +122,17 @@ export interface LauncherBridge {
   guide: (request: { language: Language; gameIds: string[]; species: number }) => Promise<Record<string, DexEntry> | null>;
   /** null: o usuário cancelou a escolha do arquivo. */
   importSave: (request: SaveRequest) => Promise<SaveResult | null>;
-  /** unprepared: jogos em que falta o preparo único. */
+  /** unprepared: jogos em que falta instalar o motor ou o preparo único. */
   library: (paths: AppSettings['paths']) => Promise<{ engines: EngineInfo[]; roms: Record<string, string>; unprepared?: string[] }>;
   installEngine: (engineId: string) => Promise<Result>;
-  launchGame: (request: { gameId: string; paths: AppSettings['paths']; language: Language; padLayout: PadLayout; uiSize: number; fullscreen: boolean; quickResume: boolean; fresh: boolean }) => Promise<Result>;
+  launchGame: (request: { gameId: string; paths: AppSettings['paths']; language: Language; padLayout: PadLayout; uiSize: number; fullscreen: boolean; quickResume: boolean; cheats: boolean; fresh: boolean }) => Promise<Result>;
   /** Jogos que voltariam de onde pararam. */
   resumable: (paths: AppSettings['paths']) => Promise<string[]>;
   /** Monta um jogo de 3DS (só na primeira vez); false se já há outro sendo montado. */
-  prepareGame: (request: Omit<SaveRequest, 'language'>) => Promise<boolean>;
+  prepareGame: (request: Omit<SaveRequest, 'language'> & { padLayout: PadLayout; notice: { done: string; failed: string } }) => Promise<boolean>;
   onPrepareProgress: (listener: (progress: PrepareProgress) => void) => () => void;
+  /** Fecharam a janela com um jogo em preparo: a tela pergunta antes. */
+  onAskLeave: (listener: () => void) => () => void;
   onGameClosed: (listener: (info: { engine: string; code: number | null }) => void) => () => void;
 }
 

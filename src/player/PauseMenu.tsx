@@ -4,9 +4,9 @@ import { MonSheet, otherCard, type SheetCard } from '../components/MonSheet';
 import { HintBar, keyNames, type Hint } from '../components/ui';
 import { isTextKey, useI18n, type TextKey } from '../domain/i18n';
 import { buttonName, swapFace, tabStep, type Command, type Device, type PadState } from '../domain/input';
-import type { CompanionData, DexEntry } from '../domain/bridge';
+import type { CompanionData, DexEntry, GiveResult, WantedItem } from '../domain/bridge';
 import type { ControlChange, EngineControls, EngineId, EngineOption, OptionPage } from './bridge';
-import { Bag, Boxes } from './BagAndBoxes';
+import { Bag, Boxes, type BagChanges } from './BagAndBoxes';
 import { n3dsControls } from './engineControls';
 import { GameDex } from './GameDex';
 import { TeamSide, WildDetails, wildHere, type TeamTab } from './TeamSide';
@@ -64,6 +64,9 @@ interface MenuProps {
   /** O jogo informa onde o jogador está? */
   located: boolean;
   cheats: { id: string; on: boolean; note: string }[];
+  /** Cheats permitidos nas Configurações: a mochila também muda. */
+  cheating: boolean;
+  onGive: (items: WantedItem[]) => Promise<GiveResult>;
   onCheat: (id: string) => void;
   onFast: () => void;
   onRestart: () => void;
@@ -89,7 +92,7 @@ const cycle = <T,>(values: readonly T[], current: T, step: number) => values[(va
 
 export function PauseMenu({
   ref, config: given, engine, device, title, canResume, hasState, quickResume, fast, fullscreen = false,
-  dex, guide, companion, located, cheats, onCheat, onChange = () => {}, onFullscreen = () => {}, onFast, onRestart, onSaveState, onLoadState, onClose, onQuit,
+  dex, guide, companion, located, cheats, cheating, onGive, onCheat, onChange = () => {}, onFullscreen = () => {}, onFast, onRestart, onSaveState, onLoadState, onClose, onQuit,
 }: MenuProps) {
   const { t } = useI18n();
   const config = given ?? defaultConfig();
@@ -105,6 +108,7 @@ export function PauseMenu({
   const [mon, setMon] = useState<number | null>(null);
   const [detailed, setDetailed] = useState(false);
   const [card, setCard] = useState<SheetCard>('summary');
+  const [changes, setChanges] = useState<BagChanges>(new Map());
   const [entries, setEntries] = useState<DexEntry[] | null>(null);
   const family = device === 'keyboard' ? 'xbox' : device;
 
@@ -140,8 +144,8 @@ export function PauseMenu({
     const ordered = option.values.every(value => Number.isFinite(Number(value))) ? [...option.values].sort((a, b) => Number(a) - Number(b)) : option.values;
     return { id: option.id, label: isTextKey(label) ? t(label) : option.id, value: shown, change: step => engine?.onOption(option.id, cycle(ordered, option.value, step)) };
   });
-  /** Só nos jogos que têm trapaças. */
-  const cheatsItem = (group = false): MenuItem[] => (cheats.length === 0 ? [] : [{ id: 'cheats', group, icon: 'cheats', label: t('cheats'), value: activeCheats > 0 ? String(activeCheats) : undefined, confirm: () => open('cheats') }]);
+  /** Só com a permissão das Configurações. */
+  const cheatsItem = (group = false): MenuItem[] => (!cheating ? [] : [{ id: 'cheats', group, icon: 'cheats', label: t('cheats'), value: activeCheats > 0 ? String(activeCheats) : undefined, confirm: () => open('cheats') }]);
   const backItem: MenuItem = { id: 'back', label: t('back'), confirm: back };
 
   const pages: Record<ListPage, () => MenuItem[]> = {
@@ -162,6 +166,7 @@ export function PauseMenu({
       { id: 'quit', icon: 'quit', label: t('quitGame'), confirm: () => (canResume ? open('quit') : onQuit()) },
     ],
     cheats: () => [
+      { id: 'cheat-bag', label: t('cheatBag'), disabled: !canResume, confirm: () => open('bag') },
       ...cheats.map(({ id, on }): MenuItem => ({ id, label: t(`cheat_${id}` as TextKey), value: t(on ? 'on' : 'off'), change: () => onCheat(id) })),
       backItem,
     ],
@@ -294,11 +299,11 @@ export function PauseMenu({
   }));
 
   if (page === 'dex' && dex) return <GameDex ref={view} dex={dex} guide={guide} device={device} onBack={back} />;
-  if (page === 'bag') return <Bag ref={view} data={companion} device={device} onBack={back} />;
+  if (page === 'bag') return <Bag ref={view} data={companion} device={device} onBack={back} onGive={onGive} reopens={engine?.id === '3ds' || isSwitch} changes={changes} onChanges={setChanges} />;
   if (page === 'boxes') return <Boxes ref={view} data={companion} device={device} onBack={back} />;
   if (own) return null;
 
-  const cheat = page === 'cheats' ? cheats[index] : undefined;
+  const cheat = page === 'cheats' ? cheats.find(({ id }) => id === items[index]?.id) : undefined;
   // No GBA, um ponto guardado só serve no mesmo formato de imagem: ao mudá-lo, o jogo volta ao último save.
   const format = engine?.id === 'gba' ? engine.options.find(option => option.id === 'widescreen') : undefined;
   const fromSave = format !== undefined && (format.value !== format.saved || items[index]?.id === 'widescreen');
@@ -307,7 +312,7 @@ export function PauseMenu({
   const status = (): string | undefined => {
     if (fromSave) return t('optFromSave');
     if (page === 'controls' && engine?.refused && engine.refused === items[index]?.id) return t('controlTaken');
-    if (page === 'cheats') return cheat?.note ?? t(engine ? 'optReopen' : 'cheatsNote');
+    if (page === 'cheats') return cheat ? cheat.note : engine ? undefined : t('cheatsNote');
     if (page === 'advanced' && !engine?.changed) { const note = engine?.options.find(option => option.id === items[index]?.id)?.note; return `${t('advancedStatus')}${isTextKey(note) ? ` ${t(note)}` : ''}`; }
     if (!isSwitch) return engine?.changed || page === 'gameplay' ? t('optReopen') : undefined;
     if (page === 'main') return device === 'keyboard' ? undefined : t('plusTip', { button: menuButton });

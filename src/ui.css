@@ -140,15 +140,38 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .sheet-exp span { opacity: 0.7; }
 .sheet-exp > i { display: block; height: 1.1rem; margin: 0.5rem 0; overflow: hidden; border: 0.12rem solid #fff; border-radius: 0.3rem; background: rgba(0, 0, 0, 0.5); }
 .sheet-exp > i > i { display: block; height: 100%; background: #3f9bf0; }
-.sheet-stats li { display: grid; grid-template-columns: 11rem 1fr 3.6rem; align-items: center; gap: 1rem; padding: 0.08rem 0; }
+.sheet h4 > span { float: right; display: flex; } .sheet h4 small, .sheet-stats small { width: 4.2rem; font-size: inherit; text-align: right; }
+.sheet-stats small { opacity: 0.8; } .sheet-stats small[data-best="true"] { opacity: 1; font-weight: 700; color: var(--cursor); }
+.sheet-stats li { display: grid; grid-template-columns: 11rem 1fr 3.6rem 4.2rem 4.2rem; align-items: center; gap: 1rem; padding: 0.08rem 0; }
 .sheet-stats i { display: block; height: 0.9rem; overflow: hidden; border-radius: 0.3rem; background: rgba(255, 255, 255, 0.12); }
 .sheet-stats i > i { height: 100%; border-radius: 0; background: #cfd6d6; }
+.sheet-stats li { column-gap: 0; } .sheet-stats li > span { padding-right: 0.8rem; }
+.sheet .stats-note { font-size: 1.2rem; opacity: 0.7; }
 .sheet-stats .is-up i > i { background: #ff8f86; }
 .sheet-stats .is-down i > i { background: #8fc0ff; }
 .sheet-stats b { text-align: right; }
 .sheet-moves li { display: grid; grid-template-columns: 8.4rem 1fr auto; align-items: center; gap: 1rem; margin-top: 0.4rem; padding: 0.45rem 0.8rem; border-radius: 0.45rem; background: rgba(255, 255, 255, 0.09); }
 .sheet-moves .type-badge { padding-inline: 0; text-align: center; }
 .sheet-moves small { font-size: 1.4rem; opacity: 0.85; }
+.sheet-moves p { grid-column: 1 / -1; display: flex; gap: 1.6rem; margin-top: 0.3rem; font-size: 1.3rem; }
+.sheet-moves p > span { opacity: 0.8; } .sheet-moves em { width: 8.4rem; margin-right: -0.6rem; font-style: normal; text-align: center; }
+/* A ficha inteira numa coluna (Bank) */
+.sheet-full { height: 100%; padding: 1rem 1.4rem; font-size: 1.32rem; display: flex; flex-direction: column; justify-content: space-evenly; gap: 0.3rem; text-align: left; }
+.sheet-full > * { flex: none; }
+.sheet-full .sheet-head { display: flex; align-items: center; gap: 1.4rem; }
+.sheet-full .sheet-head .pokemon-icon { width: 7.4rem; height: 6.4rem; transform: none; }
+.sheet-full section { margin-top: 0.5rem; line-height: 1.25; }
+.sheet-full section > p { margin-top: 0.15rem; }
+.sheet-full h4 { margin-bottom: 0.2rem; font-size: 1.2rem; }
+.sheet-full .sheet-moves { display: grid; grid-template-columns: 1fr 1fr; gap: 0.4rem; }
+.sheet-full .sheet-moves li { grid-template-columns: 6.6rem 1fr; gap: 0.2rem 0.6rem; margin: 0; padding: 0.4rem 0.6rem; }
+.sheet-full .sheet-moves li > span:nth-child(2) { grid-row: 1; grid-column: 1 / -1; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sheet-full .sheet-moves .type-badge { font-size: 1.05rem; padding-block: 0.15rem; }
+.sheet-full .sheet-moves small { font-size: 1.2rem; text-align: right; }
+.sheet-full .sheet-moves p { gap: 0.8rem; margin: 0; font-size: 1.15rem; justify-content: space-between; } .sheet-full .sheet-moves em { width: auto; margin: 0; }
+.sheet-full .sheet-exp { margin: 0.4rem 0 0; } .sheet-full .sheet-exp > i { height: 0.8rem; margin: 0.2rem 0; }
+.sheet-full dl { display: grid; grid-template-columns: 1fr 1fr; column-gap: 1.6rem; }
+.sheet-full dl div { padding: 0.28rem 0; } .sheet-full dd { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 :root[data-fit~="medium"] .sheet {
   padding-block: 0.8rem;
   .sheet-head { margin-bottom: 0.3rem; }
@@ -157,3 +180,18 @@ button { font: inherit; color: inherit; cursor: pointer; }
   h4 { margin-bottom: 0.3rem; }
   .sheet-moves li { margin-top: 0.3rem; padding-block: 0.3rem; }
 }
+
+/* Pergunta por cima da tela. */
+.bank-ask { position: fixed; inset: 0; z-index: 5; display: grid; place-items: center; background: rgba(0, 0, 0, 0.6); }
+.bank-ask > div { width: min(52rem, 90%); padding: 2rem; border-radius: 0.95rem; background: var(--panel); text-align: center; line-height: 1.4; }
+.bank-ask .pokemon-icon { width: 13.6rem; }
+.bank-ask ul { margin: 0.9rem 0; padding-left: 1.6rem; list-style: disc; color: var(--pick); text-align: left; }
+.bank-ask p { margin: 0.9rem 0; }
+.bank-note { font-size: 1.3rem; opacity: 0.8; }
+.bank-answers { display: flex; justify-content: center; gap: 1rem; }
+.bank-answers button { padding: 0.8rem 2.4rem; border: 0; border-radius: 0.55rem; background: rgba(255, 255, 255, 0.12); }
+.bank-answers button.is-active { background: var(--pick); color: var(--ink); }
+
+/* Mochila com cheats: o que falta aparece apagado, e as quantidades mudam pelos botões do rodapé. */
+.bag-items .row[data-dim="true"] > * { opacity: 0.5; }
+.bag-items .row.is-active > * { opacity: 1; }

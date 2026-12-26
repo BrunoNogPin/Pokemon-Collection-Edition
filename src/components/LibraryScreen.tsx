@@ -8,7 +8,7 @@ import { PlayAction, type PlayHandle } from './PlayAction';
 import { BankPanel, type PanelHandle } from './BankPanel';
 import { DexPanel } from './DexPanel';
 import { MapPanel } from './MapPanel';
-import { ImportSave, TrainerCard } from './TrainerCard';
+import { ImportSave, TrainerCard, type ImportHandle } from './TrainerCard';
 import type { TrainerCard as Card } from '../domain/bridge';
 import { useEffect, useState, type CSSProperties, type Ref } from 'react';
 import type { Command, Device } from '../domain/input';
@@ -32,6 +32,7 @@ interface LibraryProps {
   onOpenGame: (groupId: string, gameId: string) => void;
   onSelectVersion: (gameId: string) => void;
   playRef: Ref<PlayHandle>;
+  importRef: Ref<ImportHandle>;
   onCommand: (command: Command) => void;
   /** Título do jogo aberto, ou null. */
   onPlaying: (title: string | null) => void;
@@ -73,7 +74,7 @@ function hintKeys(device: Device, view: LibraryView, versions: boolean, inRegion
 }
 
 export function LibraryScreen({
-  selection, reducedMotion, view, device, settings, onViewChange, onSelectGroup, onSelectVersion, onOpenGame, playRef,
+  selection, reducedMotion, view, device, settings, onViewChange, onSelectGroup, onSelectVersion, onOpenGame, playRef, importRef,
   panelRef, cards, resumable, onSettings, onSavesChanged, onPlaying, onCommand,
 }: LibraryProps) {
   const groups = orderedGroups();
@@ -132,7 +133,7 @@ export function LibraryScreen({
             <PlayAction ref={playRef} game={game} logo={art.logo} mascot={art.mascot} device={device} settings={settings} resumable={resumable.includes(game.id)} onSettings={onSettings} onPlaying={onPlaying} />
             {cards?.[game.id]
               ? <TrainerCard card={cards[game.id]} />
-              : cards && window.launcher && <ImportSave key={`import-${game.id}`} gameId={game.id} settings={settings} onSavesChanged={onSavesChanged} />}
+              : cards && window.launcher && <ImportSave ref={importRef} key={`import-${game.id}`} gameId={game.id} device={device} settings={settings} onSavesChanged={onSavesChanged} />}
           </div>
         </section>
       )}

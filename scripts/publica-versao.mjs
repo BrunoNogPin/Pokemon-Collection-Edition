@@ -19,7 +19,7 @@ const FORBIDDEN = [
   /(^|\/)(\.env[^/]*|[^/]*\.keys)$/i,
 ];
 // Exceção autorizada pelo autor em 25/12/2026: as pontes do menu de pausa, geradas do código do projeto (scripts/build-shim.mjs).
-const ALLOWED = new Set(['electron/shim/SDL2.dll', 'electron/shim/SDL3.dll']);
+const ALLOWED = new Set(['electron/shim/SDL2.dll', 'electron/shim/SDL3.dll', 'electron/gerador/gerador.exe']);
 const MAX_MB = 50; // o GitHub avisa a partir daí e recusa acima de 100
 
 /** Endereço do repositório no GitHub ("dono/nome"), pelo remoto origin. */

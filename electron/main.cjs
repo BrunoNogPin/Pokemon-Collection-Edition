@@ -1,4 +1,4 @@
-const { app, BrowserWindow, dialog, ipcMain, shell } = require('electron');
+const { app, BrowserWindow, dialog, ipcMain, Notification, shell } = require('electron');
 const path = require('node:path');
 const fs = require('node:fs');
 const { spawn } = require('node:child_process');
@@ -9,6 +9,7 @@ const { applyPlugAndPlay, applyGbaSettings, adoptGbaSave, adoptDsSave, lendFollo
 const { registerPlayerScheme, servePlayer, registerPlayerChannels, openPlayer } = require('./player.cjs');
 const { readCards, readBoxes, readDex, readGuide, movePokemon, importSave } = require('./trainers.cjs');
 const n3ds = require('./n3ds.cjs');
+const { isPreparing } = require('./prepare.cjs');
 const recomp = require('./recomp.cjs');
 const { installShim } = require('./shim.cjs');
 const { programFolder, collectionFolder } = require('./folders.cjs');
@@ -74,7 +75,12 @@ function createWindow() {
   for (const [name, value] of [['enter-full-screen', true], ['leave-full-screen', false]]) window.on(name, () => { if (!running) setFullscreen(value); });
   // Com um jogo aberto, o launcher só se esconde: ele ainda precisa sincronizar o save e anotar o Quick Resume.
   window.on('close', event => {
-    if (!running || quitting) return;
+    if (quitting) return;
+    if (!running) {
+      // Fechar no meio do preparo o interrompe: a tela pergunta antes.
+      if (isPreparing()) { event.preventDefault(); window.webContents.send('launcher:ask-leave'); }
+      return;
+    }
     event.preventDefault();
     leaving = true;
     window.hide();
@@ -145,7 +151,7 @@ handle('dialog:choose-rom', async (window, request) => {
 
 handle('launcher:library', (_window, paths) => {
   const roms = availableRoms(root, paths);
-  return { engines: listEngines(root), roms, unprepared: unprepared(root, roms) };
+  return { engines: listEngines(root), roms, unprepared: unprepared(root, roms, paths) };
 });
 
 handle('dialog:choose-folder', async window => {
@@ -194,15 +200,28 @@ handle('launcher:install-engine', async (_window, engineId) => {
 });
 
 // Montagem única dos jogos de 3DS e de Switch: demora minutos, então segue em segundo plano e avisa o andamento.
-handle('launcher:prepare-game', (window, request) => {
+handle('launcher:prepare-game', async (window, request) => {
   const gameId = request?.gameId;
-  const report = progress => { if (!window.isDestroyed()) window.webContents.send('launcher:prepare-progress', progress); };
+  const notice = kind => String(request?.notice?.[kind] ?? '').slice(0, 200);
+  const report = progress => {
+    if (window.isDestroyed()) return;
+    window.webContents.send('launcher:prepare-progress', progress);
+    window.setProgressBar(progress.done ? -1 : (progress.percent ?? 0) / 100); // no botão da barra de tarefas
+    if (!progress.done || window.isFocused()) return;
+    // Em outro programa ou jogando: o Windows avisa, e o pop-up espera a pessoa voltar.
+    const text = notice(progress.error ? 'failed' : 'done');
+    if (!text || !Notification.isSupported()) return;
+    const notification = new Notification({ title: text, icon: ICON });
+    notification.on('click', () => { if (!running && !window.isDestroyed()) { window.show(); if (window.isMinimized()) window.restore(); window.focus(); } });
+    notification.show();
+  };
   const isSwitch = Object.hasOwn(recomp.GAMES, gameId);
   if (!isSwitch && !Object.hasOwn(n3ds.TITLES, gameId)) return false;
   const rom = availableRoms(root, request.paths)[gameId];
   const executable = engineExecutable(root, isSwitch ? recomp.GAMES[gameId].engine : 'fulldex');
   if (!rom || !executable) return false;
-  return isSwitch ? recomp.prepare(root, executable, gameId, rom, report) : n3ds.prepare(executable, gameId, rom, report);
+  if (isSwitch && !isPreparing()) await recomp.startFast(root, gameId, switchCache());
+  return isSwitch ? recomp.prepare(root, executable, gameId, rom, request.padLayout, report) : n3ds.prepare(executable, gameId, rom, report);
 });
 
 /** O cache dos jogos de Switch, quando o launcher está num HD. Fica na pasta do launcher no disco do Windows. */
@@ -227,7 +246,7 @@ handle('launcher:launch-game', async (window, request) => {
   const comeBack = () => { if (!leaving && !window.isDestroyed() && !window.isVisible()) { window.showInactive(); matchScreen(); } };
   const finished = (code, stateKept = true) => {
     running = null;
-    overlay?.ended(code);
+    void overlay?.ended(code);
     overlay?.close();
     if (plan.save) recordClose(plan.saves, request.gameId, plan.save, keep && code === 0 && stateKept);
     showGame();
@@ -256,7 +275,7 @@ handle('launcher:launch-game', async (window, request) => {
   const openMenu = async (engine, extra) => {
     if (!plan.save) return;
     const title = catalog.flatMap(group => group.games).find(game => game.id === request.gameId)?.title ?? '';
-    try { overlay = await openOverlay(root, { gameId: request.gameId, engine, rom: plan.rom, save: plan.save, saves: plan.saves, ...extra }, { language: request.language, title, keep, padLayout: request.padLayout, uiSize: request.uiSize, onReady: leave, onLeaving: comeBack, isFullscreen, onFullscreen: setFullscreen }); }
+    try { overlay = await openOverlay(root, { gameId: request.gameId, engine, rom: plan.rom, save: plan.save, saves: plan.saves, ...extra }, { language: request.language, title, keep, cheats: request.cheats === true, padLayout: request.padLayout, uiSize: request.uiSize, onReady: leave, onLeaving: comeBack, isFullscreen, onFullscreen: setFullscreen }); }
     catch (error) { console.error('[menu]', error); }
   };
   try {
@@ -271,8 +290,8 @@ handle('launcher:launch-game', async (window, request) => {
     if (plan.recomp) {
       const options = { engine: plan.engineId, settings: recomp.settingsFile(root, request.gameId) };
       if (installShim('sdl3', path.dirname(plan.executable))) await openMenu('switch', { live: recomp.liveSave(root, request.gameId), options });
-      const open = () => recomp.play(root, plan.executable, { gameId: request.gameId, save: plan.save, fullscreen, padLayout: request.padLayout, env: overlay?.env() }, child => { running = child; }, code => {
-        if (!overlay?.ended(code)) { finished(code); void recomp.speedUp(root, request.gameId, switchCache()); return; }
+      const open = () => recomp.play(root, plan.executable, { gameId: request.gameId, save: plan.save, fullscreen, padLayout: request.padLayout, env: overlay?.env() }, child => { running = child; }, async code => {
+        if (!await overlay?.ended(code)) { finished(code); void recomp.speedUp(root, request.gameId, switchCache()); return; }
         open().catch(error => { console.error('[launch]', error); finished(1); });
       });
       await open();
@@ -281,7 +300,7 @@ handle('launcher:launch-game', async (window, request) => {
     }
     if (plan.n3ds) {
       await openMenu('3ds', { folder: n3ds.gameFolder(plan.executable, request.gameId) });
-      const resumed = await n3ds.play(plan.executable, { ...request, isFullscreen, rom: plan.rom, save: plan.save, resume, env: () => overlay?.env() ?? {}, ended: code => overlay?.ended(code) }, child => { running = child; }, finished);
+      const resumed = await n3ds.play(plan.executable, { ...request, isFullscreen, rom: plan.rom, save: plan.save, resume, env: () => overlay?.env() ?? {}, ended: async code => overlay?.ended(code) }, child => { running = child; }, finished);
       await waitGame();
       return { ok: true, engine: plan.engine, resumed };
     }
@@ -306,8 +325,8 @@ handle('launcher:launch-game', async (window, request) => {
       const child = spawn(plan.executable, plan.args, { cwd: folder, stdio: 'ignore', env: { ...process.env, ...overlay?.env() } });
       running = child;
       await new Promise((resolve, reject) => { child.once('spawn', resolve); child.once('error', reject); });
-      child.once('exit', code => {
-        const next = overlay?.ended(code);
+      child.once('exit', async code => {
+        const next = await overlay?.ended(code);
         if (!next) { finished(code, !fulldex || leftState(root, request.gameId, plan.save, openedAt, resume)); return; }
         open(next === 'same').catch(error => { console.error('[launch]', error); finished(1); });
       });

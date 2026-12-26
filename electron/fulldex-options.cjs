@@ -11,6 +11,7 @@ const ON_OFF = ['0', '1'];
 const SPEEDS = ['1', '2', '3', '4'];
 const LOUDNESS = ['100', '90', '80', '70', '60', '50', '40', '30', '20', '10', '0'];
 /** Configuração do FullDex: chave, página do menu, valores (o primeiro é o padrão) e jogos em que existe. */
+const SINNOH_JOHTO = ['diamond', 'pearl', 'platinum', 'heartgold', 'soulsilver'];
 const UNOVA = ['black', 'white', 'black2', 'white2'];
 const DS_OPTIONS = [
   { id: 'view', page: 'video', values: ['merged', 'hybrid', 'side', 'vertical', 'top', 'bottom'] },
@@ -23,7 +24,8 @@ const DS_OPTIONS = [
   { id: 'busy_detail', page: 'video', values: ON_OFF },
   { id: 'smooth', page: 'video', values: ON_OFF },
   { id: 'screen_filter', page: 'video', values: ['0', '1', '2'] },
-  { id: 'battle_buttons', page: 'video', values: ['sunmoon', 'strip', 'panel', 'corner', 'classic'], games: UNOVA },
+  { id: 'battle_buttons', page: 'video', values: ['strip', 'sunmoon', 'panel', 'corner', 'classic'], games: UNOVA },
+  { id: 'battle_buttons', page: 'video', values: ['strip', 'sunmoon'], games: SINNOH_JOHTO },
   { id: 'zoom', page: 'video', values: ['1', '0'] },
   { id: 'zoom_text', page: 'video', values: ['1', '0'] },
   { id: 'battle_zoom', page: 'video', values: ['0', '1', '2'] },

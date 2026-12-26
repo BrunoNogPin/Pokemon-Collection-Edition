@@ -10,12 +10,14 @@ import { CreditsScreen } from './components/CreditsScreen';
 import type { PlayHandle } from './components/PlayAction';
 import { nextScale, type AppSettings } from './domain/settings';
 import { GameOpen } from './components/GameOpen';
+import { findGame, PreparedAsk, PreparingNote } from './components/Preparing';
+import type { ImportHandle } from './components/TrainerCard';
 import { applyScale } from './domain/fit';
 import { createStickScroller } from './domain/scroll';
 import { Ask, type AskHandle } from './components/Ask';
 import { LanguageContext, translate } from './domain/i18n';
 import { music, playNavigate } from './domain/audio';
-import type { TrainerCard } from './domain/bridge';
+import type { PrepareProgress, TrainerCard } from './domain/bridge';
 
 type Screen = IntroStep | 'start' | 'library';
 
@@ -32,6 +34,7 @@ export default function App() {
   const [device, setDevice] = useState<Device>('keyboard');
   const saveTimer = useRef<number>(0);
   const play = useRef<PlayHandle>(null);
+  const importing = useRef<ImportHandle>(null);
 
   // Aplica a tela cheia salva; mudanças posteriores são aplicadas pela tela de Configurações.
   useEffect(() => {
@@ -94,6 +97,19 @@ export default function App() {
 
   const intro = useRef<IntroHandle>(null);
   const ask = useRef<AskHandle>(null);
+  // Preparo de um jogo: segue em segundo plano, com o andamento à vista em qualquer tela e um aviso no fim.
+  const [preparing, setPreparing] = useState<PrepareProgress | null>(null);
+  const prepared = useRef<AskHandle>(null);
+  const finishedPreparing = !playing && preparing?.done === true;
+  useEffect(() => window.launcher?.onPrepareProgress(setPreparing), []);
+  useEffect(() => window.launcher?.onAskLeave(() => setLeaving(true)), []);
+  const [playNext, setPlayNext] = useState<string | null>(null);
+  useEffect(() => {
+    if (!playNext) return;
+    setPlayNext(null);
+    play.current?.play();
+  }, [playNext]);
+
   const quit = useCallback(() => { saveSettings(settings); void window.launcher?.quit(); }, [settings]);
 
   const handleCommand = useCallback((command: Command) => {
@@ -104,6 +120,7 @@ export default function App() {
       return;
     }
     if (leaving) { ask.current?.command(command); return; }
+    if (finishedPreparing) { prepared.current?.command(command); return; }
     if (creditsOpen) {
       if (command === 'back' || command === 'credits') setCreditsOpen(false);
       // Tela só de leitura: cima e baixo rolam o texto.
@@ -142,11 +159,12 @@ export default function App() {
     if (command === 'back') { setScreen('start'); return; }
     if (command === 'confirm') { play.current?.play(); return; }
     if (command === 'restart') { play.current?.restart(); return; }
+    if (command === 'select' || command === 'nextGame') { importing.current?.pick(); return; }
     if (command === 'left') setSelection(current => moveGroup(current, -1));
     if (command === 'right') setSelection(current => moveGroup(current, 1));
     if (command === 'up') setSelection(current => moveVersion(current, -1));
     if (command === 'down') setSelection(current => moveVersion(current, 1));
-  }, [screen, view, settingsOpen, creditsOpen, leaving, playing]);
+  }, [screen, view, settingsOpen, creditsOpen, leaving, playing, finishedPreparing]);
 
   // Voltando de um jogo: o botão que confirmou "Fechar jogo" não pode valer como Jogar.
   const focusedAt = useRef(-Infinity);
@@ -230,6 +248,15 @@ export default function App() {
     setSelection(current => ({ groupId, versions: { ...current.versions, [groupId]: gameId } }));
     setView('games');
   }, []);
+  const seePrepared = () => {
+    if (!preparing) return;
+    setPreparing(null);
+    setSettingsOpen(false);
+    setCreditsOpen(false);
+    setScreen('library');
+    openGame(findGame(preparing.gameId).groupId, preparing.gameId);
+  };
+  const shownGame = screen === 'library' && view === 'games' && !settingsOpen && !creditsOpen ? selection.versions[selection.groupId] : null;
 
   return (
     <LanguageContext.Provider value={settings.language}>
@@ -255,6 +282,7 @@ export default function App() {
           onSelectVersion={selectVersion}
           onOpenGame={openGame}
           playRef={play}
+          importRef={importing}
           onPlaying={setPlaying}
           onCommand={handleCommand}
         />
@@ -271,8 +299,12 @@ export default function App() {
           onCredits={() => { setSettingsOpen(false); setCreditsOpen(true); }}
         />
       )}
+      {preparing && !preparing.done && !playing && (screen === 'start' || screen === 'library') && shownGame !== preparing.gameId && <PreparingNote progress={preparing} />}
+      {finishedPreparing && (screen === 'start' || screen === 'library') && (
+        <PreparedAsk ref={prepared} progress={preparing} onPlay={() => { seePrepared(); setPlayNext(preparing.gameId); }} onSee={seePrepared} onClose={() => setPreparing(null)} />
+      )}
       {playing && <GameOpen title={playing} />}
-      {leaving && <Ask ref={ask} question={translate(settings.language, 'leaveLauncher')} yes={translate(settings.language, 'leaveNow')} onYes={quit} onNo={() => setLeaving(false)} />}
+      {leaving && <Ask ref={ask} question={translate(settings.language, 'leaveLauncher')} note={preparing && !preparing.done ? translate(settings.language, 'leavePreparing', { game: findGame(preparing.gameId).title }) : undefined} yes={translate(settings.language, 'leaveNow')} onYes={quit} onNo={() => setLeaving(false)} />}
       {creditsOpen && <CreditsScreen device={device} onClose={() => setCreditsOpen(false)} />}
     </div>
     </LanguageContext.Provider>

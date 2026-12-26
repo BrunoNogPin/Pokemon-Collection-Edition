@@ -4,19 +4,12 @@ using PKHeX.Core;
 /** Painel do menu de pausa: equipe, mochila, local e caixas, do jogo aberto (memória) ou do último save. */
 static class Companion
 {
-    public static object Read(string file, string game, string? memory, string? rom)
+    /** all: a mochila traz também os itens que ainda faltam, com 0. */
+    public static object Read(string file, string game, string? memory, string? rom, bool all)
     {
-        var data = File.Exists(file) ? Reader.ReadShared(file) : [];
-        var ram = memory is not null && File.Exists(memory) ? File.ReadAllBytes(memory) : [];
-        var stored = data.Length == 0 ? null : SaveUtil.GetSaveFile(data.ToArray(), file);
-        if (stored is null || string.IsNullOrWhiteSpace(stored.OT)) return new Failure("NO_SAVE", file);
-        var (save, live, place) = (stored, false, (int?)null);
-        try
-        {
-            if (Overlay(stored, data, file, game, ram, rom) is { } current && Sane(current.Save, stored)) (save, place, live) = (current.Save, current.Place, true);
-        }
-        catch (Exception error) { Console.Error.WriteLine($"companion: {error}"); }
-        if (!live) place = Try(() => Stored(stored, data, game, rom));
+        if (Load(file, out var data) is not { } stored) return new Failure("NO_SAVE", file);
+        var current = Live(stored, data, file, game, memory, rom);
+        var (save, live, place) = (current?.Save ?? stored, current is not null, current is not null ? current.Place : Try(() => Stored(stored, data, game, rom)));
 
         var version = Version(game);
         var location = place is > 0 || (place == 0 && save.Generation == 3) ? GameInfo.GetLocationName(false, (ushort)place, (byte)save.Generation, (byte)save.Generation, version) : null;
@@ -30,7 +23,22 @@ static class Companion
             save.GetBoxData(box).Select((pk, i) => Reader.Describe(pk, i, true)).OfType<Mon>().ToArray())).Where(box => box.Mons.Length > 0).ToArray();
         ushort[] Species(Func<ushort, bool> has) => Enumerable.Range(1, save.MaxSpeciesID).Select(id => (ushort)id).Where(has).ToArray();
         return new CompanionView(live, live && place is not null, save.OT, save.Money, Reader.Badges(save), string.IsNullOrWhiteSpace(location) || location.StartsWith('(') ? null : location,
-            party, Pouches(save, version), boxes, Species(save.GetCaught), Species(save.GetSeen));
+            party, Items.Pouches(save, version, all), boxes, Species(save.GetCaught), Species(save.GetSeen));
+    }
+
+    public static SaveFile? Load(string file, out byte[] data)
+    {
+        data = File.Exists(file) ? Reader.ReadShared(file) : [];
+        var stored = data.Length == 0 ? null : SaveUtil.GetSaveFile(data.ToArray(), file);
+        return stored is null || string.IsNullOrWhiteSpace(stored.OT) ? null : stored;
+    }
+
+    /** O save como está na memória do jogo aberto, ou null. */
+    public static Current? Live(SaveFile stored, byte[] data, string file, string game, string? memory, string? rom)
+    {
+        var ram = memory is not null && File.Exists(memory) ? File.ReadAllBytes(memory) : [];
+        try { return Overlay(stored, data, file, game, ram, rom) is { } current && Sane(current.Save, stored) ? current : null; }
+        catch (Exception error) { Console.Error.WriteLine($"companion: {error}"); return null; }
     }
 
     static T? Try<T>(Func<T?> read) { try { return read(); } catch (Exception error) { Console.Error.WriteLine($"companion: {error.Message}"); return default; } }
@@ -52,14 +60,6 @@ static class Companion
         _ => GameVersion.Any,
     };
 
-    static Pouch[] Pouches(SaveFile save, GameVersion version)
-    {
-        var names = GameInfo.Strings.GetItemStrings(save.Context, version);
-        return save.Inventory.Pouches.Where(pouch => pouch.Type is not InventoryType.PCItems and not InventoryType.FreeSpace)
-            .Select(pouch => new Pouch(pouch.Type.ToString(), pouch.Items.Where(item => item is { Index: > 0, Count: > 0 } && item.Index < names.Length)
-                .Select(item => new BagItem(names[item.Index], item.Count)).ToArray())).Where(pouch => pouch.Items.Length > 0).ToArray();
-    }
-
     static string? Condition(int status) => status switch
     {
         0 => null,
@@ -71,7 +71,23 @@ static class Companion
         _ => null,
     };
 
-    record Current(SaveFile Save, int? Place);
+    /** Trecho a gravar de volta na memória do jogo: área (na ordem em que a ponte as copiou), posição nela e bytes. */
+    public record Patch(int Region, int Offset, byte[] Bytes);
+    /** Changes: o que mudou no save, como trechos da memória; chamado depois de alterar Save. */
+    public record Current(SaveFile Save, int? Place, Func<IEnumerable<Patch>> Changes);
+
+    /** Trechos diferentes entre duas versões do mesmo bloco, que na memória começa em offset. */
+    static IEnumerable<Patch> Differences(int region, int offset, byte[] before, ReadOnlyMemory<byte> after)
+    {
+        for (var at = 0; at < before.Length; at++)
+        {
+            if (before[at] == after.Span[at]) continue;
+            var end = at + 1;
+            while (end < before.Length && before[end] != after.Span[end]) end++;
+            yield return new Patch(region, offset + at, after[at..end].ToArray());
+            at = end;
+        }
+    }
 
     static Current? Overlay(SaveFile stored, byte[] data, string file, string game, byte[] ram, string? rom) => ram.Length == 0 ? null : stored switch
     {
@@ -90,16 +106,17 @@ static class Companion
     };
 
     /** Áreas gravadas pela ponte: tamanho (4 bytes) e conteúdo. */
-    static IEnumerable<ReadOnlyMemory<byte>> Regions(byte[] ram)
+    static IEnumerable<Region> Regions(byte[] ram)
     {
-        for (var at = 0; at + 4 <= ram.Length;)
+        for (int at = 0, index = 0; at + 4 <= ram.Length; index++)
         {
             var size = BinaryPrimitives.ReadInt32LittleEndian(ram.AsSpan(at));
             if (size <= 0 || at + 4 + size > ram.Length) yield break;
-            yield return ram.AsMemory(at + 4, size);
+            yield return new Region(index, ram.AsMemory(at + 4, size));
             at += 4 + size;
         }
     }
+    record Region(int Index, ReadOnlyMemory<byte> Bytes);
 
     // ---- Game Boy: o save guarda cópias de trechos da memória (pokered, pokeyellow, pokegold e pokecrystal, da pret) ----
     record Copy(int Memory, int Saved, int Length);
@@ -118,7 +135,13 @@ static class Companion
         if (copies.Length == 0 || ram.Length < 0x2000) return null;
         var merged = data.ToArray();
         foreach (var copy in copies) ram.AsSpan(copy.Memory - 0xC000, copy.Length).CopyTo(merged.AsSpan(copy.Saved));
-        return SaveUtil.GetSaveFile(merged, file) is { } save ? new Current(save, Try(() => GameBoyPlace(merged, game, rom))) : null;
+        if (SaveUtil.GetSaveFile(merged, file) is not { } save) return null;
+        var before = save.Write().ToArray();
+        return new Current(save, Try(() => GameBoyPlace(merged, game, rom)), () =>
+        {
+            var after = save.Write();
+            return copies.SelectMany(copy => Differences(0, copy.Memory - 0xC000, before[copy.Saved..(copy.Saved + copy.Length)], after.Slice(copy.Saved, copy.Length))).ToArray();
+        });
     }
 
     static int? GameBoyPlace(byte[] data, string game, string? rom)
@@ -175,13 +198,14 @@ static class Companion
         _ => null,
     };
 
-    static Current? Advance(SAV3 stored, string game, IEnumerable<ReadOnlyMemory<byte>> regions)
+    static Current? Advance(SAV3 stored, string game, IEnumerable<Region> regions)
     {
         if (AdvanceAddresses(game) is not { } map) return null;
-        foreach (var region in regions)
+        foreach (var (index, region) in regions)
         {
             if (region.Length < 0x48000) continue;
-            ReadOnlySpan<byte> At(uint address, int length) => region.Span.Slice((int)(address >> 24 == 2 ? address - 0x02000000 : address - 0x03000000 + 0x40000), length);
+            int Offset(uint address) => (int)(address >> 24 == 2 ? address - 0x02000000 : address - 0x03000000 + 0x40000);
+            ReadOnlySpan<byte> At(uint address, int length) => region.Span.Slice(Offset(address), length);
             uint Word(uint address) => BinaryPrimitives.ReadUInt32LittleEndian(At(address, 4));
             var (large, small) = map.Direct ? (map.Large, map.Small) : (Word(map.Large), Word(map.Small));
             var save = (SAV3)stored.Clone();
@@ -193,7 +217,9 @@ static class Companion
             At(small, save.Small.Length).CopyTo(save.Small);
             save.PartyData = Enumerable.Range(0, count).Select(i => save.GetPartySlot(At(map.Party + (uint)i * 100, 100).ToArray())).ToList();
             // Na tela de título ainda não há mapa: o ponteiro do cabeçalho (que aponta para a ROM) está vazio.
-            return new Current(save, Word(map.Header) >> 24 == 8 ? At(map.Header + 0x14, 1)[0] : null);
+            var (bigger, smaller) = (save.Large.ToArray(), save.Small.ToArray());
+            return new Current(save, Word(map.Header) >> 24 == 8 ? At(map.Header + 0x14, 1)[0] : null,
+                () => Differences(index, Offset(large), bigger, save.Large.ToArray()).Concat(Differences(index, Offset(small), smaller, save.Small.ToArray())));
         }
         return null;
     }
@@ -233,10 +259,10 @@ static class Companion
         }
     }
 
-    static Current? Sinnoh(SAV4 stored, string game, IEnumerable<ReadOnlyMemory<byte>> regions)
+    static Current? Sinnoh(SAV4 stored, string game, IEnumerable<Region> regions)
     {
         if (DualAddresses(game) is not { } map) return null;
-        foreach (var region in regions.OrderByDescending(region => region.Length))
+        foreach (var (index, region) in regions.OrderByDescending(region => region.Bytes.Length))
         {
             var main = new Main(region);
             var at = main.Save(map, false);
@@ -245,16 +271,17 @@ static class Companion
             main.At(at, save.General.Length).CopyTo(save.General);
             int? place = null;
             if (map.Field != 0 && main.Word(main.Word(main.Word(map.Field) + map.Location)) is var zone and > 0 and < 1000) place = main.At(map.Headers + zone * 24 + 18, 1)[0];
-            return new Current(save, place);
+            var before = save.General.ToArray();
+            return new Current(save, place, () => Differences(index, (int)(at - 0x02000000), before, save.General.ToArray()));
         }
         return null;
     }
 
-    static Current? Unova(SAV5 stored, string game, IEnumerable<ReadOnlyMemory<byte>> regions, string? rom)
+    static Current? Unova(SAV5 stored, string game, IEnumerable<Region> regions, string? rom)
     {
         const int size = 0x23E00; // todos os blocos do jogo, menos a tabela de verificação
         if (DualAddresses(game) is not { } map) return null;
-        foreach (var region in regions.OrderByDescending(region => region.Length))
+        foreach (var (index, region) in regions.OrderByDescending(region => region.Bytes.Length))
         {
             var main = new Main(region);
             var at = main.Save(map, true);
@@ -262,7 +289,8 @@ static class Companion
             var save = (SAV5)stored.Clone();
             main.At(at, size).CopyTo(save.Data);
             var zone = main.Word(main.Word(main.Word(map.System) + 0x1C) + 0x114) & 0xFFFF;
-            return new Current(save, Try(() => UnovaPlace(rom, zone is > 0 and < 2048 ? (int)zone : save.PlayerPosition.M)));
+            var before = save.Data[..size].ToArray();
+            return new Current(save, Try(() => UnovaPlace(rom, zone is > 0 and < 2048 ? (int)zone : save.PlayerPosition.M)), () => Differences(index, (int)(at - 0x02000000), before, save.Data[..size].ToArray()));
         }
         return null;
     }

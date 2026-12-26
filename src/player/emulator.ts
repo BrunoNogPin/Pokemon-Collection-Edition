@@ -134,6 +134,7 @@ export class Emulator {
 
   /** Cópia da memória do jogo, se já foi localizada. */
   wram() { return this.memory?.copy() ?? null; }
+  writeMemory(changes: { offset: number; bytes: Uint8Array }[]) { this.memory?.write(changes); }
   dex() { return readDex(this.gameId, this.memory, this.written); }
 
   /** Chamado a cada quadro com os cheats ligados. */

@@ -53,6 +53,8 @@ describe('configurações dos jogos de Switch', () => {
     expect(existsSync(settings)).toBe(false);
     expect(readFileSync(path.join(root, 'launcher.ini'), 'utf8')).toBe('frame_gen=2\n');
     expect(find('zarecomp', 'frame_gen').value).toBe('2');
+    writeOptions({ engine: 'zarecomp', settings }, { frame_fps: '1' });
+    expect(readFileSync(path.join(root, 'launcher.ini'), 'utf8')).toBe('frame_gen=2\nframe_fps=1\n');
     expect(find('swsh', 'frame_gen').values).toEqual(['0', '2']);
     writeOptions({ engine: 'letsgo', settings }, { frame_gen: '3' }); // Let's Go tem o gerador dele
     expect(readFileSync(settings, 'utf8')).toBe('frame_gen = 3\n');

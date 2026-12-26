@@ -1,5 +1,20 @@
 # Versões do launcher
 
+## 0.5.0 (26/12/2026)
+
+- Jogos de Switch ficam prontos em bem menos tempo: o Scarlet foi de mais de meia hora para cerca de 12 minutos no computador de teste.
+- Legends: Z-A abre na metade do tempo e roda a 60 quadros por segundo, em vez de 30. Dá para voltar a 30 no menu de pausa.
+- Durante o preparo, o andamento fica no alto de qualquer tela, com o aviso para não fechar. Quando termina, uma janela avisa e oferece jogar.
+- Contador novo nos quadros extras: mostra os do jogo e os que chegam à tela (30 → 60).
+- Cheats vêm desligados. Ligam para todos em Configurações ou só para um jogo, na página dele.
+- Com os cheats ligados, dá para adicionar itens na mochila, de um em um ou até o máximo.
+- Bank: a ficha do Pokémon agora fica inteira na coluna do meio, com golpes, IVs, EVs, jogo de origem e onde foi encontrado.
+- "Usar um save que já tenho" ganhou tecla: S no teclado, View no controle.
+- Batalha nos jogos de DS com os botões do próprio jogo, e a sexta Poké Bola do Black e do White não fica mais cortada.
+- Corrigido: no Emerald e no FireRed, o Pokémon seguidor passava por baixo do treinador ao andar para cima.
+- As capas dos Pokémon voltaram à arte de antes.
+- README completo, com pastas, tipos de arquivo e funções.
+
 ## 0.4.0 (26/12/2026)
 
 - O launcher virou um programa de verdade: uma pasta com o `.exe`, sem precisar de Node.js nem do iniciar.bat.

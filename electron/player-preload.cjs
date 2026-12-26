@@ -7,6 +7,7 @@ contextBridge.exposeInMainWorld('player', {
   writeState: data => ipcRenderer.invoke('player:write-state', data),
   writeResume: data => ipcRenderer.invoke('player:write-resume', data),
   companion: wram => ipcRenderer.invoke('player:companion', wram),
+  give: (wram, items) => ipcRenderer.invoke('player:give', { wram, items }),
   guide: () => ipcRenderer.invoke('player:guide'),
   setFullscreen: value => ipcRenderer.invoke('player:fullscreen', value),
   onFullscreen: listener => {

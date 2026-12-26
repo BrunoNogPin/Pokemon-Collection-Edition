@@ -9,7 +9,8 @@ const fulldexOptions = require('./fulldex-options.cjs');
 const recompOptions = require('./recomp-options.cjs');
 const engineControls = require('./engine-controls.cjs');
 const { manualStates } = require('./states.cjs');
-const { readCompanion, readGuide } = require('./trainers.cjs');
+const { applyPermission } = require('./cheats.cjs');
+const { giveItems, readCompanion, readGuide, wantedItems } = require('./trainers.cjs');
 
 const ICON = path.join(__dirname, 'icon.ico');
 /** Identidade do launcher no Windows; os jogos usam a mesma e ficam no mesmo botão da barra de tarefas. */
@@ -54,20 +55,25 @@ function writeAutomatic({ file, format }, data) {
 /**
  * Prepara o menu de um jogo. game: { gameId, engine ('ds' | 'gba' | '3ds'), rom, save, saves, folder }; nos de Switch,
  * engine é 'switch', live é o save que o jogo está usando e options é { engine, settings } do recomp-options.cjs.
- * keep: o Quick Resume está ligado.
+ * keep: o Quick Resume está ligado. cheats: a pessoa permitiu cheats neste jogo.
  * onReady: o jogo já aparece. onLeaving: ele vai fechar.
  * isFullscreen e onFullscreen: a tela cheia, que é uma só para o launcher e os jogos.
  */
-async function openOverlay(root, game, { language, title, keep, padLayout, uiSize, onReady, onLeaving, isFullscreen, onFullscreen }) {
+async function openOverlay(root, game, { language, title, keep, cheats, padLayout, uiSize, onReady, onLeaving, isFullscreen, onFullscreen }) {
   const isSwitch = game.engine === 'switch';
   // Switch: as mudanças valem na hora, e não há estados do launcher.
   const { readOptions, writeOptions, readVolume, writeVolume } = isSwitch ? recompOptions : fulldexOptions;
   const { readCheats, writeCheats } = isSwitch ? recompOptions : fulldexOptions;
+  try { applyPermission(game, { readCheats, writeCheats }, cheats); } catch (error) { console.error('[menu] cheats', error); }
+  /** GBA e DS: a mochila muda na memória do jogo aberto. No 3DS e no Switch, no save, com o jogo fechado. */
+  const inMemory = game.engine === 'gba' || game.engine === 'ds';
   const controlled = { ...game, padLayout };
   const source = isSwitch ? game.options : game;
   const memory = path.join(os.tmpdir(), `launcher-ram-${process.pid}.bin`);
-  const pending = { options: {}, cheats: null, controls: null };
+  const pending = { options: {}, cheats: null, controls: null, items: null };
+  let giving = Promise.resolve(); // o jogo não anda enquanto os itens não chegam
   const state = { fast: false, volume: readVolume(source), reopening: false, guide: null, closed: false, saving: false, stopped: false, fresh: false, unkept: false, warned: false, point: null, shown: false, toggling: false };
+  const bagFile = game.live ?? game.save;
   const slot = isSwitch ? '' : path.join(game.folder, 'states', `${game.gameId}.ss`);
   let automatic = null; // o arquivo do Quick Resume no GBA e o formato de imagem em que ele vale
   let timer = null; // o prazo em andamento: esconder o menu ou desistir de esperar o jogo fechar
@@ -91,7 +97,7 @@ async function openOverlay(root, game, { language, title, keep, padLayout, uiSiz
   const newestState = () => Math.max(0, ...states().map(file => fs.statSync(file, { throwIfNoEntry: false })?.mtimeMs ?? 0));
   // O que já foi escolhido e ainda não foi gravado aparece como escolhido.
   const optionsNow = () => readOptions(source).map(option => ({ ...option, saved: option.value, value: pending.options[option.id] ?? option.value }));
-  const cheatsNow = () => readCheats(game).map(cheat => ({ ...cheat, on: pending.cheats ? pending.cheats.includes(cheat.id) : cheat.on }));
+  const cheatsNow = () => (cheats ? readCheats(game) : []).map(cheat => ({ ...cheat, on: pending.cheats ? pending.cheats.includes(cheat.id) : cheat.on }));
 
   const controlsNow = () => pending.controls ?? engineControls.readControls(controlled);
   /** Tecla que faz a ação agora, no jogo aberto. */
@@ -261,6 +267,7 @@ async function openOverlay(root, game, { language, title, keep, padLayout, uiSiz
       else pending.options[id] = value;
     },
     cheats: active => {
+      if (!cheats) return;
       const list = Array.isArray(active) ? active.filter(id => typeof id === 'string') : [];
       if (isSwitch) { writeCheats(game, list); link.send('reload'); } else pending.cheats = list;
     },
@@ -277,6 +284,7 @@ async function openOverlay(root, game, { language, title, keep, padLayout, uiSiz
         SDL_GAMECONTROLLER_USE_BUTTON_LABELS: '0', ...engineControls.controlsEnv(controlled), LAUNCHER_ZOOM: game.engine === 'gba' && readOptions(source).find(option => option.id === 'zoom')?.value === '0' ? '0' : '1' };
     },
     act: async (name, value) => {
+      await giving;
       if (state.saving || !Object.hasOwn(actions, name)) return;
       try { await actions[name](value); } catch (error) {
         // Nenhuma falha pode deixar a pessoa presa no menu, com o jogo parado.
@@ -289,15 +297,41 @@ async function openOverlay(root, game, { language, title, keep, padLayout, uiSiz
     },
     companion: async () => {
       // O 3DS e o Switch guardam tudo de outro jeito na memória: lá vale o último save.
-      const read = game.engine !== '3ds' && !isSwitch && Number((await link.ask(`ram ${memory}`, 'ram'))?.[0]) > 0;
-      try { return await readCompanion(root, { gameId: game.gameId, language, file: game.live ?? game.save, rom: isSwitch ? undefined : game.rom, memory: read ? memory : null }); }
+      const read = inMemory && Number((await link.ask(`ram ${memory}`, 'ram'))?.[0]) > 0;
+      try { return await readCompanion(root, { gameId: game.gameId, language, file: bagFile, rom: isSwitch ? undefined : game.rom, memory: read ? memory : null, all: cheats }); }
       finally { fs.rmSync(memory, { force: true }); }
+    },
+    /** Cheat: muda quantidades da mochila. No 3DS e no Switch, fecha o jogo e o reabre do último save, já com elas. */
+    give: list => {
+      const items = wantedItems(list);
+      if (!cheats || !items || state.saving || state.reopening || state.closed) return { ok: false, error: 'BAD_REQUEST' };
+      if (!inMemory) {
+        pending.items = items;
+        state.fresh = true;
+        state.reopening = true;
+        tell('overlay:busy', 'optApplying');
+        void quit();
+        return { ok: true, changed: items.length, full: 0 };
+      }
+      const change = async () => {
+        const patch = `${memory}.patch`;
+        try {
+          if (!(Number((await link.ask(`ram ${memory}`, 'ram'))?.[0]) > 0)) return { ok: false, error: 'NOT_LIVE' };
+          const result = await giveItems({ gameId: game.gameId, file: game.save, rom: game.rom, memory, patch, items });
+          if (!result.ok || !fs.statSync(patch).size) return result;
+          return (await link.ask(`patch ${patch}`, 'patched'))?.[0] === '1' ? result : { ok: false, error: 'UNEXPECTED' };
+        } catch (error) { console.error('[menu] itens', error); return { ok: false, error: 'UNEXPECTED' }; }
+        finally { for (const file of [memory, patch]) fs.rmSync(file, { force: true }); }
+      };
+      const result = giving.then(change);
+      giving = result;
+      return result;
     },
     guide: () => (state.guide ??= readGuide(root, { language, gameIds: [game.gameId] })),
     connected: link.connected,
-    info: { title, gameId: game.gameId, engine: game.engine, language, padLayout, uiSize },
+    info: { title, cheats: cheats === true, gameId: game.gameId, engine: game.engine, language, padLayout, uiSize },
     /** O jogo fechou. Se é para reabri-lo, com as mudanças já gravadas, devolve 'same' (no mesmo ponto) ou 'fresh' (do início). */
-    ended: code => {
+    ended: async code => {
       const next = code !== 0 ? null : state.fresh ? 'fresh' : state.reopening ? 'same' : null;
       state.reopening = false;
       state.fresh = false;
@@ -305,6 +339,12 @@ async function openOverlay(root, game, { language, title, keep, padLayout, uiSiz
       if (state.point && code === 0) writeAutomatic(automatic, state.point);
       state.point = null;
       if (!next) hide(); // reabrindo, a tela de espera cobre a área de trabalho até o jogo voltar
+      const items = pending.items;
+      pending.items = null;
+      if (items && code === 0) {
+        const result = await giveItems({ gameId: game.gameId, file: bagFile, items });
+        if (!result.ok) console.error('[menu] itens', result.error);
+      }
       if (code !== 0 || !changed()) return next;
       try {
         writeOptions(source, pending.options);
@@ -344,6 +384,7 @@ function registerOverlayChannels() {
   handle('overlay:act', (session, payload) => { session.act(payload?.name, payload?.value); });
   handle('overlay:companion', session => session.companion());
   handle('overlay:guide', session => session.guide());
+  handle('overlay:give', (session, items) => session.give(items));
 }
 
 module.exports = { APP_ID, ICON, openOverlay, registerOverlayChannels };

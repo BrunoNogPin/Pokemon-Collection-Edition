@@ -4,6 +4,7 @@
 //   - Start, Esc, F1 e o botão Guia abrem o menu do launcher, com o jogo parado. Segurar Start manda o "+" do jogo;
 //   - "reload" faz o programa reler o larecomp.ini, para as mudanças do menu valerem na hora;
 //   - LAUNCHER_FRAMES=<arquivo>: quadros extras, desenhados pela ponte (framegen.h);
+//   - LAUNCHER_RAM_MB=<n>: a memória que o programa enxerga. No preparo, ele abre menos compiladores do que o PC aguenta;
 //   - a tela inicial do próprio programa nunca aparece: voltar a ela fecha o jogo e devolve a pessoa ao launcher.
 #include "common.h"
 
@@ -38,6 +39,7 @@ static void (*release_keys)(void);
 static uint8_t (*pause_stream)(void *);
 static uint8_t (*resume_stream)(void *);
 static uint8_t (*set_hint)(const char *, const char *);
+static int (*real_ram)(void);
 static uint32_t (*key_from_scancode)(int32_t, uint16_t, uint8_t);
 
 static uint64_t (*game_frames)(void);
@@ -136,7 +138,7 @@ static int command(const char *line) {
     if (!strcmp(line, "resume")) return 1;
     if (!strcmp(line, "menu")) { menu_wanted = 1; menu_after = 0; }
     else if (!strcmp(line, "quit")) { quitting = 1; return 1; }
-    else if (!strcmp(line, "frames")) tell("frames %d %u %u %u %.1f %.0f", fg.ready, fg.given, fg.drawn, fg.missed, fg.period, fg.refresh); // para os testes
+    else if (!strcmp(line, "frames")) tell("frames %d %u %u %u %.1f %.0f %.0f %.0f", fg.ready, fg.given, fg.drawn, fg.missed, fg.period, fg.refresh, fg.game_rate, fg.screen_rate); // para os testes
     else if (!strcmp(line, "reload")) tell("reloaded %d", reload_settings());
     else if (sscanf(line, "tap %d %d", &scan, &wait) == 2) { add_step(scan, 1, wait); add_step(scan, 0, 90); }
     return 0;
@@ -203,6 +205,12 @@ __declspec(dllexport) uint8_t SDL_GetGamepadButton(void *pad, int button) {
     for (int i = 0; i < MAX_PADS && pads[i] != pad; i++) if (!pads[i]) { pads[i] = pad; break; }
     if (linked() && !in_native_menu() && (button == PAD_GUIDE || (button == PAD_START && !start_passed))) return 0;
     return real_button(pad, button);
+}
+
+__declspec(dllexport) int SDL_GetSystemRAM(void) {
+    char value[16];
+    DWORD size = GetEnvironmentVariableA("LAUNCHER_RAM_MB", value, sizeof value);
+    return size && size < sizeof value ? atoi(value) : real_ram();
 }
 
 /** O que a ponte tem a entregar antes dos eventos de verdade. */
@@ -303,6 +311,7 @@ BOOL WINAPI DllMain(HINSTANCE self, DWORD reason, LPVOID reserved) {
     REAL(pause_stream, "SDL_PauseAudioStreamDevice");
     REAL(resume_stream, "SDL_ResumeAudioStreamDevice");
     REAL(set_hint, "SDL_SetHint");
+    REAL(real_ram, "SDL_GetSystemRAM");
     REAL(key_from_scancode, "SDL_GetKeyFromScancode");
     game_frames = (void *)GetProcAddress(program, "renderer_present_count");
     native_menu = (void *)GetProcAddress(program, "menu_is_open");
@@ -312,5 +321,5 @@ BOOL WINAPI DllMain(HINSTANCE self, DWORD reason, LPVOID reserved) {
     link_launcher();
     join_launcher();
     if (linked()) fg_install();
-    return real_wait && real_poll && real_button && real_window && real_show && real_stream && real_destroy && pause_stream && resume_stream && key_from_scancode && release_keys;
+    return real_wait && real_poll && real_button && real_window && real_show && real_stream && real_destroy && pause_stream && resume_stream && key_from_scancode && release_keys && real_ram;
 }

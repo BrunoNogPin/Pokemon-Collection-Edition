@@ -68,9 +68,19 @@ function fileProblem(gameId, file, paths) {
   return 'SWITCH_NEEDS_OPEN_COPY';
 }
 
-/** Jogos recompilados que ainda vão passar pelo preparo. */
-function unprepared(root, roms) {
-  return Object.keys(recomp.GAMES).filter(id => roms[id] && switchGamesIn(roms[id]).includes(id) && !recomp.isPrepared(root, id, roms[id]));
+/** O emulador que a pessoa escolheu para o jogo, no lugar do motor do launcher (GB, GBC e GBA usam o mesmo campo). */
+const chosenEmulator = (gameId, paths) => {
+  const platform = platformOf(gameId);
+  return text(paths?.emulators?.[platform === 'gb' || platform === 'gbc' ? 'gba' : platform]).trim();
+};
+
+/** Jogos em que falta algo que o botão Jogar resolve: instalar o motor ou o preparo dos recompilados. */
+function unprepared(root, roms, paths) {
+  return Object.keys(roms).filter(id => {
+    if (id in recomp.GAMES) return switchGamesIn(roms[id]).includes(id) && !recomp.isPrepared(root, id, roms[id]);
+    const engine = engineFor(id);
+    return engine && !chosenEmulator(id, paths) && !engineExecutable(root, engine);
+  });
 }
 
 function savesDirectory(root, paths) {
@@ -129,9 +139,7 @@ function planLaunch(root, request) {
 
   const saves = savesDirectory(root, paths);
   const save = saveFile(root, paths, gameId, rom);
-  // Emulador escolhido pelo usuário substitui o motor do launcher (GB, GBC e GBA usam o mesmo campo).
-  const slot = platform === 'gb' || platform === 'gbc' ? 'gba' : platform;
-  const custom = text(paths?.emulators?.[slot]).trim();
+  const custom = chosenEmulator(gameId, paths);
   // Cópia aberta de Switch (.nup ou pasta extraída): só o recompilado a entende, com ou sem emulador escolhido.
   const open = platform === 'switch' && !SWITCH_EXTENSIONS.includes(path.extname(rom).toLowerCase());
   if (custom && !open) {

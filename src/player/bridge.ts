@@ -1,4 +1,4 @@
-import type { CompanionData, DexEntry } from '../domain/bridge';
+import type { CompanionData, DexEntry, GiveResult, WantedItem } from '../domain/bridge';
 import type { TextKey } from '../domain/i18n';
 import type { Language, PadLayout } from '../domain/settings';
 
@@ -15,6 +15,8 @@ export interface GameData {
   state: Uint8Array<ArrayBuffer> | null;
   /** Guardar um estado ao fechar, e o que foi guardado da última vez. */
   quickResume: boolean;
+  /** Cheats permitidos nas Configurações. */
+  cheats: boolean;
   resume: Uint8Array<ArrayBuffer> | null;
 }
 
@@ -28,6 +30,8 @@ export interface PlayerBridge {
   guide: () => Promise<DexEntry[] | null>;
   /** Equipe, mochila, local e caixas; sem a memória do jogo, do último save. */
   companion: (wram: Uint8Array | null) => Promise<CompanionData | null>;
+  /** Cheat: muda a mochila. changes: o que gravar na memória do jogo. */
+  give: (wram: Uint8Array, items: WantedItem[]) => Promise<GiveResult & { changes?: { offset: number; bytes: Uint8Array }[] }>;
   setFullscreen: (value: boolean) => Promise<void>;
   /** A janela entrou ou saiu da tela cheia. */
   onFullscreen: (listener: (value: boolean) => void) => () => void;
@@ -38,7 +42,7 @@ export interface PlayerBridge {
 /** Motor em uso: os três do FullDex e os jogos de Switch. */
 export type EngineId = 'ds' | 'gba' | '3ds' | 'switch';
 export type OptionPage = 'graphics' | 'video' | 'gameplay' | 'controls' | 'advanced';
-export interface OverlayInfo { title: string; gameId: string; engine: EngineId; language: Language; padLayout?: PadLayout; uiSize?: number }
+export interface OverlayInfo { title: string; gameId: string; engine: EngineId; language: Language; padLayout?: PadLayout; uiSize?: number; cheats: boolean }
 export interface EngineOption {
   id: string;
   page: OptionPage;
@@ -62,6 +66,8 @@ export interface OverlayBridge {
   act: (name: string, value?: unknown) => Promise<void>;
   companion: () => Promise<CompanionData | null>;
   guide: () => Promise<DexEntry[] | null>;
+  /** Cheat: muda a mochila, na memória ou (3DS e Switch) reabrindo o jogo do último save. */
+  give: (items: WantedItem[]) => Promise<GiveResult>;
   onOpen: (listener: (state: { fast: boolean; volume: number; hasState: boolean; options: EngineOption[]; cheats: EngineCheat[]; controls: EngineControls | null; changed: boolean; keep: boolean; fullscreen: boolean }) => void) => () => void;
   /** Controles depois de uma troca; refused: a ação que ficou como estava, porque o menu usa aquela tecla ou botão. */
   onControls: (listener: (state: { controls: EngineControls | null; changed: boolean; refused: string | null }) => void) => () => void;

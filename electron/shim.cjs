@@ -17,7 +17,8 @@ const REPLY_TIMEOUT_MS = 3000;
 /** Identifica o código das pontes: um teste confere se as DLLs prontas são dele. */
 function sourceHash() {
   const hash = createHash('sha1');
-  for (const name of ['common.h', 'framegen.comp', 'framegen.h', 'sdl2.c', 'sdl3.c']) hash.update(fs.readFileSync(path.join(FOLDER, name), 'utf8').replaceAll('\r\n', '\n'));
+  for (const name of ['common.h', 'framegen.comp', 'framegen.h', 'follower.h', 'battle.h', 'sdl2.c', 'sdl3.c']) hash.update(fs.readFileSync(path.join(FOLDER, name), 'utf8').replaceAll('\r\n', '\n'));
+  hash.update(fs.readFileSync(path.join(__dirname, 'gerador', 'gerador.c'), 'utf8').replaceAll('\r\n', '\n'));
   return hash.digest('hex');
 }
 

@@ -245,7 +245,7 @@ static class Mover
     // Gen 3: os dois últimos setores (e-Reader e gravações de batalha) costumam vir irregulares e o jogo os ignora.
     const int Gen3Extra = 0x1E000;
 
-    static bool Healthy(SaveFile save) => save.ChecksumsValid
+    public static bool Healthy(SaveFile save) => save.ChecksumsValid
         || save is SAV3 && save.ChecksumInfo.Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)
             .All(line => line.StartsWith("e-Reader") || line.StartsWith("Final extra"));
 

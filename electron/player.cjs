@@ -6,7 +6,7 @@ const { programFolder } = require('./folders.cjs');
 const fs = require('node:fs');
 const { pathToFileURL } = require('node:url');
 const os = require('node:os');
-const { readCompanion, readGuide } = require('./trainers.cjs');
+const { giveItems, readCompanion, readGuide, wantedItems } = require('./trainers.cjs');
 const { backupSave, readSave, writeSave } = require('./saves.cjs');
 
 const SCHEME = 'player';
@@ -41,7 +41,7 @@ function servePlayer() {
 }
 
 /** Abre o jogo e resolve quando a janela aparece. onClosed recebe o código de saída. */
-async function openPlayer(plan, { gameId, language, padLayout, uiSize, fullscreen, keep, resume, onFullscreen }, onClosed) {
+async function openPlayer(plan, { gameId, language, padLayout, uiSize, fullscreen, keep, resume, cheats, onFullscreen }, onClosed) {
   backupSave(plan.save);
   const window = new BrowserWindow({
     width: 1280,
@@ -63,7 +63,7 @@ async function openPlayer(plan, { gameId, language, padLayout, uiSize, fullscree
   });
   // Sem menu: Alt e os atalhos do Electron não atrapalham o jogo.
   window.removeMenu();
-  const current = { window, plan, gameId, language, padLayout, uiSize, keep, resume, code: 0, stateKept: false };
+  const current = { window, plan, gameId, language, padLayout, uiSize, keep, resume, cheats: cheats === true, code: 0, stateKept: false };
   session = current;
   window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   window.webContents.on('will-navigate', event => event.preventDefault());
@@ -94,6 +94,18 @@ async function openPlayer(plan, { gameId, language, padLayout, uiSize, fullscree
   window.focus();
 }
 
+/** Trechos escritos pelo leitor de saves: [área][posição][tamanho][bytes]; no Game Boy a área é uma só. */
+function readPatch(file) {
+  const data = fs.readFileSync(file);
+  const changes = [];
+  for (let at = 0; at < data.length;) {
+    const size = data.readInt32LE(at + 8);
+    changes.push({ offset: data.readInt32LE(at + 4), bytes: new Uint8Array(data.subarray(at + 12, at + 12 + size)) });
+    at += 12 + size;
+  }
+  return changes;
+}
+
 /** Registra um canal que só a janela do jogo aberto pode usar. */
 function handle(channel, listener) {
   ipcMain.handle(channel, (event, payload) => {
@@ -103,7 +115,8 @@ function handle(channel, listener) {
 }
 
 function registerPlayerChannels(root) {
-  handle('player:game', ({ plan, gameId, language, padLayout, uiSize, window, keep, resume }) => ({
+  handle('player:game', ({ plan, gameId, language, padLayout, uiSize, window, keep, resume, cheats }) => ({
+    cheats,
     gameId,
     language,
     padLayout,
@@ -121,11 +134,23 @@ function registerPlayerChannels(root) {
   handle('player:write-resume', (current, data) => (current.stateKept = writeSave(resumePath(current.plan), data)));
   handle('player:guide', ({ gameId, language }) => readGuide(root, { language, gameIds: [gameId] }));
   // A memória (WRAM) vem da janela do jogo; sem ela, vale o último save.
-  handle('player:companion', async ({ gameId, language, plan }, wram) => {
+  handle('player:companion', async ({ gameId, language, plan, cheats }, wram) => {
     const memory = wram instanceof Uint8Array ? path.join(os.tmpdir(), `launcher-ram-${process.pid}.bin`) : null;
     if (memory) fs.writeFileSync(memory, wram);
-    try { return await readCompanion(root, { gameId, language, file: plan.save, rom: plan.rom, memory }); }
+    try { return await readCompanion(root, { gameId, language, file: plan.save, rom: plan.rom, memory, all: cheats }); }
     finally { if (memory) fs.rmSync(memory, { force: true }); }
+  });
+  // Cheat: muda quantidades da mochila. Devolve o que a janela do jogo deve gravar na memória dele.
+  handle('player:give', async ({ gameId, plan, cheats }, { wram, items } = {}) => {
+    const wanted = wantedItems(items);
+    if (!cheats || !wanted || !(wram instanceof Uint8Array)) return { ok: false, error: 'BAD_REQUEST' };
+    const memory = path.join(os.tmpdir(), `launcher-ram-${process.pid}.bin`);
+    const patch = `${memory}.patch`;
+    fs.writeFileSync(memory, wram);
+    try {
+      const result = await giveItems({ gameId, file: plan.save, rom: plan.rom, memory, patch, items: wanted });
+      return result.ok ? { ...result, changes: readPatch(patch) } : result;
+    } finally { for (const file of [memory, patch]) fs.rmSync(file, { force: true }); }
   });
   handle('player:fullscreen', ({ window }, value) => { window.setFullScreen(Boolean(value)); });
   handle('player:close', ({ window }) => { window.destroy(); });

@@ -101,11 +101,12 @@ async function play(fulldex, { gameId, rom, save, language, isFullscreen, padLay
     });
     await new Promise((resolve, reject) => { child.once('spawn', resolve); child.once('error', reject); });
     onStart(child);
-    child.once('exit', code => {
+    child.once('exit', async code => {
       if (code === RESTART_CODE) { open(false).catch(error => { console.error('[3ds]', error); onExit(1); }); return; }
       try { syncGameSave(folder, gameId, save); } catch (error) { console.error('[3ds]', error); }
       const kept = shim && fs.existsSync(state) && fs.statSync(state).mtimeMs >= startedAt;
-      const next = ended(code); // fechado só para aplicar mudanças do menu: volta
+      const next = await ended(code); // fechado só para aplicar mudanças do menu: volta
+      if (next) try { syncGameSave(folder, gameId, save); } catch (error) { console.error('[3ds]', error); } // o menu pode ter mudado a mochila
       if (next) open(next === 'same' && kept).catch(error => { console.error('[3ds]', error); onExit(1); });
       else onExit(code, kept);
     });

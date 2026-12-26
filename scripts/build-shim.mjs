@@ -1,6 +1,7 @@
 // Compila as pontes entre o launcher e os jogos (electron/shim): SDL2.dll, para o FullDex, e SDL3.dll, para os de Switch.
+// E o gerador.exe (electron/gerador), que divide o preparo dos jogos de Switch entre os núcleos.
 //   node scripts/build-shim.mjs
-// Só é preciso depois de mudar electron/shim/*.c ou *.h; as DLLs prontas vão para o repositório.
+// Só é preciso depois de mudar electron/shim/*.c, *.h ou gerador.c; os programas prontos vão para o repositório.
 // Usa o gcc que vem nos jogos de 3DS já preparados pelo FullDex e duas peças oficiais do Khronos em tools/vulkan (fora do Git):
 //   headers/  o pacote Vulkan-Headers 1.3.296 (github.com/KhronosGroup/Vulkan-Headers)
 //   glslang/  o compilador de shaders (github.com/KhronosGroup/glslang/releases); sem ele, vale o framegen_spv.h já pronto
@@ -61,10 +62,12 @@ try {
     if (missing.length > 0) throw new Error(`${dll}: ${missing.join(', ')} não existe na original`);
     const definitions = path.join(temporary, `${dll}.def`);
     fs.writeFileSync(definitions, ['EXPORTS', ...names.map(name => (own.includes(name) ? name : `${name} = ${path.parse(kept).name}.${name}`)), ''].join('\n'));
-    execFileSync(gcc, ['-shared', '-O2', '-s', '-Wall', '-Wextra', '-Wno-cast-function-type', '-o', path.join(folder, dll), path.join(folder, source), definitions, '-I', vulkan, '-luser32'], {
+    execFileSync(gcc, ['-shared', '-O2', '-s', '-Wall', '-Wextra', '-Wno-cast-function-type', '-o', path.join(folder, dll), path.join(folder, source), definitions, '-I', vulkan, '-luser32', '-lgdi32'], {
       stdio: 'inherit', env: { ...process.env, PATH: `${path.dirname(gcc)};${process.env.PATH ?? ''}` },
     });
     console.log(`${dll}: ${names.length} funções, ${own.length} próprias, ${originals.length} originais conferidas`);
   }
+  const generator = path.join(root, 'electron', 'gerador', 'gerador');
+  execFileSync(gcc, ['-O2', '-s', '-Wall', '-Wextra', '-municode', '-o', `${generator}.exe`, `${generator}.c`], { stdio: 'inherit', env: { ...process.env, PATH: `${path.dirname(gcc)};${process.env.PATH ?? ''}` } });
   fs.writeFileSync(path.join(folder, 'source.txt'), `${sourceHash()}\n`);
 } finally { fs.rmSync(temporary, { recursive: true, force: true }); }

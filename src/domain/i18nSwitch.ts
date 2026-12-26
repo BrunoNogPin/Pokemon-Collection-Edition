@@ -47,6 +47,7 @@ const TABLE = {
   sw_fps: ['Quadros por segundo', 'Frame rate', 'Fotogramas por segundo', 'フレームレート'],
   sw_fps60_lock: ['Baixar para 30 fps se o PC não aguentar', 'Drop to 30 fps if the PC can’t keep up', 'Bajar a 30 fps si el PC no da abasto', '重いときは30fpsに下げる'],
   sw_frame_gen: ['Quadros extras (mais fluidez)', 'Extra frames (smoother)', 'Fotogramas extra (más fluidez)', 'フレーム生成（なめらか）'],
+  sw_frame_fps: ['Contador: do jogo → na tela', 'Counter: game → on screen', 'Contador: del juego → en pantalla', 'FPS表示：ゲーム → 画面'],
   sw_upscaler: ['Aumentar a imagem (deixa mais leve)', 'Enlarge the picture (runs lighter)', 'Ampliar la imagen (más ligero)', '画像の拡大（軽くなる）'],
   sw_temporal_aa: ['Suavização em movimento', 'Smoothing in motion', 'Suavizado en movimiento', '動きのなめらか処理'],
   sw_antialias: ['Suavizar as bordas', 'Smooth the edges', 'Suavizar los bordes', '輪郭をなめらかに'],

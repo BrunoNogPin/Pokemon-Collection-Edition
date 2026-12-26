@@ -129,16 +129,14 @@ static int readable(const MEMORY_BASIC_INFORMATION *info) {
 }
 
 /**
- * Grava as áreas de memória que podem ser a do jogo: [tamanho (4 bytes)][conteúdo] cada uma.
+ * Próxima área de memória que pode ser a do jogo, a partir de *at; NULL quando acabam.
  * GBA: o bloco de 256 + 32 KB do mGBA. DS: blocos de 4 a 33 MB com a marca da Pokédex (0xBEEFCAFE).
  */
-static int dump_memory(const wchar_t *file) {
-    HANDLE out = CreateFileW(file, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
-    if (out == INVALID_HANDLE_VALUE) return 0;
-    int count = 0;
+static uint8_t *next_area(uint8_t **at, DWORD *length) {
     MEMORY_BASIC_INFORMATION info;
-    for (uint8_t *at = NULL; count < 4 && VirtualQuery(at, &info, sizeof info); at = (uint8_t *)info.BaseAddress + info.RegionSize) {
+    while (VirtualQuery(*at, &info, sizeof info)) {
         SIZE_T size = info.RegionSize;
+        *at = (uint8_t *)info.BaseAddress + size;
         if (!readable(&info)) continue;
         if (engine == GBA) { if (size < 0x40000 || size > 0x50000) continue; }
         else {
@@ -148,12 +146,57 @@ static int dump_memory(const wchar_t *file) {
             while (index < total && words[index] != 0xBEEFCAFE) index++;
             if (index == total) continue;
         }
-        DWORD length = (DWORD)size, written;
-        if (WriteFile(out, &length, 4, &written, NULL) && WriteFile(out, info.BaseAddress, length, &written, NULL)) count++;
+        *length = (DWORD)size;
+        return info.BaseAddress;
     }
+    return NULL;
+}
+
+#define MAX_AREAS 4
+
+/** Grava essas áreas num arquivo: [tamanho (4 bytes)][conteúdo] cada uma. */
+static int dump_memory(const wchar_t *file) {
+    HANDLE out = CreateFileW(file, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
+    if (out == INVALID_HANDLE_VALUE) return 0;
+    int count = 0;
+    DWORD length, written;
+    for (uint8_t *at = NULL, *area; count < MAX_AREAS && (area = next_area(&at, &length)); count++)
+        if (!WriteFile(out, &length, 4, &written, NULL) || !WriteFile(out, area, length, &written, NULL)) break;
     CloseHandle(out);
     return count;
 }
+
+/**
+ * Muda trechos da memória do jogo, que está parado desde a cópia: [área, na ordem de dump_memory][posição][tamanho][bytes].
+ * Só grava se todos couberem.
+ */
+static int patch_memory(const wchar_t *file) {
+    uint8_t *areas[MAX_AREAS], *at = NULL;
+    DWORD lengths[MAX_AREAS], size, got = 0;
+    int count = 0;
+    while (count < MAX_AREAS && (areas[count] = next_area(&at, &lengths[count]))) count++;
+    HANDLE in = CreateFileW(file, GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, 0, NULL);
+    if (in == INVALID_HANDLE_VALUE) return 0;
+    size = GetFileSize(in, NULL);
+    uint8_t *data = size && size < 0x1000000 ? malloc(size) : NULL;
+    int good = data && ReadFile(in, data, size, &got, NULL) && got == size;
+    CloseHandle(in);
+    for (int pass = 0; good && pass < 2; pass++)
+        for (DWORD next = 0; good && next < size;) {
+            uint32_t head[3];
+            if (size - next < sizeof head) { good = 0; break; }
+            memcpy(head, data + next, sizeof head);
+            next += sizeof head;
+            good = head[0] < (uint32_t)count && head[2] <= size - next && head[1] <= lengths[head[0]] && head[2] <= lengths[head[0]] - head[1];
+            if (good && pass) memcpy(areas[head[0]] + head[1], data + next, head[2]);
+            next += head[2];
+        }
+    free(data);
+    return good;
+}
+
+#include "follower.h"
+#include "battle.h"
 
 // ---------- Som ----------
 static int volume = 100, sample_bits;
@@ -210,6 +253,7 @@ static int command(char *line) {
     else if (sscanf(line, "tap %d %d", &scan, &value) == 2) { add_step(scan, 1, value); add_step(scan, 0, 90); }
     else if (sscanf(line, "hold %d %d %d", &scan, &value, &wait) == 3) add_step(scan, value, wait);
     else if (!strncmp(line, "ram ", 4)) { to_wide(line + 4, file); tell("ram %d", dump_memory(file)); }
+    else if (!strncmp(line, "patch ", 6)) { to_wide(line + 6, file); tell("patched %d", patch_memory(file)); }
     else if (!strncmp(line, "state ", 6)) { to_wide(line + 6, file); ask_state(file); return 1; }
     else if (!strncmp(line, "load ", 5)) { to_wide(line + 5, file); load_at = frame + FRAME_MARGIN; wcscpy(load_file, file); return 1; }
     return 0;
@@ -283,6 +327,8 @@ __declspec(dllexport) uint8_t SDL_GameControllerGetButton(void *pad, int button)
 }
 
 __declspec(dllexport) void *SDL_CreateWindow(const char *title, int x, int y, int width, int height, uint32_t flags) {
+    static int themed_once;
+    if (engine == DS && !themed_once++) theme_battle();
     int hide = linked() && !revealed && !(flags & HIDDEN);
     void *window = real_window(window_title(title), x, y, width, height, hide ? flags | HIDDEN : flags);
     if (window && hide) { window_opened(); real_show(window); }
@@ -302,6 +348,7 @@ __declspec(dllexport) int SDL_PollEvent(Event *event) {
     if (!revealed && (frame > 1 || (own_window() && GetTickCount64() - opened_at > REVEAL_TIMEOUT_MS))) reveal();
     check_state();
     watch_window();
+    if (engine == GBA) fix_follower();
     while (next_command(line, sizeof line)) command(line);
     if (menu_wanted && !step_count) menu();
     if (kept_count) {

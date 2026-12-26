@@ -3,6 +3,7 @@
 // Cada jogo tem uma pasta própria em engines/recomp-data/<jogo>; o save fica em saves/<jogo>.sav, como nos demais.
 const path = require('node:path');
 const fs = require('node:fs');
+const os = require('node:os');
 const { execFile, spawn } = require('node:child_process');
 const { ENGINES } = require('./engines.cjs');
 const { prepareGame } = require('./prepare.cjs');
@@ -12,6 +13,8 @@ const { moveCache, repairCache } = require('./fast-cache.cjs');
 const { syncSave } = require('./saves.cjs');
 const { setOptions, ownFile } = require('./recomp-options.cjs');
 const { applyPadLayout } = require('./engine-controls.cjs');
+const { generatorEnv } = require('./generator.cjs');
+const { installShim } = require('./shim.cjs');
 
 // Para acrescentar um jogo: o motor em engines.cjs, os IDs em roms.cjs e uma linha aqui. version: as que o motor aceita.
 // files: onde o programa guarda o jogo montado; save: onde ele grava (os dois dentro da pasta do jogo).
@@ -82,19 +85,50 @@ function buildPercent(folder) {
   return 15 + 85 * (0.2 * translated + 0.75 * compiled);
 }
 
+/**
+ * Os ícones dos botões do controle, que o motor de Scarlet e Violet procura por último nos 10 GB do jogo, com o processador
+ * parado: num HD são 3 minutos. O launcher os desenha enquanto o código compila, na pasta que o motor usa.
+ */
+function drawIcons(executable, data, files) {
+  const tool = path.join(path.dirname(executable), 'zaprompts', 'zaprompts.exe');
+  const game = path.join(files, 'romfs.bin');
+  const made = path.join(data, 'textures', 'prompts', '.made');
+  if (!fs.existsSync(tool) || !fs.existsSync(game) || fs.existsSync(made)) return null;
+  fs.mkdirSync(path.join(data, 'textures'), { recursive: true });
+  const child = spawn(tool, ['--romfs', game, '--settings', 'larecomp.ini', '--mods', 'mods', '--out', 'textures/prompts', '--install', 'launcher'], { cwd: data, windowsHide: true, stdio: 'ignore' });
+  const stop = () => child.kill();
+  process.once('exit', stop);
+  const drawn = new Promise(resolve => { child.once('error', () => resolve(false)); child.once('exit', code => resolve(code === 0)); }).finally(() => process.off('exit', stop));
+  const tried = path.join(data, 'textures', 'prompts.tried');
+  const mark = () => { try { return /^(\S+) \d/.exec(fs.readFileSync(tried, 'utf8'))?.[1]; } catch { return undefined; } };
+  return {
+    stop,
+    /** O motor avisa que vai desenhá-los um instante antes de escrever a marca: espera por ela, no máximo 5 segundos. */
+    marked: async () => { for (let left = 50; left > 0 && !mark(); left -= 1) await new Promise(resolve => setTimeout(resolve, 100)); },
+    /** Espera terminar e põe a marca do motor, que ele escreve quando vai desenhá-los. Sem ela, ele os refaz ao abrir o jogo. */
+    finish: async () => {
+      if (await drawn && mark()) fs.writeFileSync(made, mark());
+    },
+  };
+}
+
 const isNup = rom => path.extname(rom).toLowerCase() === NUP_EXTENSION;
 
-function prepare(root, executable, gameId, rom, onProgress) {
+function prepare(root, executable, gameId, rom, padLayout, onProgress) {
   const game = GAMES[gameId];
   const data = dataFolder(root, gameId);
   const files = path.join(data, game.files);
   const opened = path.join(data, 'origem'); // o .nup aberto, para quem só lê a pasta; some no fim
+  let icons = null; // os desenhos dos botões, feitos ao mesmo tempo
   return prepareGame(gameId, () => {
     const source = sourceOf(rom);
     fs.mkdirSync(data, { recursive: true });
     // Mesma cópia com motor novo: aproveita os arquivos já lidos. Outra cópia: começa do zero (o save fica fora daqui).
     if ((readMarker(root, gameId)?.source ?? source) !== source) fs.rmSync(files, { recursive: true, force: true });
     fs.rmSync(markerFile(root, gameId), { force: true });
+    // Os ícones são desenhados para estes botões: se a escolha mudasse só ao abrir, seriam feitos de novo.
+    applySettings(root, executable, gameId, { fullscreen: true, padLayout });
+    installShim('sdl3', path.dirname(executable)); // é ela que deixa o programa abrir mais compiladores (LAUNCHER_RAM_MB)
 
     const opening = opensNup(executable, gameId, rom, files, opened);
     const input = opening?.input ?? rom;
@@ -104,15 +138,18 @@ function prepare(root, executable, gameId, rom, onProgress) {
       program: executable,
       args: game.windowed ? [] : ['--prepare', ...game.args, ...(opening?.imported ? [] : [`--game=${input}`])],
       cwd: path.dirname(executable),
-      env: { ...engineEnv(root, gameId), ...retryEnv(gameId), ...(game.windowed && { LARECOMP_SETUP_DIR: input, LARECOMP_HIDDEN: '1' }) },
+      env: { ...engineEnv(root, gameId), ...retryEnv(gameId), ...generatorEnv(path.dirname(executable)), ...(game.windowed && { LARECOMP_SETUP_DIR: input, LARECOMP_HIDDEN: '1' }) },
       ...(game.windowed && {
         failed: line => WINDOWED_FAILED.test(line),
         ended: line => WINDOWED_ENDED.test(line) || WINDOWED_FAILED.test(line),
         poll: () => { const value = buildPercent(path.join(files, '.gamebuild')); return value === null ? null : overall(value); },
       }),
       again: addressTaken,
+      started: line => { if (game.engine === 'pokev' && !icons && /(Recompiling|Resuming compilation|Finishing)\.\.\./.test(line)) icons = drawIcons(executable, data, files); },
+      ...(game.engine === 'pokev' && { ended: line => icons && /Drawing controller button icons/.test(line), settled: () => icons.marked() }),
       percent: line => { const progress = /^progress (\d+(?:\.\d+)?)/.exec(line); return progress ? overall(100 * Number(progress[1])) : null; },
-      ready: () => {
+      ready: async () => {
+        await icons?.finish().catch(error => console.error('[switch]', error));
         if (!switchGamesIn(files).includes(gameId)) return false;
         // Sword e Shield leem a DLC de extracted/aoc/<ID>, que o preparo deles não preenche.
         const addons = path.join(opened, 'aoc');
@@ -122,6 +159,7 @@ function prepare(root, executable, gameId, rom, onProgress) {
       },
     }];
   }, progress => {
+    if (progress.done) icons?.stop();
     if (progress.done) try { fs.rmSync(opened, { recursive: true, force: true }); } catch (error) { console.error('[switch]', error); }
     onProgress(progress.error ? { ...progress, version: game.version } : progress);
   });
@@ -174,6 +212,45 @@ function applySettings(root, executable, gameId, { fullscreen, padLayout }) {
   fs.writeFileSync(file, setOptions(text, { fullscreen: fullscreen ? 1 : 0, check_updates: 0, ...layout, ...applyPadLayout(text, padLayout) }));
 }
 
+const FAST_THREADS = 8; // a partir daqui o processador passa de 50 quadros por segundo em Legends: Z-A
+/**
+ * Num PC intermediário o motor de Legends: Z-A escolhe 30 fps, porque antes o jogo ficava lento abaixo de 60. Hoje a velocidade não
+ * depende mais dos quadros: num Ryzen 7 5700G com RTX 2060 são 56 em média, na cidade. Troca a escolha dele por 60 uma única vez;
+ * depois vale o que a pessoa puser nas opções. Num PC fraco, que ele deixa em 75% de resolução, nada muda.
+ */
+function smoother(root, gameId, threads = os.cpus().length) {
+  const file = settingsFile(root, gameId);
+  const done = path.join(dataFolder(root, gameId), '.launcher-60fps');
+  if (GAMES[gameId].engine !== 'zarecomp' || fs.existsSync(done) || !fs.existsSync(file)) return;
+  const text = fs.readFileSync(file, 'utf8');
+  if (!/^video_recommended *= *done/m.test(text)) return; // ele só escolhe ao abrir o jogo pela primeira vez
+  if (threads >= FAST_THREADS && /^resolution *= *1x/m.test(text) && /^fps60 *= *0/m.test(text)) fs.writeFileSync(file, setOptions(text, { fps60: 1, fps60_lock: 1 }));
+  fs.writeFileSync(done, '');
+}
+
+const KEEPS_SHADERS_BYTES = 23.5 * 1024 ** 3; // com 24 GB o motor de Legends: Z-A guarda na memória o que preparou
+/**
+ * Legends: Z-A prepara 4 mil efeitos de vídeo a cada abertura e, com menos de 24 GB de memória, joga tudo fora em seguida:
+ * o que serve é só o cache em disco. Com ele já feito por este motor e nesta placa, essa etapa é pulada.
+ */
+const shaders = {
+  stamp: (root, gameId) => path.join(cacheFolder(root, gameId), 'launcher-shaders.txt'),
+  /** O motor e a placa (com o driver) do cache que está no disco. */
+  current(root, gameId) {
+    try { return `${ENGINES[GAMES[gameId].engine].tag} ${fs.readFileSync(path.join(cacheFolder(root, gameId), 'vk_pipelines.bin.tag'), 'utf8')}`; } catch { return null; }
+  },
+  env(root, gameId) {
+    if (GAMES[gameId].engine !== 'zarecomp' || os.totalmem() >= KEEPS_SHADERS_BYTES) return {};
+    if (/^gpu_prepare_shaders\s*=\s*on\s*$/m.test(fs.readFileSync(settingsFile(root, gameId), 'utf8'))) return {};
+    try { return fs.readFileSync(this.stamp(root, gameId), 'utf8') === this.current(root, gameId) ? { LARECOMP_SHADER_PREP: '0' } : {}; } catch { return {}; }
+  },
+  /** Depois de jogar: anota se esta abertura preparou tudo. */
+  note(root, gameId, log) {
+    const now = this.current(root, gameId);
+    if (GAMES[gameId].engine === 'zarecomp' && now && /prepared shaders let go/.test(log)) fs.writeFileSync(this.stamp(root, gameId), now);
+  },
+};
+
 let playing = 0; // conta as aberturas: uma mudança de disco em andamento desiste se um jogo abrir
 
 /** Com o jogo fechado, passa o cache dele para o SSD, se houver um. fastFolder: a pasta do launcher no disco do Windows. */
@@ -181,6 +258,13 @@ async function speedUp(root, gameId, fastFolder) {
   const before = playing;
   try { return await moveCache(cacheFolder(root, gameId), path.join(fastFolder, gameId), () => playing === before); }
   catch (error) { console.error('[switch]', error); return false; }
+}
+
+/** Antes do primeiro preparo: as milhares de peças do código já nascem no SSD. Num HD, só juntá-las no fim levava 4 minutos. */
+async function startFast(root, gameId, fastFolder) {
+  if (fs.existsSync(cacheFolder(root, gameId))) return;
+  fs.mkdirSync(cacheFolder(root, gameId), { recursive: true });
+  await speedUp(root, gameId, fastFolder);
 }
 
 /** Abre o jogo já montado. onStart recebe o programa; onExit, o código de saída, com o save já de volta em saves/. */
@@ -191,6 +275,7 @@ async function play(root, executable, { gameId, save, fullscreen, padLayout, env
   playing += 1;
   sync();
   repairCache(cacheFolder(root, gameId));
+  smoother(root, gameId);
   applySettings(root, executable, gameId, { fullscreen, padLayout });
   fs.mkdirSync(path.join(data, 'logs'), { recursive: true });
   const logFile = path.join(data, 'logs', 'launcher.log');
@@ -200,7 +285,7 @@ async function play(root, executable, { gameId, save, fullscreen, padLayout, env
     try {
       child = spawn(executable, ['--play', ...game.args], {
         cwd: path.dirname(executable), stdio: ['ignore', log, log],
-        env: { ...process.env, ...env, ...engineEnv(root, gameId), ...(game.restarts ? {} : retryEnv(gameId)) },
+        env: { ...process.env, ...env, ...shaders.env(root, gameId), ...engineEnv(root, gameId), ...(game.restarts ? {} : retryEnv(gameId)) },
       });
     } finally { fs.closeSync(log); }
     await new Promise((resolve, reject) => { child.once('spawn', resolve); child.once('error', reject); });
@@ -214,6 +299,7 @@ async function play(root, executable, { gameId, save, fullscreen, padLayout, env
     }
     const restarted = game.restarts && await waitProgram(path.basename(executable));
     try { sync(); } catch (error) { console.error('[switch]', error); }
+    try { shaders.note(root, gameId, fs.readFileSync(logFile, 'utf8')); } catch (error) { console.error('[switch]', error); }
     onExit(restarted ? 0 : code);
   };
   await open();
@@ -231,4 +317,4 @@ async function waitProgram(name) {
   return found;
 }
 
-module.exports = { GAMES, dataFolder, settingsFile, liveSave, buildPercent, isPrepared, prepare, play, speedUp };
+module.exports = { GAMES, dataFolder, settingsFile, liveSave, buildPercent, isPrepared, prepare, startFast, play, speedUp, shaders, smoother };

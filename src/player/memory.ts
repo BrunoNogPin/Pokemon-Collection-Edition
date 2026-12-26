@@ -65,5 +65,7 @@ export class GameMemory {
   copy() { return this.wram.slice(); }
   get(address: number) { return this.wram[address - WRAM_START]; }
   set(address: number, value: number) { this.wram[address - WRAM_START] = value; }
+  /** Trechos contados do começo da memória. */
+  write(changes: { offset: number; bytes: Uint8Array }[]) { for (const { offset, bytes } of changes) if (offset >= 0 && offset + bytes.length <= this.wram.length) this.wram.set(bytes, offset); }
   slice(address: number, length: number) { return this.wram.slice(address - WRAM_START, address - WRAM_START + length); }
 }

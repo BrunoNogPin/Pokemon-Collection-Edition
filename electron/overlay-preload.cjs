@@ -11,6 +11,7 @@ contextBridge.exposeInMainWorld('overlay', {
   info: () => ipcRenderer.invoke('overlay:info'),
   act: (name, value) => ipcRenderer.invoke('overlay:act', { name, value }),
   companion: () => ipcRenderer.invoke('overlay:companion'),
+  give: items => ipcRenderer.invoke('overlay:give', items),
   guide: () => ipcRenderer.invoke('overlay:guide'),
   onOpen: listen('overlay:open'),
   onBusy: listen('overlay:busy'),

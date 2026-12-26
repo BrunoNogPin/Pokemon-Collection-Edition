@@ -4,7 +4,7 @@ import { buttonName, connectedPads, keyboardCommand, PadReader, setPadLayout, ty
 import { createStickScroller } from '../domain/scroll';
 import { LanguageContext, translate, type TextKey } from '../domain/i18n';
 import { catalog } from '../domain/catalog';
-import type { CompanionData } from '../domain/bridge';
+import type { CompanionData, GiveResult, WantedItem } from '../domain/bridge';
 import { themeStyle } from '../domain/theme';
 import type { Language } from '../domain/settings';
 import './bridge';
@@ -38,6 +38,9 @@ export function PlayerScreen() {
   const [title, setTitle] = useState('');
   const [gameId, setGameId] = useState('');
   const [cheats, setCheats] = useState<ReadonlySet<Cheat>>(new Set());
+  const [cheating, setCheating] = useState(false);
+  /** Itens a caminho da memória: o jogo só volta a andar depois deles. */
+  const giving = useRef<Promise<unknown>>(Promise.resolve());
   const [dex, setDex] = useState<ReturnType<Emulator['dex']>>(null);
   const [companion, setCompanion] = useState<CompanionData | null | undefined>(undefined);
   const [fast, setFast] = useState(false);
@@ -64,7 +67,8 @@ export function PlayerScreen() {
         emulator.current = await Emulator.start(canvas.current!, game, window.player, () => setError('saveFailed'));
         setResumed(emulator.current.resumed);
         setGameId(game.gameId);
-        const active = loadCheats(game.gameId);
+        setCheating(game.cheats);
+        const active = game.cheats ? loadCheats(game.gameId) : new Set<Cheat>();
         setCheats(active);
         // Cheats da última vez: a memória do jogo já precisa estar localizada.
         if (active.size > 0) { emulator.current.pause(); await emulator.current.findMemory().catch(reason => console.error(reason)); emulator.current.resume(); }
@@ -95,7 +99,7 @@ export function PlayerScreen() {
         return window.player.companion(emulator.current?.wram() ?? null);
       }).then(setCompanion);
     } else {
-      emulator.current?.resume();
+      void giving.current.finally(() => { if (!live.current.paused) emulator.current?.resume(); });
       setCompanion(undefined);
     }
   }, [running, paused]);
@@ -106,6 +110,20 @@ export function PlayerScreen() {
     return () => window.clearTimeout(timer);
   }, [notice]);
 
+  /** Cheat: o leitor de saves calcula o que muda na memória, e ela é gravada aqui, com o jogo parado. */
+  const give = async (items: WantedItem[]): Promise<GiveResult> => {
+    const change = async (): Promise<GiveResult> => {
+      const wram = emulator.current?.wram();
+      if (!wram) return { ok: false, error: 'NOT_LIVE' };
+      const result = await window.player.give(wram, items).catch(() => null);
+      if (!result?.ok) return result ?? { ok: false, error: 'UNEXPECTED' };
+      emulator.current?.writeMemory(result.changes ?? []);
+      return result;
+    };
+    const result = giving.current.then(change);
+    giving.current = result;
+    return result;
+  };
   const saveState = async () => {
     const saved = await emulator.current?.saveState().catch(() => false);
     setNotice(saved ? 'stateSaved' : 'stateFailed');
@@ -235,7 +253,9 @@ export function PlayerScreen() {
             guide={window.player.guide}
             companion={companion}
             located
-            cheats={cheatsFor(gameId).map(id => ({ id, on: cheats.has(id), note: t(`cheat_${id}_note`) }))}
+            cheating={cheating}
+            onGive={give}
+            cheats={(cheating ? cheatsFor(gameId) : []).map(id => ({ id, on: cheats.has(id), note: t(`cheat_${id}_note`) }))}
             onCheat={id => {
               const cheat = id as Cheat;
               const next = new Set(cheats);

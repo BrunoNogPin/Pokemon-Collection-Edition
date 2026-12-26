@@ -62,7 +62,7 @@ static partial class Reader
             Nature = pk.Format > 2 ? strings.Natures[(int)pk.Nature] : null,
             Ability = pk.Format > 2 && pk.Ability > 0 ? strings.Ability[pk.Ability] : null,
             Moves = Enumerable.Range(0, 4).Select(pk.GetMove)
-                .Select((move, i) => new MoveSlot(strings.Move[move], MoveInfo.GetType(move, pk.Context), Pp(pk, i).Now, pk.GetMovePP(move, Pp(pk, i).Ups)))
+                .Select((move, i) => new MoveSlot(strings.Move[move], MoveInfo.GetType(move, pk.Context), Pp(pk, i).Now, pk.GetMovePP(move, Pp(pk, i).Ups), move))
                 .Where(move => move.MaxPp > 0).ToArray(),
             Gender = pk.Format == 1 ? 2 : pk.Gender,
             Types = Dex.Types(pk.PersonalInfo, pk.Format),
@@ -85,7 +85,14 @@ static partial class Reader
         int[] stats;
         if (pk.Stat_HPMax > 0) stats = [pk.Stat_HPMax, pk.Stat_ATK, pk.Stat_DEF, pk.Stat_SPA, pk.Stat_SPD, pk.Stat_SPE];
         else { var made = pk.GetStats(pk.PersonalInfo); stats = [made[0], made[1], made[2], made[4], made[5], made[3]]; }
-        if (pk.Format == 1) stats = [stats[0], stats[1], stats[2], stats[3], stats[5]];
+        int[] ivs = [pk.IV_HP, pk.IV_ATK, pk.IV_DEF, pk.IV_SPA, pk.IV_SPD, pk.IV_SPE];
+        var (evKind, evs) = pk switch
+        {
+            PB7 b => ("AV", new int[] { b.AV_HP, b.AV_ATK, b.AV_DEF, b.AV_SPA, b.AV_SPD, b.AV_SPE }),
+            PA8 a => ("EL", [a.GV_HP, a.GV_ATK, a.GV_DEF, a.GV_SPA, a.GV_SPD, a.GV_SPE]),
+            _ => ("EV", [pk.EV_HP, pk.EV_ATK, pk.EV_DEF, pk.EV_SPA, pk.EV_SPD, pk.EV_SPE]),
+        };
+        if (pk.Format == 1) (stats, ivs, evs) = (OneSpecial(stats), OneSpecial(ivs), OneSpecial(evs));
         var (up, down) = ((int)pk.Nature / 5, (int)pk.Nature % 5);
         var natured = pk.Format > 2 && up != down && (int)pk.Nature < 25;
         var growth = pk.PersonalInfo.EXPGrowth;
@@ -97,7 +104,20 @@ static partial class Reader
             pk.DisplayTID.ToString(pk.Generation >= 7 ? "D6" : "D5"), pk.Format > 2 ? pk.Ability : 0,
             pk.Format > 2 && pk.Ball > 0 && pk.Ball < strings.balllist.Length ? strings.balllist[pk.Ball] : null,
             pk.Format > 3 ? pk.MetDate?.ToString("yyyy-MM-dd") : null, string.IsNullOrWhiteSpace(place) || place.StartsWith('(') ? null : VersionNote().Replace(place, ""),
-            pk.Format > 1 ? pk.MetLevel : 0, pk.Format > 2 && pk.WasEgg, trait, trait is { } at ? strings.characteristics[at] : null);
+            pk.Format > 1 ? pk.MetLevel : 0, pk.Format > 2 && pk.WasEgg, trait, trait is { } at ? strings.characteristics[at] : null,
+            pk.Format, ivs, pk.MaxIV, evs, evKind, OriginGame(pk), pk.Language, pk.Format > 1 ? pk.CurrentFriendship : null,
+            pk.Format is > 1 and < 8 && pk is not PB7 ? pk.HPType + 1 : null, pk is ITeraType tera ? (int)tera.TeraType : null,
+            pk.Format > 2 ? RibbonInfo.GetRibbonInfo(pk).Sum(ribbon => ribbon.HasRibbon ? 1 : ribbon.RibbonCount) : 0,
+            pk.Format > 2 && pk.FatefulEncounter, pk is IAlpha { IsAlpha: true });
+    }
+
+    static int[] OneSpecial(int[] six) => [six[0], six[1], six[2], six[3], six[5]];
+
+    /** Jogo em que o Pokémon foi encontrado. A 1ª e a 2ª geração não o anotam. */
+    static string? OriginGame(PKM pk)
+    {
+        var games = GameInfo.Strings.gamelist;
+        return pk.Format > 2 && (int)pk.Version is > 0 and var id && id < games.Length && !string.IsNullOrWhiteSpace(games[id]) ? games[id] : null;
     }
 
     static string? ItemName(PKM pk)

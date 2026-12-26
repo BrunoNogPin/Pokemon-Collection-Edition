@@ -33,6 +33,11 @@ contextBridge.exposeInMainWorld('launcher', {
     ipcRenderer.on('launcher:prepare-progress', wrapped);
     return () => ipcRenderer.removeListener('launcher:prepare-progress', wrapped);
   },
+  onAskLeave: listener => {
+    const wrapped = () => listener();
+    ipcRenderer.on('launcher:ask-leave', wrapped);
+    return () => ipcRenderer.removeListener('launcher:ask-leave', wrapped);
+  },
   onGameClosed: listener => {
     const wrapped = (_event, info) => listener(info);
     ipcRenderer.on('launcher:game-closed', wrapped);

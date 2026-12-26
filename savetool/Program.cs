@@ -20,7 +20,8 @@ try
         "move" => Mover.Move(request.From ?? [], request.To!, request.Confirmed),
         "dex" => Dex.Overview(request.Files ?? [], request.Bank),
         "guide" => Dex.Guide(request.Versions ?? [], request.Species),
-        "companion" => Companion.Read(request.Files![0], request.Game ?? "", request.Memory, request.Rom),
+        "companion" => Companion.Read(request.Files![0], request.Game ?? "", request.Memory, request.Rom, request.All),
+        "give" => Items.Give(request.Files![0], request.Game ?? "", request.Memory, request.Rom, request.Items ?? [], request.Patch),
         _ => new Failure("BAD_REQUEST"),
     };
 }
@@ -33,18 +34,21 @@ Console.Out.Write(JsonSerializer.Serialize(response, response.GetType(), Json.De
 
 /** Box -1 é a equipe; Index -1, no destino, é a primeira vaga. */
 record Slot(string File, int Box, int Index, ushort Species = 0);
-record Request(string Command, string? Language, string[]? Files, bool Boxes, Slot[]? From, Slot? To, bool Confirmed, string? Bank, string[]? Versions, ushort Species, string? Game = null, string? Memory = null, string? Rom = null);
+record Request(string Command, string? Language, string[]? Files, bool Boxes, Slot[]? From, Slot? To, bool Confirmed, string? Bank, string[]? Versions, ushort Species, string? Game = null, string? Memory = null, string? Rom = null, bool All = false, Wanted[]? Items = null, string? Patch = null);
 record Failure(string Error, string? Detail = null) { public bool Ok => false; }
 record Mon(int Index, ushort Species, string Name, string Nickname, int Level, bool Shiny, bool Egg, string? Item, string Trainer,
     string? Nature = null, string? Ability = null, MoveSlot[]? Moves = null, int Gender = 2, int[]? Types = null,
     int? Hp = null, int? MaxHp = null, string? Status = null, Sheet? Sheet = null);
-record MoveSlot(string Name, int Type, int Pp, int MaxPp);
+record MoveSlot(string Name, int Type, int Pp, int MaxPp, int Id);
 /**
  * Resto da ficha. Stats: PS, Ataque, Defesa, Atq. Esp., Def. Esp. e Velocidade (na 1ª geração, um só Especial).
+ * Ivs e Evs seguem a mesma ordem; EvKind é o nome do esforço no jogo (EV, AV no Let's Go, EL no Arceus).
+ * Game: jogo em que foi encontrado. Tera e HiddenPower são tipos. Format: geração em que ele está guardado.
  * Up e Down: atributo que a natureza aumenta e reduz. ExpNext é 0 no nível máximo. Trait: frase de personalidade.
  */
 record Sheet(int[] Stats, int? Up, int? Down, uint Exp, uint ExpLevel, uint ExpNext, string TrainerId, int AbilityId, string? Ball,
-    string? MetDate, string? MetPlace, int MetLevel, bool Hatched, int? Trait, string? TraitText);
+    string? MetDate, string? MetPlace, int MetLevel, bool Hatched, int? Trait, string? TraitText,
+    int Format, int[] Ivs, int IvMax, int[] Evs, string EvKind, string? Game, int Language, int? Friendship, int? HiddenPower, int? Tera, int Ribbons, bool Event, bool Alpha);
 record BoxInfo(string Name, int Size, Mon[] Mons);
 /** Story: a história foi concluída, mas a Liga ainda não (Unova termina antes dela). */
 record Champion(int? Wins, Mon[] Team, bool Story = false);
@@ -55,8 +59,13 @@ record Warning(string Code, string? Detail = null, string? Pokemon = null);
 record Placed(string Name, int Box, int Index);
 /** Asking: nada foi gravado; a troca muda alguém e precisa de confirmação. Cards e Bank trazem os arquivos já atualizados. */
 record Moved(Placed[] Placed, string? Swapped, bool Adapted, Warning[] Warnings, bool Asking = false, Card[]? Cards = null, BankView? Bank = null) { public bool Ok => true; }
-record BagItem(string Name, int Count);
+/** Id 0: item que não pode ser mudado. Max: o mais que o jogo deixa ter dele. */
+record BagItem(string Name, int Count, int Id = 0, int Max = 0);
 record Pouch(string Type, BagItem[] Items);
+/** Quantidade desejada de um item da mochila. */
+record Wanted(string Type, int Id, int Count);
+/** Given: quantos itens mudaram; Full: não couberam. Live: foi para a memória do jogo aberto, e não para o save. */
+record Given(int Changed, int Full, bool Live) { public bool Ok => true; }
 /** Live: lido da memória do jogo aberto; senão, do último save. */
 /** Playing: o jogo já passou da tela de título (na memória, o jogador está num lugar). */
 record CompanionView(bool Live, bool Playing, string Trainer, uint Money, int? Badges, string? Location, Mon[] Party, Pouch[] Bag, BoxInfo[] Boxes, ushort[] Caught, ushort[] Seen) { public bool Ok => true; }
@@ -78,5 +87,6 @@ record Entry(string Version, ushort Species, string Name, int[] Types, string[] 
 [JsonSerializable(typeof(DexView))]
 [JsonSerializable(typeof(Entry[]))]
 [JsonSerializable(typeof(CompanionView))]
+[JsonSerializable(typeof(Given))]
 [JsonSerializable(typeof(BankFile))]
 partial class Json : JsonSerializerContext;

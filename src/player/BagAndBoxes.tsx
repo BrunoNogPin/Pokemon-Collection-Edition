@@ -1,11 +1,12 @@
-import { useEffect, useImperativeHandle, useRef, useState, type Ref } from 'react';
-import type { CompanionData } from '../domain/bridge';
+import { useEffect, useImperativeHandle, useMemo, useRef, useState, type Ref } from 'react';
+import type { BagItem, CompanionData, GiveResult, WantedItem } from '../domain/bridge';
 import { isTextKey, useI18n } from '../domain/i18n';
 import { tabStep, type Command, type Device } from '../domain/input';
+import { Ask, type AskHandle } from '../components/Ask';
 import { MonCard } from '../components/MonCard';
 import { MonSheet, otherCard, type SheetCard } from '../components/MonSheet';
 import { PokemonIcon } from '../components/PokemonIcon';
-import { HintBar, ItemIcon, keyNames, Panel, Tabs } from '../components/ui';
+import { HintBar, ItemIcon, keyNames, Panel, Tabs, type Hint } from '../components/ui';
 import { SavedNote } from './TeamSide';
 
 interface ViewProps {
@@ -30,24 +31,91 @@ function Missing({ data }: { data: CompanionData | null | undefined }) {
   return data ? null : <p className="card-empty">{t(data === null ? 'compNoSave' : 'bankMoving')}</p>;
 }
 
-/** Mochila, um bolso por vez, com o item que cada Pokémon da equipe segura ao lado. Só para consulta. */
-export function Bag({ ref, data, device, onBack }: ViewProps) {
-  const { t } = useI18n();
+/** Quantidades mudadas nesta pausa: "bolso id" e o número novo. */
+export type BagChanges = ReadonlyMap<string, number>;
+const changeKey = (type: string, id: number) => `${type} ${id}`;
+/** Depois deste tempo sem mexer, as mudanças vão para o jogo. */
+const GIVE_AFTER_MS = 500;
+
+interface BagProps extends ViewProps {
+  /** Cheat: manda as quantidades novas para o jogo. */
+  onGive: (items: WantedItem[]) => Promise<GiveResult>;
+  /** 3DS e Switch: o jogo precisa reabrir do último save para receber os itens. */
+  reopens: boolean;
+  changes: BagChanges;
+  onChanges: (update: (current: BagChanges) => BagChanges) => void;
+}
+
+/** Mochila, um bolso por vez, com o item que cada Pokémon da equipe segura ao lado. Com cheats, as quantidades mudam. */
+export function Bag({ ref, data, device, onBack, onGive, reopens, changes, onChanges }: BagProps) {
+  const { language, t } = useI18n();
   const [pocketAt, setPocket] = useState(0);
   const [index, setIndex] = useState(0);
+  const [status, setStatus] = useState('');
+  const [asking, setAsking] = useState(false);
+  const ask = useRef<AskHandle>(null);
+  const waiting = useRef(new Map<string, WantedItem>());
+  const timer = useRef(0);
   const pockets = data?.bag ?? [];
   const pocket = pockets[pocketAt];
-  const items = pocket?.items ?? [];
+  const cheating = pockets.some(({ items }) => items.some(item => item.id > 0));
+  const editable = cheating && (reopens || data?.live === true);
+  // Os que a pessoa tem vêm na ordem do jogo; os que faltam, por nome.
+  const items = useMemo(() => {
+    const all = pocket?.items ?? [];
+    return [...all.filter(item => item.count > 0), ...(editable ? all.filter(item => item.count === 0).sort((a, b) => a.name.localeCompare(b.name, language)) : [])];
+  }, [pocket, editable, language]);
+  const countOf = (item: BagItem) => (item.id ? changes.get(changeKey(pocket!.type, item.id)) : undefined) ?? item.count;
   const list = useVisible(index);
   const open = (next: number) => { setPocket(wrap(next, pockets.length)); setIndex(0); };
+
+  const give = useRef(onGive);
+  give.current = onGive;
+  const flush = async () => {
+    window.clearTimeout(timer.current);
+    const sent = [...waiting.current.values()];
+    waiting.current.clear();
+    if (sent.length === 0) return;
+    const result = await give.current(sent);
+    if (result.ok && result.full === 0) return;
+    // O que não entrou volta ao número de antes.
+    onChanges(current => new Map([...current].filter(([key]) => !sent.some(({ type, id }) => changeKey(type, id) === key))));
+    setStatus(t(result.ok ? 'bagFull' : result.error === 'NOT_LIVE' ? 'bagNotLive' : 'bagFailed', { count: result.ok ? result.full : 0 }));
+  };
+  // Fechou o menu com algo por mandar: vai agora. No 3DS e no Switch, só com a confirmação.
+  useEffect(() => () => { if (!reopens) void flush(); }, [reopens]);
+
+  const change = (item: BagItem | undefined, next: (count: number) => number) => {
+    if (!editable || !item?.id || !pocket) return;
+    const count = Math.min(item.max, Math.max(0, next(countOf(item))));
+    if (count === countOf(item)) return;
+    const key = changeKey(pocket.type, item.id);
+    setStatus('');
+    onChanges(current => new Map(current).set(key, count));
+    waiting.current.set(key, { type: pocket.type, id: item.id, count });
+    window.clearTimeout(timer.current);
+    if (!reopens) timer.current = window.setTimeout(() => void flush(), GIVE_AFTER_MS);
+  };
+  const leave = () => { if (reopens && waiting.current.size > 0) setAsking(true); else onBack(); };
+  const discard = () => { waiting.current.clear(); onChanges(() => new Map()); setAsking(false); onBack(); };
   useImperativeHandle(ref, () => ({
     command(command) {
+      if (asking) { ask.current?.command(command); return; }
       const step = ({ left: -1, right: 1, up: -COLUMNS.bag, down: COLUMNS.bag } as Partial<Record<Command, number>>)[command];
-      if (command === 'back') onBack();
+      if (command === 'back') leave();
+      else if (command === 'confirm') change(items[index], count => count + 1);
+      else if (command === 'dex') change(items[index], count => count - 1);
+      else if (command === 'restart') change(items[index], () => Infinity);
       else if (tabStep(command)) open(pocketAt + tabStep(command));
       else if (step && index + step >= 0 && index + step < items.length) setIndex(index + step);
     },
   }));
+  const chosen = items[index];
+  const changing: Hint[] = editable && chosen?.id ? [
+    { keys: keyNames(device, [0], ['Enter']), label: t('itemMore'), onClick: () => change(chosen, count => count + 1) },
+    { keys: keyNames(device, [2], ['P']), label: t('itemLess'), onClick: () => change(chosen, count => count - 1) },
+    { keys: keyNames(device, [3], ['R']), label: `${t('itemMax')} (${chosen.max})`, onClick: () => change(chosen, () => Infinity) },
+  ] : [];
   return (
     <section className="menu" data-testid="bag" data-page="bag">
       <div className="menu-side">
@@ -66,22 +134,28 @@ export function Bag({ ref, data, device, onBack }: ViewProps) {
           active={String(pocketAt)} keys={keyNames(device, [4, 5], ['Q', 'E'])} onTab={id => open(Number(id))} onStep={step => open(pocketAt + step)}
         />
         {data && (
-          <Panel title={t('compBag')} aside={items.length > 0 && t('bagCount', { count: items.length })} className="is-tall">
+          <Panel title={t('compBag')} aside={items.length > 0 && t('bagCount', { count: items.filter(item => countOf(item) > 0).length })} className="is-tall">
             {pockets.length === 0 ? <p>{t('compEmptyBag')}</p> : (
               <ul ref={list} className="rows bag-items">
-                {items.map((item, position) => (
-                  <li key={`${item.name}-${position}`}>
-                    <button type="button" tabIndex={-1} className={`row ${position === index ? 'is-active' : ''}`} onClick={() => setIndex(position)}>
-                      <ItemIcon name={item.name} /><span>{item.name}</span><strong>×{item.count}</strong>
-                    </button>
-                  </li>
-                ))}
+                {items.map((item, position) => {
+                  const count = countOf(item);
+                  const active = position === index;
+                  return (
+                    <li key={item.id || `${item.name}-${position}`}>
+                      <button type="button" tabIndex={-1} className={`row ${active ? 'is-active' : ''}`} data-dim={count === 0} onClick={() => setIndex(position)}>
+                        <ItemIcon name={item.name} /><span>{item.name}</span><strong>{`×${count}`}</strong>
+                      </button>
+                    </li>
+                  );
+                })}
               </ul>
             )}
           </Panel>
         )}
+        {status ? <p className="notice" role="alert">{status}</p> : cheating && <p className="notice">{t(!editable ? 'bagNotLive' : reopens ? 'bagReopenNote' : 'bagCheatNote')}</p>}
       </div>
-      <HintBar device={device} hints={[{ keys: keyNames(device, [4, 5], ['Q', 'E']), label: t('navPocket') }, { keys: keyNames(device, [1], ['Esc']), label: t('back'), onClick: onBack }]} />
+      <HintBar device={device} hints={[...changing, { keys: keyNames(device, [4, 5], ['Q', 'E']), label: t('navPocket') }, { keys: keyNames(device, [1], ['Esc']), label: t('back'), onClick: leave }]} />
+      {asking && <Ask ref={ask} question={t('bagAsk')} note={t('bagAskNote')} yes={t('bagReopen')} no={t('bagDiscard')} onYes={() => { setAsking(false); void flush(); }} onNo={discard} />}
     </section>
   );
 }

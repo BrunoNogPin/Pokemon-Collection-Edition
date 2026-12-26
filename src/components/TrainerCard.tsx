@@ -1,10 +1,14 @@
 import type { TrainerCard as Card } from '../domain/bridge';
-import { useState } from 'react';
+import { useImperativeHandle, useState, type Ref } from 'react';
+import type { Device } from '../domain/input';
 import { useI18n } from '../domain/i18n';
 import { saveMessage } from '../domain/saveMessages';
 import type { AppSettings } from '../domain/settings';
 import { Icon } from './Icon';
 import { PokemonIcon } from './PokemonIcon';
+import { keyNames } from './ui';
+
+export interface ImportHandle { pick: () => void }
 
 /** Situação do save do jogo escolhido. */
 export function TrainerCard({ card }: { card: Card }) {
@@ -30,7 +34,7 @@ export function TrainerCard({ card }: { card: Card }) {
 }
 
 /** No lugar do card, para jogos ainda sem progresso: oferece trazer um save. */
-export function ImportSave({ gameId, settings, onSavesChanged }: { gameId: string; settings: AppSettings; onSavesChanged: () => void }) {
+export function ImportSave({ ref, gameId, device, settings, onSavesChanged }: { ref: Ref<ImportHandle>; gameId: string; device: Device; settings: AppSettings; onSavesChanged: () => void }) {
   const { language, t } = useI18n();
   const [message, setMessage] = useState('');
   const pick = async () => {
@@ -39,9 +43,10 @@ export function ImportSave({ gameId, settings, onSavesChanged }: { gameId: strin
     setMessage(saveMessage(result, t));
     if (result.ok) onSavesChanged();
   };
+  useImperativeHandle(ref, () => ({ pick: () => void pick() }));
   return (
     <div className="panel actions">
-      <button type="button" tabIndex={-1} className="row" onClick={() => void pick()}><Icon name="load" /><span>{t('importSave')}</span></button>
+      <button type="button" tabIndex={-1} className="row" onClick={() => void pick()}><Icon name="load" /><span>{t('importSave')}</span><strong><kbd className="key">{keyNames(device, [8], ['S'])[0]}</kbd></strong></button>
       {message && <p role="alert">{message}</p>}
     </div>
   );

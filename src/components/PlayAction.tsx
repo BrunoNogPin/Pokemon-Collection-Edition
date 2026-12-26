@@ -1,6 +1,6 @@
 import { forwardRef, useEffect, useImperativeHandle, useState } from 'react';
 import type { LauncherError, PrepareProgress } from '../domain/bridge';
-import type { AppSettings } from '../domain/settings';
+import { cheatsAllowed, type AppSettings } from '../domain/settings';
 import type { Game } from '../domain/catalog';
 import { music } from '../domain/audio';
 import type { Device } from '../domain/input';
@@ -89,6 +89,7 @@ export const PlayAction = forwardRef<PlayHandle, { game: Game; logo?: string; ma
           uiSize: settings.uiSize,
           fullscreen: settings.graphics.screenMode !== 'windowed',
           quickResume: settings.quickResume,
+          cheats: cheatsAllowed(settings, gameId),
           fresh,
         });
         // A resposta vem quando o jogo já aparece (ou se ele fechou antes disso, com o motivo já na tela).
@@ -96,7 +97,7 @@ export const PlayAction = forwardRef<PlayHandle, { game: Game; logo?: string; ma
         music.setGameRunning(false);
         onPlaying(null);
         if (result.error.code === 'NEEDS_PREPARE') {
-          setStatus(await bridge.prepareGame({ gameId, paths: settings.paths }) ? null : { key: 'prepareBusy' });
+          setStatus(await bridge.prepareGame({ gameId, paths: settings.paths, padLayout: settings.padLayout, notice: { done: t('gameReadyTitle', { game: game.title }), failed: t('gameNotReady', { game: game.title }) } }) ? null : { key: 'prepareBusy' });
           return;
         }
         const { code, engine, sizeMb, version } = result.error;
@@ -131,6 +132,7 @@ export const PlayAction = forwardRef<PlayHandle, { game: Game; logo?: string; ma
         )}
         {mine && !mine.done && <progress className="prepare-bar" max={100} value={mine.percent} />}
         {message && <p role="status">{message}</p>}
+        {mine && !mine.done && <p className="prepare-tip">{t('prepareKeepOpen')}</p>}
       </div>
     );
   },

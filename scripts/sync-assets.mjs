@@ -145,7 +145,7 @@ const MAX_SIDE = 1600;
 const LOSSLESS_BYTES = 300 * 1024;
 
 async function prepare([source, destination]) {
-  // A versão padronizada (scripts/refine-assets.mjs) vale mais que o original.
+  // Nos logos, a versão padronizada (scripts/refine-assets.mjs) vale mais que o original.
   const refined = path.join(root, 'Assets', '_standard', 'refinado', source.replace(/\.\w+$/, '.webp'));
   const from = existsSync(refined) ? refined : path.join(root, 'Assets', '_standard', source);
   const to = path.join(assetsDir, destination);

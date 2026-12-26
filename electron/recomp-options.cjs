@@ -28,7 +28,10 @@ const THREE_WAY = { auto: 'optAuto', on: 'lvl_on', off: 'lvl_off' };
 const SWITCH_BUTTONS = { a: 'A', b: 'B', x: 'X', y: 'Y', l: 'L', r: 'R', zl: 'ZL', zr: 'ZR', lstick: 'L3', rstick: 'R3', plus: '+', minus: '−' };
 const mouseButton = (id, own) => choice('controls', `bind_mouse_${id}`, { ...SWITCH_BUTTONS, none: 'lvl_none' }, { fallback: own });
 /** Só o motor de Let's Go gera quadros; nos outros, quem os desenha é a ponte (shim/framegen.h), que lê este arquivo do launcher. */
-const frames = choice('graphics', 'frame_gen', { '=0': 'lvl_off', '=2': '2×' }, { own: true, note: 'optFramesCost' });
+const frames = [
+  choice('graphics', 'frame_gen', { '=0': 'lvl_off', '=2': '2×' }, { own: true, note: 'optFramesCost' }),
+  toggle('graphics', 'frame_fps', { own: true, note: 'optFramesCount' }),
+];
 const ownFile = settings => path.join(path.dirname(settings), 'launcher.ini');
 const experts = (...list) => list.map(option => ({ ...option, page: 'advanced' }));
 
@@ -37,7 +40,7 @@ const shared = [
   resolution('1.5', '2', '3', '4'),
   choice('graphics', 'fps60', { '=0': '30 fps', '=1': '60 fps' }),
   choice('graphics', 'fps60_lock', { '=0': 'lvl_on', '=1': 'lvl_off' }),
-  frames,
+  ...frames,
   choice('graphics', 'sharpening', { auto: 'optAuto', off: 'lvl_off', low: 'lvl_low', medium: 'lvl_medium', high: 'lvl_high' }),
   choice('graphics', 'antialias', { smaa: 'SMAA', off: 'lvl_off' }),
   choice('graphics', 'aniso16', { '=0': 'lvl_game', '=1': 'lvl_high' }),
@@ -188,7 +191,7 @@ const LETS_GO = [
 const GALAR = [
   ...older,
   choice('graphics', 'fps', { '=30': '30 fps', '=60': '60 fps' }, next),
-  frames,
+  ...frames,
   choice('graphics', 'aa', { smaa: 'SMAA', off: 'lvl_off', taa: 'TAA', dlaa: 'NVIDIA DLAA' }),
   choice('graphics', 'aniso', { '=0': 'lvl_game', '=2': '2×', '=4': '4×', '=8': '8×', '=16': '16×' }, next),
   choice('graphics', 'shadow_res', { '=1': 'lvl_game', '=2': '2×', '=4': '4×' }, { fallback: '2' }),
@@ -199,7 +202,7 @@ const GALAR = [
 const HISUI = [
   choice('graphics', 'render_height', { '=0': 'optAuto', '=540': '540p', '=720': '720p', '=1080': '1080p', '=1440': '1440p', '=2160': '2160p' }, next),
   choice('graphics', 'fps', { '=30': '30 fps', '=45': '45 fps', '=60': '60 fps', '=72': '72 fps', '=120': '120 fps', '=144': '144 fps' }, { note: 'optFpsRisk' }),
-  frames,
+  ...frames,
   toggle('graphics', 'smaa', { fallback: '1' }),
   choice('graphics', 'sharpening', LEVELS),
   choice('graphics', 'shadows', { '=0': 'lvl_game', '=1': 'lvl_high', '=2': 'Ultra' }, next),
@@ -264,9 +267,11 @@ function writeOptions({ engine, settings }, changes) {
   const known = Object.fromEntries(valid.map(({ id }) => [id, changes[id]]));
   // Em Scarlet e Violet, o detalhe do mundo é dividido em partes, e a opção geral só vale para versões antigas.
   if (known.world_detail) for (const part of ['far_objects', 'land', 'models', 'trees', 'buildings']) known[`world_detail_${part}`] = known.world_detail;
-  for (const { id } of valid.filter(({ own }) => own)) { // a ponte espera "chave=valor", sem espaços
-    fs.writeFileSync(ownFile(settings), `${id}=${known[id]}\n`);
-    delete known[id];
+  const mine = OPTIONS[engine].filter(({ own }) => own).map(({ id }) => id);
+  if (mine.some(id => id in known)) { // a ponte espera "chave=valor", sem espaços
+    const before = read(ownFile(settings));
+    fs.writeFileSync(ownFile(settings), mine.map(id => [id, known[id] ?? valueIn(before, id)]).filter(([, value]) => value !== undefined).map(([id, value]) => `${id}=${value}\n`).join(''));
+    for (const id of mine) delete known[id];
   }
   if (Object.keys(known).length > 0) fs.writeFileSync(settings, setOptions(read(settings), known));
 }

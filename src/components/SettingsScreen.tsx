@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useImperativeHandle, useState, type Ref } from 'react';
+import { useCallback, useEffect, useImperativeHandle, useRef, useState, type Ref } from 'react';
 import type { EngineInfo, TrainerCard } from '../domain/bridge';
 import { catalog } from '../domain/catalog';
-import { EMULATOR_SLOTS, nextScale, type AppSettings, type Language } from '../domain/settings';
+import { cheatsAllowed, EMULATOR_SLOTS, nextCheats, nextScale, type AppSettings, type Language } from '../domain/settings';
 import { tabStep, type Command, type Device } from '../domain/input';
 import { music } from '../domain/audio';
 import { saveMessage } from '../domain/saveMessages';
@@ -124,6 +124,15 @@ export function SettingsScreen({ ref, settings, cards, device, onChange, onClose
   const game = games.find(entry => entry.id === gameId);
   const customSaves = settings.paths.savesDir !== '' && settings.paths.savesDir !== 'saves';
 
+  const cheating = games.filter(entry => cheatsAllowed(settings, entry.id)).length;
+  const mixed = cheating > 0 && cheating < games.length;
+  const ownCheats = useRef(mixed ? settings.cheats : null); // a escolha de cada jogo, para voltar a ela
+  const cheatsForAll = (step: number) => {
+    if (mixed) ownCheats.current = settings.cheats;
+    set({ cheats: nextCheats(mixed ? 'mixed' : cheating > 0 ? 'on' : 'off', ownCheats.current, step) });
+  };
+  const cheatsForGame = () => set({ cheats: { ...settings.cheats, games: { ...settings.cheats.games, [gameId]: !cheatsAllowed(settings, gameId) } } });
+
   const found = [...games].filter(entry => roms[entry.id]);
   const gameItem = (entry: (typeof games)[number]): MenuItem => ({
     id: entry.id, image: gameArt(entry.id).logo, label: entry.title,
@@ -138,12 +147,14 @@ export function SettingsScreen({ ref, settings, cards, device, onChange, onClose
       ...(settings.paths.romsDir ? [{ id: 'roms-dir-clear', label: t('romsDirClear'), confirm: () => { setPaths({ romsDir: '' }); setSelected('roms-dir'); } }] : []),
       { id: 'saves-dir', icon: 'save', label: t('savesDir'), value: customSaves ? settings.paths.savesDir : t('savesPlaceholder'), disabled: !bridge, confirm: () => void pickFolder('savesDir') },
       ...(customSaves ? [{ id: 'saves-dir-clear', label: t('savesDirClear'), confirm: () => { setPaths({ savesDir: 'saves' }); setSelected('saves-dir'); } }] : []),
+      { id: 'cheats-all', icon: 'cheats', label: t('cheatsAll'), value: mixed ? t('cheatsMixed', { count: cheating }) : onOff(cheating > 0), change: cheatsForAll },
       ...games.filter(entry => !roms[entry.id]).map((entry, index) => ({ ...gameItem(entry), group: index === 0 })),
     ],
     game: () => [
       { id: 'rom', label: t('chooseRom'), value: roms[gameId] ? fileName(roms[gameId]) : t('noRom'), disabled: !bridge, confirm: () => void pickRom() },
       ...(settings.paths.roms[gameId] ? [{ id: 'remove', label: t('removeRom'), confirm: removeRom }] : []),
       { id: 'import', label: t('importSave'), value: cards?.[gameId] ? t('withSave', { trainer: cards[gameId].trainer }) : t('withoutSave'), disabled: !bridge, confirm: () => void importSave() },
+      { id: 'cheats', label: t('cheatsGame'), value: onOff(cheatsAllowed(settings, gameId)), change: cheatsForGame },
     ],
     screen: () => [
       { id: 'quick-resume', label: t('quickResume'), value: onOff(settings.quickResume), change: () => onChange({ ...settings, quickResume: !settings.quickResume }) },
@@ -233,8 +244,8 @@ export function SettingsScreen({ ref, settings, cards, device, onChange, onClose
   }));
 
   const notes: Partial<Record<SectionId | 'game', string>> = {
-    games: t(found.length ? 'settingsGame' : 'romsNote'),
-    game: t('gameNote'),
+    games: t(selected === 'cheats-all' ? 'cheatsAllNote' : found.length ? 'settingsGame' : 'romsNote'),
+    game: t(selected === 'cheats' ? 'cheatsGameNote' : 'gameNote'),
     screen: page === 'screen' && selected === 'pad-layout' ? t(settings.padLayout === 'nintendo' ? 'padNintendoNote' : 'padStandardNote') : undefined,
     sound: t('musicNote', { count: tracks }),
     engines: t(bridge ? 'enginesNote' : 'desktopAvailable'),

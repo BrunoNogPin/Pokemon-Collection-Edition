@@ -7,7 +7,7 @@ import { useI18n } from '../domain/i18n';
 import type { Command } from '../domain/input';
 import type { AppSettings } from '../domain/settings';
 import { PokemonIcon } from './PokemonIcon';
-import { MonDetails } from './MonCard';
+import { MonColumn } from './MonSheet';
 import { themeStyle } from '../domain/theme';
 
 export interface PanelHandle { command: (command: Command) => void }
@@ -410,7 +410,7 @@ export function BankPanel({ ref, settings, cards, gameId, onBack, onSavesChanged
       <div className="bank-sides">
         {side(0)}
         <aside className="panel bank-mon" data-testid="bank-mon">
-          {shown ? <MonDetails mon={shown} /> : <p>{t(cursor.row === 'grid' || cursor.row === 'party' ? 'bankTip' : 'bankPickTip')}</p>}
+          {shown ? <MonColumn mon={shown} /> : <p>{t(cursor.row === 'grid' || cursor.row === 'party' ? 'bankTip' : 'bankPickTip')}</p>}
         </aside>
         {side(1)}
       </div>

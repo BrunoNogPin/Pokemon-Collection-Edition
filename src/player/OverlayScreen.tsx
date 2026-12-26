@@ -95,6 +95,8 @@ export function OverlayScreen() {
             id: cheat.id, on: cheat.on,
             note: cheat.buttons ? translate(info.language, 'cheatButtons', { buttons: cheat.buttons }) : info.engine === 'switch' ? '' : translate(info.language, 'optReopen'),
           }))}
+          cheating={info.cheats}
+          onGive={window.overlay.give}
           onCheat={id => {
             const cheats = opened.cheats.map(cheat => (cheat.id === id ? { ...cheat, on: !cheat.on } : cheat));
             patch({ cheats });

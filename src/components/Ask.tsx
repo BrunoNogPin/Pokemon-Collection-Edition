@@ -4,10 +4,23 @@ import type { Command } from '../domain/input';
 
 export interface AskHandle { command: (command: Command) => void }
 
+interface AskProps {
+  ref: Ref<AskHandle>;
+  question: string;
+  note?: string;
+  yes: string;
+  /** Sem ele, "Cancelar". */
+  no?: string;
+  /** Começa em "sim": só para o que não apaga nem fecha nada. */
+  ready?: boolean;
+  onYes: () => void;
+  onNo: () => void;
+}
+
 /** Pergunta de sim ou não por cima da tela. Começa em "não". */
-export function Ask({ ref, question, note, yes, onYes, onNo }: { ref: Ref<AskHandle>; question: string; note?: string; yes: string; onYes: () => void; onNo: () => void }) {
+export function Ask({ ref, question, note, yes, no, ready = false, onYes, onNo }: AskProps) {
   const { t } = useI18n();
-  const [agreed, setAgreed] = useState(false);
+  const [agreed, setAgreed] = useState(ready);
   useImperativeHandle(ref, () => ({
     command(command) {
       if (command === 'left' || command === 'right') setAgreed(current => !current);
@@ -22,7 +35,7 @@ export function Ask({ ref, question, note, yes, onYes, onNo }: { ref: Ref<AskHan
         {note && <p className="bank-note">{note}</p>}
         <p className="bank-answers">
           <button type="button" tabIndex={-1} className={agreed ? 'is-active' : ''} onClick={onYes}>{yes}</button>
-          <button type="button" tabIndex={-1} className={agreed ? '' : 'is-active'} onClick={onNo}>{t('cancel')}</button>
+          <button type="button" tabIndex={-1} className={agreed ? '' : 'is-active'} onClick={onNo}>{no ?? t('cancel')}</button>
         </p>
       </div>
     </div>

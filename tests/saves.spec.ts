@@ -25,7 +25,7 @@ test.beforeEach(async ({ page }) => {
     Object.assign(window, {
       calls,
       launcher: {
-        resumable: async () => [], onPrepareProgress: () => () => {}, listMusic: async () => [], onGameClosed: () => () => {}, onFullscreen: () => () => {}, quit: async () => { calls.push('quit'); }, applyWindow: async () => true,
+        resumable: async () => [], onPrepareProgress: () => () => {}, onAskLeave: () => () => {}, listMusic: async () => [], onGameClosed: () => () => {}, onFullscreen: () => () => {}, quit: async () => { calls.push('quit'); }, applyWindow: async () => true,
         library: async () => ({ engines: [], roms: { emerald: 'C:\\e.gba' } }),
         trainers: async () => { const { launcher: _, ...games } = structuredClone(saves); return games; },
         boxes: async ({ gameId }: { gameId: string }) => structuredClone(saves[gameId]),
