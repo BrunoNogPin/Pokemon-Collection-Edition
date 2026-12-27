@@ -15,7 +15,7 @@ export const otherCard = (card: SheetCard): SheetCard => (card === 'summary' ? '
 
 const STATS: TextKey[] = ['statHp', 'statAttack', 'statDefense', 'statSpAttack', 'statSpDefense', 'statSpeed'];
 const OLD_STATS: TextKey[] = ['statHp', 'statAttack', 'statDefense', 'statSpecial', 'statSpeed'];
-const statNames = (sheet?: MonSheetData | null) => (sheet?.stats.length === 5 ? OLD_STATS : STATS);
+export const statNames = (sheet?: MonSheetData | null) => (sheet?.stats.length === 5 ? OLD_STATS : STATS);
 /** Valor que enche a barra: a de cada Pokémon cresce com o maior atributo dele, para um de nível baixo não parecer vazio. */
 const fullBar = (stats: number[]) => Math.max(...stats) * 1.05;
 const TEXT_ORDER: Language[] = ['pt-BR', 'en', 'es', 'ja'];

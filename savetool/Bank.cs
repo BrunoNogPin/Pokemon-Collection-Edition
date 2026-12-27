@@ -66,7 +66,7 @@ sealed class Bank
         return data;
     }
 
-    public static PKM? Unpack(BankMon mon)
+    public static PKM? Unpack(BankMon mon, bool anySpecies = false)
     {
         var data = Convert.FromBase64String(mon.Data);
         var context = Enum.Parse<EntityContext>(mon.Context);
@@ -76,7 +76,7 @@ sealed class Bank
             EntityContext.Gen2 => PokeList2.ReadFromSingle(data),
             _ => EntityFormat.GetFromBytes(data, context),
         };
-        return pk?.Species == mon.Species ? pk : null;
+        return anySpecies || pk?.Species == mon.Species ? pk : null;
     }
 
     public byte[] Export()

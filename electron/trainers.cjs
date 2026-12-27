@@ -159,11 +159,52 @@ async function movePokemon(root, request) {
   });
   if (!result) return { ok: false, error: 'UNEXPECTED' };
   if (!result.ok || result.asking) return result;
-  for (const file of files) lastMove.get(file).hash = digest(file);
-  // Um estado salvo antes da troca a desfaria: vai para os backups.
-  for (const file of files.filter(name => name.endsWith('.sav'))) for (const state of [file.replace(/\.sav$/, '.state'), `${file}.state`]) archiveSave(state, true);
+  settle(files);
   const { cards, bank, ...rest } = result;
   return { ...rest, boxes: updated({ cards, bank }, language, file => (file === source ? from.gameId : to.gameId), bankFile(root, paths)) };
+}
+
+/** Depois de gravar: guarda a marca do arquivo, e um estado salvo antes da mudança, que a desfaria, vai para os backups. */
+function settle(files) {
+  for (const file of files) lastMove.get(file).hash = digest(file);
+  for (const file of files.filter(name => name.endsWith('.sav'))) for (const state of [file.replace(/\.sav$/, '.state'), `${file}.state`]) archiveSave(state, true);
+}
+
+/** O pedido do editor como o savetool o entende, ou null. Um Pokémon novo nas caixas do launcher usa o treinador do jogo escolhido, se houver save. */
+function editorRequest(root, request) {
+  const { paths, gameId, box, index, species, madeFor, draft, language } = request ?? {};
+  const file = locate(root, paths, gameId);
+  if (!file || !isSlot({ box, index, species }) || (draft !== undefined && typeof draft !== 'string')) return null;
+  const made = gameId === LAUNCHER_BOXES && madeFor in GUIDE_VERSION ? madeFor : undefined;
+  const trainer = made && locate(root, paths, made);
+  return { language, to: { file, box, index, species }, draft, game: made && GUIDE_VERSION[made], trainer: trainer && fs.existsSync(trainer) ? trainer : undefined };
+}
+
+/** Aplica mudanças a um rascunho; sem mudanças, só abre o Pokémon. Nada é gravado. */
+async function editPokemon(root, request) {
+  const wanted = editorRequest(root, request);
+  if (!wanted || !Array.isArray(request.changes)) return { ok: false, error: 'UNEXPECTED' };
+  return await runTool({ command: 'edit', ...wanted, changes: request.changes }) ?? { ok: false, error: 'UNEXPECTED' };
+}
+
+/** Opções de um campo do editor: espécies, golpes, itens… */
+async function pokemonChoices(root, request) {
+  const wanted = editorRequest(root, request);
+  if (!wanted || typeof request.kind !== 'string') return { ok: false, error: 'UNEXPECTED' };
+  return await runTool({ command: 'choices', ...wanted, kind: request.kind }) ?? { ok: false, error: 'UNEXPECTED' };
+}
+
+/** Grava o rascunho na casa dele, com uma cópia do save antes. */
+async function keepPokemon(root, request) {
+  const wanted = editorRequest(root, request);
+  if (!wanted?.draft) return { ok: false, error: 'UNEXPECTED' };
+  const { file } = wanted.to;
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  archiveOnce(file);
+  const result = await runTool({ command: 'keep', ...wanted });
+  if (!result?.ok) return result ?? { ok: false, error: 'UNEXPECTED' };
+  settle([file]);
+  return { ok: true, placed: result.placed, boxes: updated(result, request.language, () => request.gameId, file) };
 }
 
 /** Caixas que voltaram de uma mudança, por gameId; ficam guardadas para a próxima leitura. */
@@ -255,4 +296,4 @@ async function importSave(root, request, source) {
   return { ok: true, replaced: previous?.ok === true };
 }
 
-module.exports = { readCards, readBoxes, warmBoxes, readDex, readGuide, keepGuideIn, warmGuide, readCompanion, wantedItems, giveItems, movePokemon, importSave };
+module.exports = { readCards, readBoxes, warmBoxes, readDex, readGuide, keepGuideIn, warmGuide, readCompanion, wantedItems, giveItems, movePokemon, editPokemon, pokemonChoices, keepPokemon, importSave };

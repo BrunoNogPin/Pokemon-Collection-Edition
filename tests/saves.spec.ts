@@ -354,3 +354,74 @@ test('caixa corrida do Let’s Go: o analógico direito avança de página, e qu
   expect(await hand.evaluate(element => element.closest('.bank-grid'))).toBeNull();
   await page.screenshot({ path: 'test-results/caixa-corrida.png' });
 });
+
+test('cheats ligados: edita um Pokémon na ficha e cria outro numa casa vazia', async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem('pokemon-collection.settings.v1', JSON.stringify({ schemaVersion: 1, cheats: { all: true, games: {} } }));
+    type Draft = { species: number; level: number; shiny: boolean; nickname: string };
+    const target = window as unknown as { calls: { op?: string }[]; launcher: Record<string, unknown> };
+    const names: Record<number, string> = { 25: 'Pikachu', 94: 'Gengar', 257: 'Blaziken' };
+    const open = (draft: string) => {
+      const now = JSON.parse(draft) as Draft;
+      return {
+        ok: true, draft, fields: ['species', 'nickname', 'level', 'moves', 'ivs', 'evs', 'trainer', 'shiny'], form: 0, formName: null, nicknamed: false, nature: 0, item: 0, ball: 4, evMax: 252, evTotal: 510, nameMax: 10,
+        legal: !now.shiny, problems: now.shiny ? ['Shiny'] : [],
+        mon: { index: 0, name: names[now.species], egg: false, item: null, trainer: 'May', types: [9], moves: [{ id: 1, name: 'Pound', type: 0, pp: 35, maxPp: 35 }], ...now,
+          sheet: { stats: [100, 50, 50, 50, 50, 50], up: null, down: null, ivs: [1, 2, 3, 4, 5, 6], evs: [0, 0, 0, 0, 0, 0], ivMax: 31, evKind: 'EV', format: 3, ball: 'Poké Ball' } },
+      };
+    };
+    target.launcher.editPokemon = async ({ species, draft, changes }: { species: number; draft?: string; changes: { op: string; value?: number; text?: string }[] }) => {
+      target.calls.push(...changes);
+      const now = (draft ? JSON.parse(draft) : { species, level: 48, shiny: false, nickname: names[species] }) as Draft;
+      for (const { op, value, text } of changes) {
+        if (op === 'level') now.level = value!;
+        if (op === 'shiny') now.shiny = value === 1;
+        if (op === 'species') { now.species = value!; now.nickname = names[value!]; }
+        if (op === 'nickname') now.nickname = text!;
+      }
+      return open(JSON.stringify(now));
+    };
+    target.launcher.pokemonChoices = async () => ({ ok: true, choices: [25, 94].map(id => ({ id, name: names[id], types: [12], note: null, ok: true, up: null, down: null })) });
+    target.launcher.keepPokemon = async (request: { box: number; index: number }) => { target.calls.push({ ...request, op: 'keep' }); return { ok: true, placed: [{ name: '', box: request.box, index: request.index }] }; };
+  });
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Press Start' }).click();
+  await page.getByRole('tab', { name: 'Bank' }).click();
+  const editor = page.getByTestId('mon-editor');
+  const ops = () => page.evaluate(() => (window as unknown as { calls: { op?: string }[] }).calls.map(call => call.op));
+
+  // Na equipe: Editar está no menu. Os cartões do Rápido valem juntos, e o aviso só avisa.
+  await page.getByTestId('party-0').locator('.slot').first().click();
+  await page.getByRole('menuitem', { name: 'Editar' }).click();
+  await expect(editor).toContainText('Blaziken');
+  await page.keyboard.press('Enter');
+  await page.locator('[data-quick=shiny]').click();
+  await expect(editor.locator('h3')).toContainText('100');
+  await expect(page.getByTestId('editor-legal')).toContainText('o brilho');
+  // Q e E passam as páginas do editor, sem sair do Bank.
+  await page.keyboard.press('e');
+  await expect(editor).toHaveAttribute('data-page', 'general');
+  await page.locator('[data-field=nickname]').click();
+  await page.keyboard.type('Zeca');
+  await page.keyboard.press('Enter');
+  await expect(editor.locator('h3')).toContainText('Zeca');
+  // Sair com mudanças pergunta antes; "Continuar editando" vem escolhido.
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('ask')).toContainText('Sair sem guardar?');
+  await page.keyboard.press('Enter');
+  await expect(editor.locator('h3')).toContainText('Zeca');
+  await page.keyboard.press('v');
+  await expect(editor).toHaveCount(0);
+  await expect(page.locator('.bank-status')).toContainText('Zeca foi guardado em Pokémon Emerald');
+  expect((await ops()).at(-1)).toBe('keep');
+
+  // Casa vazia: escolhe a espécie e cria.
+  await page.getByTestId('bank-0').locator('.bank-grid .slot').nth(7).click();
+  await expect(editor).toHaveAttribute('data-list', 'species');
+  await page.keyboard.type('gen');
+  await page.keyboard.press('Enter');
+  await expect(editor.locator('h3')).toContainText('Gengar');
+  await page.screenshot({ path: 'test-results/editor.png' });
+  await page.getByRole('button', { name: 'Criar', exact: true }).first().click();
+  await expect(page.locator('.bank-status')).toContainText('Gengar foi criado em Pokémon Emerald');
+});

@@ -64,7 +64,7 @@ static partial class Reader
         if (!details || pk.IsEgg) return mon;
         return mon with
         {
-            Nature = pk.Format > 2 ? strings.Natures[(int)pk.Nature] : null,
+            Nature = pk.Format > 2 ? strings.Natures[(int)Editor.Nature(pk)] : null,
             Ability = pk.Format > 2 && pk.Ability > 0 ? strings.Ability[pk.Ability] : null,
             Moves = Enumerable.Range(0, 4).Select(pk.GetMove)
                 .Select((move, i) => new MoveSlot(strings.Move[move], MoveInfo.GetType(move, pk.Context), Pp(pk, i).Now, pk.GetMovePP(move, Pp(pk, i).Ups), move))
@@ -93,6 +93,13 @@ static partial class Reader
         0 => (pk.Move1_PP, pk.Move1_PPUps), 1 => (pk.Move2_PP, pk.Move2_PPUps), 2 => (pk.Move3_PP, pk.Move3_PPUps), _ => (pk.Move4_PP, pk.Move4_PPUps),
     };
 
+    /** Atributo que a natureza aumenta e o que ela reduz, na ordem da ficha; null nas neutras. */
+    public static int? Raised(int nature) => nature is >= 0 and < 25 && nature / 5 != nature % 5 ? NatureStats[nature / 5] : null;
+    public static int? Lowered(int nature) => nature is >= 0 and < 25 && nature / 5 != nature % 5 ? NatureStats[nature % 5] : null;
+
+    /** O treino, como a ficha o mostra. */
+    public static int[] Trained(PKM pk) => Sheet(pk).Evs;
+
     // Ordem das naturezas (Ataque, Defesa, Velocidade, Atq. Esp., Def. Esp.) na ordem da ficha.
     static readonly int[] NatureStats = [1, 2, 5, 3, 4];
 
@@ -111,13 +118,12 @@ static partial class Reader
             _ => ("EV", [pk.EV_HP, pk.EV_ATK, pk.EV_DEF, pk.EV_SPA, pk.EV_SPD, pk.EV_SPE]),
         };
         if (pk.Format == 1) (stats, ivs, evs) = (OneSpecial(stats), OneSpecial(ivs), OneSpecial(evs));
-        var (up, down) = ((int)pk.Nature / 5, (int)pk.Nature % 5);
-        var natured = pk.Format > 2 && up != down && (int)pk.Nature < 25;
+        var nature = pk.Format > 2 ? (int)Editor.Nature(pk) : -1; // a que vale nos atributos
         var growth = pk.PersonalInfo.EXPGrowth;
         var level = pk.CurrentLevel;
         var place = pk.Format > 1 && pk.MetLocation > 0 ? GameInfo.GetLocationName(false, pk.MetLocation, pk.Format, pk.Generation, pk.Version) : null;
         var trait = pk.Format > 3 && pk.Characteristic is >= 0 and var id && id < strings.characteristics.Length ? id : (int?)null;
-        return new Sheet(stats, natured ? NatureStats[up] : null, natured ? NatureStats[down] : null,
+        return new Sheet(stats, Raised(nature), Lowered(nature),
             pk.EXP, Experience.GetEXP(level, growth), level < 100 ? Experience.GetEXP((byte)(level + 1), growth) : 0,
             pk.DisplayTID.ToString(pk.Generation >= 7 ? "D6" : "D5"), pk.Format > 2 ? pk.Ability : 0,
             pk.Format > 2 && pk.Ball > 0 && pk.Ball < strings.balllist.Length ? strings.balllist[pk.Ball] : null,

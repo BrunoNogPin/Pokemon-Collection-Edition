@@ -5,14 +5,16 @@ import { reveal } from '../domain/scroll';
 import { catalog, wrap } from '../domain/catalog';
 import { moveWarning, saveMessage } from '../domain/saveMessages';
 import { useI18n } from '../domain/i18n';
-import type { Command } from '../domain/input';
-import type { AppSettings } from '../domain/settings';
+import type { Command, Device } from '../domain/input';
+import { cheatsAllowed, type AppSettings } from '../domain/settings';
 import { PokemonIcon } from './PokemonIcon';
 import { MonColumn } from './MonSheet';
+import { MonEditor, type EditorHandle, type EditTarget } from './MonEditor';
+import type { Hint } from './ui';
 import { useFollow } from './useList';
 import { themed } from '../domain/theme';
 
-export interface PanelHandle { command: (command: Command) => void }
+export interface PanelHandle { command: (command: Command) => void; /** O editor está aberto, e todos os comandos são dele. */ editing?: () => boolean }
 
 interface BankProps {
   ref: Ref<PanelHandle>;
@@ -20,6 +22,9 @@ interface BankProps {
   cards: Record<string, TrainerCard> | null;
   /** Jogo escolhido na biblioteca: é o primeiro a aparecer. */
   gameId: string;
+  device: Device;
+  /** Legenda do editor; null volta à do Bank. */
+  onHints: (hints: Hint[] | null) => void;
   onBack: () => void;
   onSavesChanged: () => void;
 }
@@ -44,7 +49,7 @@ const holds = (group: Group | null, gameId: string, box: number, index: number) 
 const under = (x: number, y: number, attribute: string) => document.elementFromPoint(x, y)?.closest<HTMLElement>(`[data-${attribute}]`)?.dataset[attribute];
 const parseSlot = (id: string): Cursor => { const [side, row, index] = id.split(':'); return { side: Number(side) as Side, row: row as Cursor['row'], index: Number(index) }; };
 
-export function BankPanel({ ref, settings, cards, gameId, onBack, onSavesChanged }: BankProps) {
+export function BankPanel({ ref, settings, cards, gameId, device, onHints, onBack, onSavesChanged }: BankProps) {
   const { t } = useI18n();
   const available = games.filter(game => cards?.[game.id]).map(game => game.id);
   const places = [LAUNCHER_BOXES, ...available];
@@ -68,6 +73,11 @@ export function BankPanel({ ref, settings, cards, gameId, onBack, onSavesChanged
   const turned = useRef<[number, number]>([0, 0]);
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState('');
+  /** Pokémon aberto no editor, e como ele está ficando. */
+  const [editing, setEditing] = useState<{ side: Side; slot: string; target: EditTarget } | null>(null);
+  const [draft, setDraft] = useState<PokemonInfo | null>(null);
+  const editor = useRef<EditorHandle>(null);
+  useEffect(() => { if (!editing) onHints(null); }, [editing, onHints]);
   const { paths, language } = settings;
 
   // Os cards dos jogos só precisam ser relidos quando o Bank fecha: relê-los a cada troca deixaria a próxima esperando.
@@ -168,6 +178,23 @@ export function BankPanel({ ref, settings, cards, gameId, onBack, onSavesChanged
   const chosen = at(cursor);
   const shown = held?.entries[0]?.pokemon ?? chosen?.pokemon;
   const isSelected = (side: Side, entry: Entry) => holds(selected, panels[side].gameId, entry.box, entry.pokemon.index);
+
+  // Editor: só com os cheats permitidos. Nas caixas do launcher, basta um jogo com eles.
+  const cheating = games.filter(game => cheatsAllowed(settings, game.id));
+  const canEdit = (id: string) => (id === LAUNCHER_BOXES ? cheating.length > 0 : cheatsAllowed(settings, id));
+  /** Casa vazia em que dá para criar um Pokémon: na equipe, só movendo um até ela. */
+  const canCreate = (point: Cursor) => point.row === 'grid' && !at(point) && canEdit(panels[point.side].gameId) && Boolean(saves[panels[point.side].gameId]);
+  const edit = (point: Cursor) => {
+    const { gameId: owner, box } = panels[point.side];
+    setMenu(null);
+    setStatus('');
+    setLanded(null);
+    setCursor(point);
+    setEditing({ side: point.side, slot: slotId(point), target: { paths, language, gameId: owner, box: point.row === 'party' ? PARTY : box, index: point.index, species: at(point)?.pokemon.species ?? 0 } });
+  };
+  const makers = editing ? cheating.filter(game => cards[game.id]).concat(cheating.filter(game => !cards[game.id])) : [];
+  const near = editing ? panels[otherSide(editing.side)].gameId : '';
+  const stopEditing = (message = '') => { setEditing(null); setDraft(null); setStatus(message); };
 
   const setPanel = (side: Side, patch: Partial<Panel>) => {
     setPanels(current => current && (current.map((panel, index) => (index === side ? { ...panel, ...patch } : panel)) as [Panel, Panel]));
@@ -301,6 +328,7 @@ export function BankPanel({ ref, settings, cards, gameId, onBack, onSavesChanged
         ? { id: 'store', label: t('bankToBox', { box: view[point.side].name }), run: () => void move(group, { gameId: owner, box, index: -1 }) }
         : { id: 'party', label: t('bankToParty'), run: () => void move(group, { gameId: owner, box: PARTY, index: -1 }) });
     }
+    if (!many && canEdit(owner) && !entry.pokemon.egg) items.push({ id: 'edit', label: t('edit'), run: () => edit(point) });
     items.push({ id: 'select', label: t(isSelected(point.side, entry) ? 'bankUnselect' : 'bankSelect'), run: close(() => toggle(point)) });
     if (selected) items.push(clear);
     items.push(cancel);
@@ -309,6 +337,7 @@ export function BankPanel({ ref, settings, cards, gameId, onBack, onSavesChanged
 
   const command = (value: Command) => {
     if (busy) return;
+    if (editing) { editor.current?.command(value); return; }
     if (asking) {
       if (value === 'back') setAsking(null);
       else if (value === 'left' || value === 'right') setAsking({ ...asking, yes: !asking.yes });
@@ -322,6 +351,7 @@ export function BankPanel({ ref, settings, cards, gameId, onBack, onSavesChanged
       return;
     }
     const slot = cursor.row === 'grid' || cursor.row === 'party';
+    if (!held && (value === 'confirm' || value === 'options') && canCreate(cursor)) { edit(cursor); return; }
     if (!held && !at(cursor) && (value === 'restart' || value === 'select' || ((value === 'confirm' || value === 'options') && slot))) { setStatus(t('bankChooseFirst')); return; }
     switch (value) {
       case 'back':
@@ -362,6 +392,8 @@ export function BankPanel({ ref, settings, cards, gameId, onBack, onSavesChanged
 
   const clickSlot = (point: Cursor, event: { ctrlKey: boolean; metaKey: boolean; shiftKey: boolean; menu?: boolean }) => {
     if (busy) return;
+    // Clicar fora da ficha enquanto edita: sai, perguntando se há mudanças.
+    if (editing) { if (slotId(point) !== editing.slot) editor.current?.leave(); return; }
     const previous = cursor;
     const entry = at(point);
     setCursor(point);
@@ -371,11 +403,14 @@ export function BankPanel({ ref, settings, cards, gameId, onBack, onSavesChanged
     else if (event.ctrlKey || event.metaKey) toggle(point);
     // Já marcando: clicar em outro do mesmo lugar marca também; clicar num marcado abre as opções do grupo.
     else if (!event.menu && entry && selected?.gameId === panels[point.side].gameId && !isSelected(point.side, entry)) toggle(point);
+    else if (canCreate(point)) edit(point);
     else openMenu(point);
   };
 
-  const cell = (point: Cursor, pokemon: PokemonInfo | undefined) => {
+  const cell = (point: Cursor, saved: PokemonInfo | undefined) => {
     const active = slotId(cursor) === slotId(point);
+    const pokemon = editing?.slot === slotId(point) && draft ? draft : saved;
+    const vacant = active && !held && !pokemon && canCreate(point);
     const { gameId: owner } = panels[point.side];
     const box = point.row === 'party' ? PARTY : panels[point.side].box;
     const arrived = landed?.gameId === owner && landed.slots.includes(`${box}:${point.index}`);
@@ -387,11 +422,11 @@ export function BankPanel({ ref, settings, cards, gameId, onBack, onSavesChanged
         type="button"
         tabIndex={-1}
         data-slot={slotId(point)}
-        className={`slot ${active ? 'is-active' : ''} ${marked ? 'is-selected' : ''} ${lifted ? 'is-lifted' : ''} ${arrived ? 'is-landed' : ''}`}
+        className={`slot ${active ? 'is-active' : ''} ${marked ? 'is-selected' : ''} ${lifted ? 'is-lifted' : ''} ${arrived ? 'is-landed' : ''} ${vacant ? 'is-vacant' : ''}`}
         aria-pressed={marked}
         aria-label={pokemon ? `${pokemon.name} ${pokemon.level}` : t('emptySlot')}
         onPointerDown={(event: ReactPointerEvent) => {
-          if (event.button !== 0 || !pokemon || held || busy || menu) return;
+          if (event.button !== 0 || !pokemon || held || busy || menu || editing) return;
           press.current = { x: event.clientX, y: event.clientY, from: point, dragging: false };
         }}
         onDragStart={event => event.preventDefault()}
@@ -425,13 +460,13 @@ export function BankPanel({ ref, settings, cards, gameId, onBack, onSavesChanged
           const active = cursor.side === side && cursor.row === row;
           return (
             <div key={row} className={`bank-picker ${active ? 'is-active' : ''}`} data-row={row} data-slot={slotId(point)}>
-              <button type="button" tabIndex={-1} data-flip={row === 'box' ? `${side}:-1` : undefined} aria-label={t('previous')} onClick={() => { setCursor(point); change(side, -1); }}>‹</button>
+              <button type="button" tabIndex={-1} data-flip={row === 'box' ? `${side}:-1` : undefined} aria-label={t('previous')} disabled={editing !== null} onClick={() => { setCursor(point); change(side, -1); }}>‹</button>
               {row === 'game' ? <strong>{placeName(panels[side].gameId)}</strong> : (
-                <button type="button" tabIndex={-1} className="bank-box-name" onClick={() => { setCursor(point); if (held) drop(point); else openMenu(point); }}>
+                <button type="button" tabIndex={-1} className="bank-box-name" disabled={editing !== null} onClick={() => { setCursor(point); if (held) drop(point); else openMenu(point); }}>
                   {view[side].name} <small>{view[side].mons.length}/{view[side].size}</small>
                 </button>
               )}
-              <button type="button" tabIndex={-1} data-flip={row === 'box' ? `${side}:1` : undefined} aria-label={t('next')} onClick={() => { setCursor(point); change(side, 1); }}>›</button>
+              <button type="button" tabIndex={-1} data-flip={row === 'box' ? `${side}:1` : undefined} aria-label={t('next')} disabled={editing !== null} onClick={() => { setCursor(point); change(side, 1); }}>›</button>
             </div>
           );
         })}
@@ -451,17 +486,33 @@ export function BankPanel({ ref, settings, cards, gameId, onBack, onSavesChanged
   return (
     // O clique não deixa o foco do navegador no botão: sobraria uma segunda moldura ao passar para o teclado.
     <section ref={root} className={`bank ${held ? 'is-holding' : ''}`} data-testid="bank" aria-label={t('bankTitle')} onMouseDown={event => event.preventDefault()}>
-      <PanelKeys ref={ref} onCommand={command} />
-      <div className="bank-sides">
+      <PanelKeys ref={ref} onCommand={command} editing={editing !== null} />
+      <div className="bank-sides" data-editing={editing ? editing.side : undefined}>
         {side(0)}
-        <aside className="panel bank-mon" data-testid="bank-mon">
-          {shown ? <MonColumn mon={shown} /> : <p>{t(cursor.row === 'grid' || cursor.row === 'party' ? 'bankTip' : 'bankPickTip')}</p>}
+        <aside className="panel bank-mon" data-testid="bank-mon" {...(editing ? themed(panels[editing.side].gameId) : {})}>
+          {editing ? (
+            <MonEditor
+              ref={editor} key={`${editing.target.gameId} ${editing.slot}`} target={editing.target} device={device} place={placeName(editing.target.gameId)}
+              games={[...makers.filter(game => game.id === near), ...makers.filter(game => game.id !== near)]}
+              onPreview={setDraft} onHints={onHints} onClose={stopEditing}
+              onKept={(result, pokemon) => {
+                changed.current = true;
+                if (result.boxes) setSaves(current => ({ ...current, ...result.boxes }));
+                const [placed] = result.placed ?? [];
+                if (placed) {
+                  setLanded({ gameId: editing.target.gameId, slots: [`${placed.box}:${placed.index}`] });
+                  if (placed.box !== PARTY) { setPanel(editing.side, { box: placed.box }); setCursor({ side: editing.side, row: 'grid', index: placed.index }); }
+                }
+                stopEditing(t(editing.target.species ? 'kept' : 'created', { pokemon, game: placeName(editing.target.gameId) }));
+              }}
+            />
+          ) : shown ? <MonColumn mon={shown} /> : <p>{t(canCreate(cursor) ? 'createHere' : cursor.row === 'grid' || cursor.row === 'party' ? 'bankTip' : 'bankPickTip')}</p>}
         </aside>
         {side(1)}
       </div>
       <p className="notice bank-status" role="status">
         {busy ? t('bankMoving') : status || (carried ? t('bankHolding', { pokemon: carried })
-          : selected ? t('bankSelected', { count: String(selected.entries.length) }) : t('bankSafe'))}
+          : selected ? t('bankSelected', { count: String(selected.entries.length) }) : t(cheating.length > 0 ? 'editorOn' : 'bankSafe'))}
       </p>
       {menu && <BankMenu menu={menu} onClose={() => setMenu(null)} onHover={index => setMenu({ ...menu, index })} />}
       {held && (pointer ? <div className="bank-ghost" style={{ left: pointer.x, top: pointer.y }}><Hand group={held} /></div> : <Carried group={held} slot={slotId(cursor)} />)}
@@ -538,7 +589,7 @@ function BankMenu({ menu, onClose, onHover }: { menu: Menu; onClose: () => void;
 }
 
 /** Liga os comandos de teclado e controle à tela em exibição. */
-function PanelKeys({ ref, onCommand, onBack }: { ref: Ref<PanelHandle>; onCommand?: (command: Command) => void; onBack?: () => void }) {
-  useImperativeHandle(ref, () => ({ command: value => (onCommand ? onCommand(value) : value === 'back' && onBack?.()) }));
+function PanelKeys({ ref, onCommand, onBack, editing = false }: { ref: Ref<PanelHandle>; onCommand?: (command: Command) => void; onBack?: () => void; editing?: boolean }) {
+  useImperativeHandle(ref, () => ({ editing: () => editing, command: value => (onCommand ? onCommand(value) : value === 'back' && onBack?.()) }));
   return null;
 }

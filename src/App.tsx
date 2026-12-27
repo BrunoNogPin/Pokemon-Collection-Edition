@@ -148,6 +148,8 @@ export default function App() {
       if (command === 'back' && window.launcher) setLeaving(true);
       return;
     }
+    // Editando um Pokémon, tudo é do editor: trocar de tela perderia as mudanças.
+    if (view === 'bank' && panel.current?.editing?.()) { panel.current.command(command); return; }
     if (command === 'view' || command === 'viewBack') {
       const step = command === 'view' ? 1 : VIEWS.length - 1;
       setView(current => VIEWS[(VIEWS.indexOf(current) + step) % VIEWS.length]);

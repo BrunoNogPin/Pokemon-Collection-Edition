@@ -83,6 +83,17 @@ export type SaveResult = {
   /** Caixas já atualizadas, por gameId. */
   boxes?: Record<string, SavedBoxes>;
 } | { ok: false; error: string; detail?: string | null; games?: string[] };
+/** Uma mudança no editor. index: qual atributo ou golpe. */
+export interface MonChange { op: string; value?: number; index?: number; text?: string }
+/** Rascunho do editor: nada foi gravado. fields: o que dá para mudar neste jogo; problems: o que ele estranharia. */
+export interface EditedPokemon {
+  draft: string; mon: PokemonInfo; fields: string[]; form: number; formName: string | null; nicknamed: boolean;
+  nature: number; item: number; ball: number; evMax: number; evTotal: number; nameMax: number; legal: boolean; problems: string[];
+}
+export interface MonChoice { id: number; name: string; types: number[] | null; note: string | null; ok: boolean; up: number | null; down: number | null }
+/** species 0: casa vazia. madeFor: nas caixas do launcher, o jogo de um Pokémon novo. */
+export interface EditRequest { paths: AppSettings['paths']; language: Language; gameId: string; box: number; index: number; species: number; madeFor?: string; draft?: string }
+type Answer<T> = ({ ok: true } & T) | { ok: false; error: string; detail?: string | null };
 export interface SaveRequest { paths: AppSettings['paths']; language: Language; gameId: string }
 
 export interface DexEvolution { species: number; name: string; method: string; level: number; item: string | null }
@@ -120,6 +131,9 @@ export interface LauncherBridge {
   trainers: (request: Omit<SaveRequest, 'gameId'>) => Promise<Record<string, TrainerCard>>;
   boxes: (request: SaveRequest) => Promise<SavedBoxes | null>;
   movePokemon: (request: MoveRequest) => Promise<SaveResult>;
+  editPokemon: (request: EditRequest & { changes: MonChange[] }) => Promise<Answer<EditedPokemon>>;
+  pokemonChoices: (request: EditRequest & { kind: string }) => Promise<Answer<{ choices: MonChoice[] }>>;
+  keepPokemon: (request: EditRequest) => Promise<SaveResult>;
   dex: (request: Omit<SaveRequest, 'gameId'>) => Promise<DexOverview | null>;
   /** Ficha de um Pokémon em cada jogo pedido, por gameId. */
   guide: (request: { language: Language; gameIds: string[]; species: number }) => Promise<Record<string, DexEntry> | null>;

@@ -3,6 +3,7 @@ import catalogTexts from '../data/catalog.i18n.json';
 import type { ReleaseGroup } from './catalog';
 import { MAP_TEXTS } from './i18nMap';
 import { MENU_TEXTS } from './i18nMenu';
+import { EDITOR_TEXTS } from './i18nEditor';
 import { ENGINE_TEXTS } from './i18nEngine';
 import { SWITCH_TEXTS } from './i18nSwitch';
 import type { Language } from './settings';
@@ -13,7 +14,7 @@ const pt = {
   ...SWITCH_TEXTS['pt-BR'],
   ...ENGINE_TEXTS['pt-BR'],
   ...MAP_TEXTS['pt-BR'],
-  ...MENU_TEXTS['pt-BR'],
+  ...MENU_TEXTS['pt-BR'], ...EDITOR_TEXTS['pt-BR'],
   presents: 'Apresenta',
   anniversary: 'Em comemoração aos 30 anos da franquia',
   fanTitle: 'Projeto de fã',
@@ -511,7 +512,7 @@ const en: Record<TextKey, string> = {
   ...SWITCH_TEXTS.en,
   ...ENGINE_TEXTS.en,
   ...MAP_TEXTS.en,
-  ...MENU_TEXTS.en,
+  ...MENU_TEXTS.en, ...EDITOR_TEXTS.en,
   presents: 'Presents',
   anniversary: 'Celebrating the 30th anniversary of the series',
   fanTitle: 'Fan project',
@@ -1007,7 +1008,7 @@ const es: Record<TextKey, string> = {
   ...SWITCH_TEXTS.es,
   ...ENGINE_TEXTS.es,
   ...MAP_TEXTS.es,
-  ...MENU_TEXTS.es,
+  ...MENU_TEXTS.es, ...EDITOR_TEXTS.es,
   presents: 'Presenta',
   anniversary: 'Celebrando los 30 años de la saga',
   fanTitle: 'Proyecto de fans',
@@ -1503,7 +1504,7 @@ const ja: Record<TextKey, string> = {
   ...SWITCH_TEXTS.ja,
   ...ENGINE_TEXTS.ja,
   ...MAP_TEXTS.ja,
-  ...MENU_TEXTS.ja,
+  ...MENU_TEXTS.ja, ...EDITOR_TEXTS.ja,
   presents: 'プレゼンツ',
   anniversary: 'シリーズ30周年を記念して',
   fanTitle: 'ファンプロジェクト',

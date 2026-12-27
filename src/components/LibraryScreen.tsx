@@ -14,7 +14,7 @@ import { useEffect, useState, type CSSProperties, type Ref } from 'react';
 import type { Command, Device } from '../domain/input';
 import { themed } from '../domain/theme';
 import { regionOf, REGIONS } from '../domain/world';
-import { HintBar, keyNames, Tabs } from './ui';
+import { HintBar, keyNames, Tabs, type Hint } from './ui';
 import type { AppSettings } from '../domain/settings';
 
 export const VIEWS = ['games', 'map', 'bank', 'dex'] as const;
@@ -93,6 +93,9 @@ export function LibraryScreen({
   // O mapa abre na região do jogo escolhido.
   const [place, setPlace] = useState({ region: regionOf(group.region), zoomed: false });
   useEffect(() => { if (view !== 'map') setPlace({ region: regionOf(group.region), zoomed: false }); }, [view, group.region]);
+  /** Legenda do editor de Pokémon, enquanto ele está aberto no Bank. */
+  const [editorHints, setEditorHints] = useState<Hint[] | null>(null);
+  useEffect(() => { if (view !== 'bank') setEditorHints(null); }, [view]);
   const theme = view === 'games' ? game.id : view === 'map' ? REGIONS[place.region].theme : undefined;
 
   return (
@@ -102,11 +105,11 @@ export function LibraryScreen({
         : <><Scenery group={group} game={game} index={gameIndex} /><div className="library-overlay" /></>}
 
       <nav className="view-tabs" aria-label={t('hintView')}>
-        <Tabs tabs={tabs} active={view} keys={keyNames(device, [4, 5], ['Q', 'E'])} onTab={onViewChange} onStep={step => onCommand(step > 0 ? 'view' : 'viewBack')} />
+        <Tabs tabs={tabs} active={view} keys={editorHints ? null : keyNames(device, [4, 5], ['Q', 'E'])} onTab={id => (editorHints ? onCommand('back') : onViewChange(id))} onStep={step => onCommand(step > 0 ? 'view' : 'viewBack')} />
       </nav>
 
       {view === 'map' ? <div className="map-space" /> : view === 'bank' ? (
-        <BankPanel ref={panelRef} settings={settings} cards={cards} gameId={game.id} onBack={() => onViewChange('games')} onSavesChanged={onSavesChanged} />
+        <BankPanel ref={panelRef} device={device} onHints={setEditorHints} settings={settings} cards={cards} gameId={game.id} onBack={() => onViewChange('games')} onSavesChanged={onSavesChanged} />
       ) : view === 'dex' ? (
         <DexPanel ref={panelRef} settings={settings} device={device} cards={cards} onBack={() => onViewChange('games')} />
       ) : (
@@ -166,7 +169,7 @@ export function LibraryScreen({
       )}
       <HintBar
         device={device}
-        hints={hintKeys(device, view, group.games.length > 1, place.zoomed).map(([keys, label]) => {
+        hints={editorHints ?? hintKeys(device, view, group.games.length > 1, place.zoomed).map(([keys, label]) => {
           const command = HINT_COMMANDS[label];
           return { keys, label: t(label), onClick: command && (() => onCommand(command)) };
         })}

@@ -116,18 +116,20 @@ static class Adapter
     }
 
     /** Gen 1 e 2: sexo e brilho saem dos DVs; muda o mínimo para o Pokémon continuar o mesmo. */
-    static void SetGenes(PKM pk, PKM q)
+    static void SetGenes(PKM pk, PKM q) => SetGenes(q, pk.Gender, pk.IsShiny);
+
+    public static void SetGenes(PKM q, byte gender, bool shiny)
     {
         var attack = q.IV_ATK;
-        if (pk.IsShiny) (q.IV_DEF, q.IV_SPE, q.IV_SPA) = (10, 10, 10);
+        if (shiny) (q.IV_DEF, q.IV_SPE, q.IV_SPA) = (10, 10, 10);
         foreach (var value in Enumerable.Range(0, 16).OrderBy(value => Math.Abs(value - attack)))
         {
             q.IV_ATK = value;
-            if (pk.IsShiny && (value & 2) == 0) continue;
-            if (q.PersonalInfo.IsDualGender && pk.Gender < 2 && q.Gender != pk.Gender) continue;
+            if (shiny && (value & 2) == 0) continue;
+            if (q.PersonalInfo.IsDualGender && gender < 2 && q.Gender != gender) continue;
             break;
         }
-        if (!pk.IsShiny && q.IsShiny) q.IV_SPE = 9;
+        if (!shiny && q.IsShiny) q.IV_SPE = 9;
     }
 
     /** Gen 3 em diante: natureza, sexo, habilidade e brilho vêm do número interno (PID); procura um que mantenha todos. */
@@ -138,16 +140,26 @@ static class Adapter
         var gender = info.IsDualGender ? pk.Gender < 2 ? pk.Gender : (byte)0 : info.FixedGender();
         // 0 e 1 são as comuns; 2 é a oculta, que só existe da 5ª geração em diante.
         var slot = pk.AbilityNumber switch { 2 => 1, 4 => 2, _ => 0 };
+        if (!FindIdentity(q, nature, gender, slot, pk.IsShiny, pk.Form)) return false;
+        if (pk.Format >= 3 && pk.Ability > 0 && q.Ability != pk.Ability)
+            warnings.Add(new Warning("ABILITY", $"{GameInfo.Strings.Ability[pk.Ability]} → {GameInfo.Strings.Ability[q.Ability]}"));
+        return true;
+    }
+
+    /** Dá a q um número interno novo com tudo isso ao mesmo tempo. form: a letra do Unown, que na 3ª geração também sai dele. */
+    public static bool FindIdentity(PKM q, Nature nature, byte gender, int slot, bool shiny, byte form)
+    {
+        var info = q.PersonalInfo;
         if (slot >= info.AbilityCount || info.GetAbilityAtIndex(slot) == 0) slot = 0;
         var twoAbilities = info.AbilityCount > 1 && info.GetAbilityAtIndex(1) != 0 && info.GetAbilityAtIndex(1) != info.GetAbilityAtIndex(0);
-        var letter = pk.Species == (int)Species.Unown && q.Format == 3 ? (int)Math.Min((byte)27, pk.Form) : -1;
+        var letter = q.Species == (int)Species.Unown && q.Format == 3 ? (int)Math.Min((byte)27, form) : -1;
         var random = Random.Shared;
         for (var attempt = 0; attempt < 5_000_000; attempt++)
         {
             var pid = (uint)random.NextInt64(1L << 32);
-            if (pk.IsShiny) pid = (pid & 0xFFFF) | ((pid & 0xFFFF) ^ q.TID16 ^ q.SID16 ^ (uint)random.Next(8)) << 16;
-            var shiny = ((pid >> 16) ^ (pid & 0xFFFF) ^ q.TID16 ^ q.SID16) < (q.Format >= 6 ? 16 : 8);
-            if (shiny != pk.IsShiny) continue;
+            if (shiny) pid = (pid & 0xFFFF) | ((pid & 0xFFFF) ^ q.TID16 ^ q.SID16 ^ (uint)random.Next(8)) << 16;
+            var bright = ((pid >> 16) ^ (pid & 0xFFFF) ^ q.TID16 ^ q.SID16) < (q.Format >= 6 ? 16 : 8);
+            if (bright != shiny) continue;
             if (q.Format <= 4 && pid % 25 != (uint)nature) continue;
             if (q.Format <= 5 && info.IsDualGender && EntityGender.GetFromPIDAndRatio(pid, info.Gender) != gender) continue;
             if (twoAbilities && slot < 2 && q.Format <= 5 && (q.Format == 5 ? pid >> 16 & 1 : pid & 1) != slot) continue;
@@ -157,9 +169,7 @@ static class Adapter
             q.Nature = nature;
             if (q.Format >= 4) q.Gender = gender;
             q.RefreshAbility(slot);
-            if (pk.Format >= 3 && pk.Ability > 0 && q.Ability != pk.Ability)
-                warnings.Add(new Warning("ABILITY", $"{GameInfo.Strings.Ability[pk.Ability]} → {GameInfo.Strings.Ability[q.Ability]}"));
-            return q.Nature == nature && q.IsShiny == pk.IsShiny && q.Gender == gender;
+            return q.Nature == nature && q.IsShiny == shiny && q.Gender == gender;
         }
         return false;
     }

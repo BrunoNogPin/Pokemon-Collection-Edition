@@ -7,7 +7,7 @@ static class Mover
     const int MaxAtOnce = 210;
 
     /** Um arquivo aberto: um save ou as caixas do launcher. */
-    sealed class Side(string file)
+    internal sealed class Side(string file)
     {
         public readonly string File = file;
         public readonly Bank? Bank = Bank.Is(file) ? new Bank(file) : null;
@@ -42,12 +42,12 @@ static class Mover
             touched.Add(box);
         }
 
-        /** Grava numa casa. foreign: veio de outro arquivo, então o jogo o registra como recebido. */
-        public void Set(PKM pk, int box, int index, bool foreign, bool fromParty)
+        /** Grava numa casa. foreign: veio de outro arquivo, então o jogo o registra como recebido. register: só anota na Pokédex. */
+        public void Set(PKM pk, int box, int index, bool foreign, bool fromParty, bool register = false)
         {
             touched.Add(box);
             if (Bank is not null) { Bank.Remove(box, index); Bank.Add(pk, box, index); return; }
-            var settings = foreign ? default : EntityImportSettings.None;
+            var settings = foreign ? default : register ? EntityImportSettings.FromFlags(EntityImportFlags.Dex) : EntityImportSettings.None;
             if (box != Reader.Party) { Save!.SetBoxSlotAtIndex(pk, box, index, settings); return; }
             // Nas caixas não há vida nem atributos calculados; quem já estava na equipe mantém os seus.
             if (!fromParty) pk.ResetPartyStats();
@@ -257,7 +257,7 @@ static class Mover
             .All(line => line.StartsWith("e-Reader") || line.StartsWith("Final extra"));
 
     // A carta fica guardada em outra parte do save e se perderia.
-    static bool HoldsMail(PKM pk) => pk.Format switch
+    public static bool HoldsMail(PKM pk) => pk.Format switch
     {
         2 => pk.HeldItem is 0x9E or (>= 0xB5 and <= 0xBD),
         3 => pk.HeldItem is >= 121 and <= 132,

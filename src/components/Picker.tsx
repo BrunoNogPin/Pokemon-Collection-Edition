@@ -15,6 +15,8 @@ interface PickerProps {
   items: readonly PickItem[];
   /** Com eles a lista tem uma coluna só, e os lados trocam o filtro. */
   kinds?: readonly PickKind[];
+  /** Sem ele: uma com filtro, duas sem. */
+  columns?: 1 | 2;
   /** Onde a seleção começa. */
   start?: number;
   /** Há uma pergunta aberta por cima: as letras não são daqui. */
@@ -30,7 +32,7 @@ export const pickerHints = (t: ReturnType<typeof useI18n>['t'], device: Device, 
 ];
 
 /** Lista longa com procura: no teclado, digitar filtra; no controle, LB e RB pulam de letra em letra. */
-export function Picker({ ref, device, items, kinds, start, paused = false, onPick, onBack }: PickerProps) {
+export function Picker({ ref, device, items, kinds, start, paused = false, columns = kinds ? 1 : 2, onPick, onBack }: PickerProps) {
   const { t } = useI18n();
   const [query, setQuery] = useState('');
   const [kind, setKind] = useState(0);
@@ -39,7 +41,6 @@ export function Picker({ ref, device, items, kinds, start, paused = false, onPic
   const at = Math.min(index, Math.max(0, shown.length - 1));
   const list = useList<HTMLUListElement>(`${at} ${query} ${kind}`, setIndex);
   const search = (update: (now: string) => string) => { setQuery(update); setIndex(0); };
-  const columns = kinds ? 1 : 2;
 
   // Antes dos atalhos do launcher: aqui uma letra é para procurar.
   useEffect(() => {

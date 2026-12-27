@@ -7,7 +7,7 @@ const { engineExecutable, listEngines, installEngine } = require('./engines.cjs'
 const { availableRoms, fileProblem, planLaunch, unprepared, gameIds } = require('./launch.cjs');
 const { applyPlugAndPlay, applyGbaSettings, adoptGbaSave, adoptDsSave, lendFollowers } = require('./fulldex-config.cjs');
 const { registerPlayerScheme, servePlayer, registerPlayerChannels, openPlayer } = require('./player.cjs');
-const { readCards, readBoxes, warmBoxes, readDex, readGuide, keepGuideIn, warmGuide, movePokemon, importSave } = require('./trainers.cjs');
+const { readCards, readBoxes, warmBoxes, readDex, readGuide, keepGuideIn, warmGuide, movePokemon, editPokemon, pokemonChoices, keepPokemon, importSave } = require('./trainers.cjs');
 const n3ds = require('./n3ds.cjs');
 const { isPreparing } = require('./prepare.cjs');
 const recomp = require('./recomp.cjs');
@@ -177,6 +177,9 @@ handle('launcher:trainers', async (_window, request) => {
   return cards;
 });
 handle('launcher:boxes', (_window, request) => readBoxes(root, request));
+handle('launcher:edit-pokemon', (_window, request) => editPokemon(root, request));
+handle('launcher:pokemon-choices', (_window, request) => pokemonChoices(root, request));
+handle('launcher:keep-pokemon', (_window, request) => (running ? { ok: false, error: 'GAME_RUNNING' } : keepPokemon(root, request)));
 handle('launcher:move-pokemon', (_window, request) => (running ? { ok: false, error: 'GAME_RUNNING' } : movePokemon(root, request)));
 handle('launcher:dex', (_window, request) => readDex(root, request));
 handle('launcher:guide', (_window, request) => readGuide(root, request));

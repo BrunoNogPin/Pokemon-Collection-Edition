@@ -33,6 +33,9 @@ static string Answer(string text)
             "guide" => Dex.Guide(request.Versions ?? [], request.Species),
             "companion" => Companion.Read(request.Files![0], request.Game ?? "", request.Memory, request.Rom, request.All),
             "give" => Items.Give(request.Files![0], request.Game ?? "", request.Memory, request.Rom, request.Items ?? [], request.Patch),
+            "edit" => Editor.Edit(request.To!, request.Draft, request.Changes ?? [], request.Game, request.Trainer),
+            "choices" => Editor.Choices(request.To!, request.Draft, request.Kind ?? "", request.Game, request.Trainer),
+            "keep" => Editor.Keep(request.To!, request.Draft!),
             _ => new Failure("BAD_REQUEST"),
         };
     }
@@ -46,7 +49,8 @@ static string Answer(string text)
 
 /** Box -1 é a equipe; Index -1, no destino, é a primeira vaga. */
 record Slot(string File, int Box, int Index, ushort Species = 0);
-record Request(string Command, string? Language, string[]? Files, bool Boxes, Slot[]? From, Slot? To, bool Confirmed, string? Bank, string[]? Versions, ushort Species, string? Game = null, string? Memory = null, string? Rom = null, bool All = false, Wanted[]? Items = null, string? Patch = null);
+record Request(string Command, string? Language, string[]? Files, bool Boxes, Slot[]? From, Slot? To, bool Confirmed, string? Bank, string[]? Versions, ushort Species, string? Game = null, string? Memory = null, string? Rom = null, bool All = false, Wanted[]? Items = null, string? Patch = null,
+    string? Draft = null, Change[]? Changes = null, string? Kind = null, string? Trainer = null);
 record Failure(string Error, string? Detail = null) { public bool Ok => false; }
 record Mon(int Index, ushort Species, string Name, string Nickname, int Level, bool Shiny, bool Egg, string? Item, string Trainer,
     string? Nature = null, string? Ability = null, MoveSlot[]? Moves = null, int Gender = 2, int[]? Types = null,
@@ -104,4 +108,6 @@ record Entry(string Version, ushort Species, string Name, int[] Types, string[] 
 [JsonSerializable(typeof(CompanionView))]
 [JsonSerializable(typeof(Given))]
 [JsonSerializable(typeof(BankFile))]
+[JsonSerializable(typeof(Edited))]
+[JsonSerializable(typeof(Listed))]
 partial class Json : JsonSerializerContext;
