@@ -28,7 +28,7 @@ const SWITCH_TITLES = {
   '0100a3d008c5c000': 'scarlet', '01008f6008c5e000': 'violet', '0100f43008c44000': 'legends-za',
   '010003f003a34000': 'lets-go-pikachu', '0100187003a36000': 'lets-go-eevee', '01001f5010dfa000': 'legends-arceus',
   '0100abf008968000': 'sword', '01008db008c2c000': 'shield',
-  '0100000011d90000': 'brilliant-diamond',
+  '0100000011d90000': 'brilliant-diamond', '010018e011d92000': 'shining-pearl',
 };
 const titleText = title => title.toString(16).padStart(16, '0');
 /** ID de um jogo de Switch, com 16 dígitos. */

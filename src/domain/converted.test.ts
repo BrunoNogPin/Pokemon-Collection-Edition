@@ -30,19 +30,19 @@ const letterOf = (file: string) => readFileSync(file).toString('latin1', 0, 1);
 
 it('o save da pessoa chega ao jogo, e o do jogo volta depois de jogar', () => {
   put(save, 'a', 1);
-  converted.exchange(save, profile);
-  const inner = converted.innerSave(profile);
+  converted.exchange('brilliant-diamond', save, profile);
+  const inner = converted.innerSave('brilliant-diamond', profile);
   expect(letterOf(inner)).toBe('a');
   put(inner, 'b', 9e7); // jogou
-  converted.exchange(save, profile);
+  converted.exchange('brilliant-diamond', save, profile);
   expect(letterOf(save)).toBe('b');
 });
 
 it('um save que já estava na pasta do jogo é guardado antes de ser trocado', () => {
-  const inner = converted.innerSave(profile);
+  const inner = converted.innerSave('brilliant-diamond', profile);
   put(inner, 'x', 1);
   put(save, 'a', 2);
-  converted.exchange(save, profile);
+  converted.exchange('brilliant-diamond', save, profile);
   expect(letterOf(inner)).toBe('a');
   const kept = readdirSync(path.join(root, 'saves', 'backups', 'launcher'));
   expect(kept).toHaveLength(1);
@@ -52,8 +52,8 @@ it('um save que já estava na pasta do jogo é guardado antes de ser trocado', (
 
 it('um save pela metade não substitui o da pessoa', () => {
   put(save, 'a', 1);
-  put(converted.innerSave(profile), 'x', 9e7, 100);
-  converted.exchange(save, profile);
+  put(converted.innerSave('brilliant-diamond', profile), 'x', 9e7, 100);
+  converted.exchange('brilliant-diamond', save, profile);
   expect(letterOf(save)).toBe('a');
 });
 
@@ -81,4 +81,14 @@ it('Brilliant Diamond: instala, prepara e abre pelo launcher; a marca some com a
   writeFileSync(path.join(engine, '.launcher-ready'), JSON.stringify({ engine: 'v0.5.15', source: 'pasta 512' }));
   expect(recomp.isPrepared(root, 'brilliant-diamond', rom)).toBe(true);
   expect(plan()).toMatchObject({ ok: true, recomp: true, save });
+});
+
+it('o estilo do controle vai para as opções do jogo, sem desfazer uma troca da pessoa', () => {
+  const pads = (text: string) => text.split('\n').filter(line => line.startsWith('pad.'));
+  const standard = converted.applyPadLayout('# teclas\nfps=0\n', 'standard');
+  expect(standard).toMatch(/^# teclas\nfps=0\n/);
+  expect(pads(standard)).toEqual(['pad.A=A', 'pad.B=B', 'pad.X=X', 'pad.Y=Y']);
+  expect(pads(converted.applyPadLayout(standard, 'nintendo'))).toEqual(['pad.A=B', 'pad.B=A', 'pad.X=Y', 'pad.Y=X']);
+  const own = 'pad.A=RB\npad.B=B\n';
+  expect(converted.applyPadLayout(own, 'standard')).toBe(own);
 });

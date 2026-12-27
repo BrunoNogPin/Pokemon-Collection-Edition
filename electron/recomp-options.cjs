@@ -232,16 +232,25 @@ const HISUI = [
   ),
 ];
 
-const OPTIONS = { zarecomp: ZA, pokev: PALDEA, letsgo: LETS_GO, swsh: GALAR, plarecomp: HISUI };
+/** Convertido em Unity: o jogo só lê estas ao abrir. */
+const SINNOH = [
+  choice('graphics', 'fps', { '=30': '30 fps', '=60': '60 fps', '=120': '120 fps', '=0': 'lvl_screen' }, { fallback: '60', ...next }),
+  toggle('video', 'vsync', { fallback: '1', ...next }),
+  choice('gameplay', 'ff_speed', { '=2': '2×', '=3': '3×', '=4': '4×', '=6': '6×', '=8': '8×' }, next),
+  choice('gameplay', 'ff_key', { toggle: 'lvl_press_once', hold: 'lvl_hold_down' }, next),
+  toggle('controls', 'pad_rumble', { fallback: '1', ...next }),
+];
+
+const OPTIONS = { zarecomp: ZA, pokev: PALDEA, letsgo: LETS_GO, swsh: GALAR, plarecomp: HISUI, udpre: SINNOH };
 const PAGES = ['graphics', 'video', 'gameplay', 'controls', 'advanced'];
 
 const read = file => (fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : '');
 
 /** Troca opções do larecomp.ini sem mexer nas outras. */
-function setOptions(text, options) {
+function setOptions(text, options, equals = ' = ') {
   return Object.entries(options).reduce((current, [key, value]) => {
     const line = new RegExp(`^[ \\t]*${key}[ \\t]*=.*$`, 'm');
-    return line.test(current) ? current.replace(line, `${key} = ${value}`) : `${current}${current && !current.endsWith('\n') ? '\n' : ''}${key} = ${value}\n`;
+    return line.test(current) ? current.replace(line, `${key}${equals}${value}`) : `${current}${current && !current.endsWith('\n') ? '\n' : ''}${key}${equals}${value}\n`;
   }, text);
 }
 
@@ -273,15 +282,17 @@ function writeOptions({ engine, settings }, changes) {
     fs.writeFileSync(ownFile(settings), mine.map(id => [id, known[id] ?? valueIn(before, id)]).filter(([, value]) => value !== undefined).map(([id, value]) => `${id}=${value}\n`).join(''));
     for (const id of mine) delete known[id];
   }
-  if (Object.keys(known).length > 0) fs.writeFileSync(settings, setOptions(read(settings), known));
+  if (Object.keys(known).length > 0) fs.writeFileSync(settings, setOptions(read(settings), known, engine === 'udpre' ? '=' : undefined));
 }
 
+/** O convertido não tem volume próprio: o número fica no arquivo do launcher, e quem o aplica é a ponte. */
+const volumeFile = ({ engine, settings }) => (engine === 'udpre' ? ownFile(settings) : settings);
 /** Volume de 0 a 100. O programa vai até 200%, mas o launcher usa a mesma faixa em todos os jogos. */
-function readVolume({ settings }) {
-  const volume = Number(valueIn(read(settings), 'volume') ?? 1);
+function readVolume(source) {
+  const volume = Number(valueIn(read(volumeFile(source)), 'volume') ?? 1);
   return Math.round(Math.min(1, Math.max(0, Number.isFinite(volume) ? volume : 1)) * 100);
 }
-const writeVolume = ({ settings }, volume) => fs.writeFileSync(settings, setOptions(read(settings), { volume: (volume / 100).toFixed(2) }));
+const writeVolume = (source, volume) => fs.writeFileSync(volumeFile(source), setOptions(read(volumeFile(source)), { volume: (volume / 100).toFixed(2) }));
 
 // Trapaças que o motor de Let's Go traz: o nome dele e o do launcher. As duas primeiras não valem juntas.
 const CHEATS = {

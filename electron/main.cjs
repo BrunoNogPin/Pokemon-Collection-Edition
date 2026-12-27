@@ -294,9 +294,9 @@ handle('launcher:launch-game', async (window, request) => {
       return { ok: true, engine: plan.engine, resumed: resume };
     }
     if (plan.recomp) {
-      const { converted } = recomp.GAMES[request.gameId]; // feito em Unity: sem a ponte, abre com o menu dele
+      const { converted } = recomp.GAMES[request.gameId]; // feito em Unity, com uma ponte só dele
       const options = { engine: plan.engineId, settings: recomp.settingsFile(root, request.gameId) };
-      if (!converted && installShim('sdl3', path.dirname(plan.executable))) await openMenu('switch', { live: recomp.liveSave(root, request.gameId), options });
+      if (installShim(converted ? 'unity' : 'sdl3', path.dirname(plan.executable))) await openMenu('switch', { live: recomp.liveSave(root, request.gameId), options });
       const open = () => recomp.play(root, plan.executable, { gameId: request.gameId, save: plan.save, fullscreen, padLayout: request.padLayout, env: overlay?.env() }, child => { running = child; }, async code => {
         if (!await overlay?.ended(code)) { finished(code); if (!converted) void recomp.speedUp(root, request.gameId, switchCache()); return; }
         open().catch(error => { console.error('[launch]', error); finished(1); });

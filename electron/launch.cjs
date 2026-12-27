@@ -151,6 +151,7 @@ function planLaunch(root, request) {
       : fail('EMULATOR_MISSING', 'Escolha o seu emulador de Switch.');
   }
   if (open && !switchGamesIn(rom).includes(gameId)) return fail('OTHER_GAME_FILE', 'Este arquivo não é deste jogo.');
+  if (open && !(gameId in recomp.GAMES)) return fail('SWITCH_NOT_YET', 'Nenhum programa abre este jogo sem emulador ainda.');
   if (open && nupOtherVersion(rom, gameId)) return fail('OTHER_VERSION', 'Esta cópia é de uma versão que não serve.', { version: recomp.GAMES[gameId].version });
 
   if (platform === '3ds' && dumpState(rom).state === 'encrypted') return fail('ROM_ENCRYPTED', 'Este arquivo de 3DS está criptografado.');

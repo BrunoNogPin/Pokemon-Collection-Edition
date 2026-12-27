@@ -14,7 +14,7 @@ const NAME = 'Pokemon Collection Launcher';
 const { name, version, description } = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
 const CONTENT = ['dist', 'electron', 'src/data', 'tools/savetool/savetool.exe', 'node_modules/@thenick775/mgba-wasm'];
 /** O que só serve para compilar as pontes. */
-const LEFT_OUT = /electron[\\/](shim|gerador)[\\/].+\.(c|h|comp|txt)$|\.map$|[\\/]\.montado$/;
+const LEFT_OUT = /electron[\\/](shim|gerador)[\\/].+\.(c|h|comp|def|txt)$|\.map$|[\\/]\.montado$/;
 /** Nada disso pode sair daqui, mesmo que alguém deixe uma cópia numa das pastas acima. */
 const PERSONAL = /\.(sav|dsv|gba?|gbc|nds|3ds|cci|cxi|cia|nsp|xci|nup|keys|ss\d|mp3|flac|ogg|wav)$|(^|[\\/])(Roms|saves|engines|music)([\\/]|$)/i;
 

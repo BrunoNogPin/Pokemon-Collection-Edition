@@ -1,4 +1,4 @@
-// O que as duas pontes têm em comum: o canal com o launcher, a janela do jogo e as teclas apertadas pelo launcher.
+// O que as pontes têm em comum: o canal com o launcher, a janela do jogo e as teclas apertadas pelo launcher.
 // Variáveis de ambiente lidas aqui (as de cada ponte estão no começo dela):
 //   - LAUNCHER_PIPE=<canal>: por onde o launcher manda ordens; sem ele a ponte não muda nada;
 //   - LAUNCHER_TITLE, LAUNCHER_ICON, LAUNCHER_APP_ID: a janela do jogo se apresenta ao Windows como a do launcher;
@@ -119,7 +119,10 @@ static void *hook_import(const char *name, void *replacement) {
 // ---------- Janela ----------
 static HWND main_window;
 
-/** Janela do jogo. A classe é a que a SDL dá às janelas dela. */
+/** A classe da janela do jogo; esta é a que a SDL dá às dela. */
+static const wchar_t *window_class = L"SDL_app";
+
+/** Janela do jogo. */
 static HWND find_window(const wchar_t *class_name, int visible) {
     for (HWND next = NULL; (next = FindWindowExW(NULL, next, class_name, NULL));) {
         DWORD owner;
@@ -199,7 +202,7 @@ static const char *window_title(const char *own) {
 
 /** A janela foi criada escondida: fica com o ícone do launcher e só aparece quando houver jogo para mostrar. */
 static void window_opened(void) {
-    HWND window = find_window(L"SDL_app", 0);
+    HWND window = find_window(window_class, 0);
     wchar_t file[1024];
     if (!linked() || !window || revealed) return;
     main_window = window;

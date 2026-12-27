@@ -34,6 +34,9 @@ const GAMES = {
   sword: { engine: 'swsh', version: '1.3.2', folder: true, args: [], files: 'extracted', save: 'save-sword/save_0/main', windowed: true },
   shield: { engine: 'swsh', version: '1.3.2', folder: true, args: [], files: 'extracted', save: 'save-shield/save_0/main', windowed: true },
   'brilliant-diamond': { engine: 'udpre', version: '1.3.0', folder: true, converted: true },
+  // Tudo o mais já conhece o Shining Pearl; o uDPRE 0.5.15 é que recusa a cópia dele. Quando aceitar, basta esta linha
+  // (e uma pasta de motor para cada um, porque o jogo convertido mora nela):
+  // 'shining-pearl': { engine: 'udpre', version: '1.3.0', folder: true, converted: true },
 };
 const MIN_SAVE_BYTES = 64 * 1024; // os saves desses jogos têm alguns MB: menos que isso é um arquivo pela metade
 
@@ -42,9 +45,9 @@ const WINDOWED_ENDED = /\[setup\] ready/;
 const WINDOWED_FAILED = /\[setup\] (failed|.*: exefs -,|.*romfs -, romfs\.bin -)/;
 
 const dataFolder = (root, gameId) => path.join(root, 'engines', 'recomp-data', gameId);
-const settingsFile = (root, gameId) => path.join(dataFolder(root, gameId), 'larecomp.ini');
+const settingsFile = (root, gameId) => (GAMES[gameId].converted ? path.join(converted.profileFolder(), 'pc_settings.ini') : path.join(dataFolder(root, gameId), 'larecomp.ini'));
 /** O save que o jogo aberto está usando. */
-const liveSave = (root, gameId) => path.join(dataFolder(root, gameId), GAMES[gameId].save);
+const liveSave = (root, gameId) => (GAMES[gameId].converted ? converted.innerSave(gameId) : path.join(dataFolder(root, gameId), GAMES[gameId].save));
 const cacheFolder = (root, gameId) => path.join(dataFolder(root, gameId), 'cache');
 /** O convertido mora na pasta do motor, e a marca também: sem a pasta, não há jogo pronto. */
 const markerFile = (root, gameId) => path.join(GAMES[gameId].converted ? path.join(root, 'engines', GAMES[gameId].engine) : dataFolder(root, gameId), '.launcher-ready');
@@ -296,7 +299,7 @@ async function startFast(root, gameId, fastFolder) {
 /** Abre o jogo já montado. onStart recebe o programa; onExit, o código de saída, com o save já de volta em saves/. */
 async function play(root, executable, { gameId, save, fullscreen, padLayout, env }, onStart, onExit) {
   const game = GAMES[gameId];
-  if (game.converted) { await converted.play(executable, { save, fullscreen, env }, onStart, onExit); return; }
+  if (game.converted) { await converted.play(executable, { gameId, save, fullscreen, padLayout, settings: settingsFile(root, gameId), env }, onStart, onExit); return; }
   const data = dataFolder(root, gameId);
   const sync = () => syncSave(save, path.join(data, game.save), content => content.length >= MIN_SAVE_BYTES);
   playing += 1;

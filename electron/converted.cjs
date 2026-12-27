@@ -1,13 +1,14 @@
-// Brilliant Diamond: o uDPRE converte os arquivos da cópia da pessoa para um programa de PC feito em Unity. Nada é compilado, e o jogo
+// Brilliant Diamond (e Shining Pearl, quando o programa o aceitar): o uDPRE converte os arquivos da cópia da pessoa para um programa de PC feito em Unity. Nada é compilado, e o jogo
 // convertido fica na própria pasta do motor. O save dele fica no perfil do Windows, num lugar fixo; o launcher o troca com saves/.
 const path = require('node:path');
 const fs = require('node:fs');
 const os = require('node:os');
 const { spawn } = require('node:child_process');
 const { syncSave, archiveSave } = require('./saves.cjs');
+const { setOptions } = require('./recomp-options.cjs');
+const { titleOf } = require('./roms.cjs');
 
-// <ID do jogo>/<usuário>: o programa usa sempre estes.
-const SAVE_PATH = ['nn', 'save', '0100000011D90000', '00000000000000010000000000000000', 'SaveData.bin'];
+const USER = '00000000000000010000000000000000'; // o programa usa sempre este
 const MIN_SAVE_BYTES = 0xe9828; // o menor save de verdade, o da versão 1.0
 const gameProgram = executable => path.join(path.dirname(executable), 'Dpr.exe');
 /** O jogo guarda tudo aqui, seja qual for a pasta em que está instalado. */
@@ -28,14 +29,14 @@ const convertStep = (executable, input, overall) => ({
   ready: () => fs.existsSync(gameProgram(executable)),
 });
 
-const innerSave = (profile = profileFolder()) => path.join(profile, ...SAVE_PATH);
+const innerSave = (gameId, profile = profileFolder()) => path.join(profile, 'nn', 'save', titleOf(gameId).toUpperCase(), USER, 'SaveData.bin');
 
 /**
  * Deixa o mesmo save nos dois lados: vale o gravado por último. O que o jogo tinha é guardado em saves/backups/launcher antes de ser
  * trocado: a pasta dele é a mesma de qualquer outra instalação do programa, e pode haver ali um save que não passou pelo launcher.
  */
-function exchange(save, profile = profileFolder()) {
-  const inner = innerSave(profile);
+function exchange(gameId, save, profile = profileFolder()) {
+  const inner = innerSave(gameId, profile);
   const keepInner = () => {
     if (!fs.existsSync(inner)) return;
     const kept = path.join(path.dirname(save), `${path.parse(save).name}.do-jogo.sav`);
@@ -45,17 +46,34 @@ function exchange(save, profile = profileFolder()) {
   syncSave(save, inner, content => content.length >= MIN_SAVE_BYTES, keepInner);
 }
 
+/** Botões da frente do controle em cada estilo: a ação do jogo e o botão, pelos nomes de um controle de Xbox. */
+const FACES = { standard: { A: 'A', B: 'B', X: 'X', Y: 'Y' }, nintendo: { A: 'B', B: 'A', X: 'Y', Y: 'X' } };
+
+/**
+ * Passa os botões para o estilo escolhido nas Configurações, se a pessoa não os trocou um a um nas opções do jogo.
+ * Sem essas linhas o programa usa a posição dos botões de um controle de Switch.
+ */
+function applyPadLayout(text, padLayout) {
+  const value = action => new RegExp(`^pad\\.${action}=(\\S+)`, 'm').exec(text)?.[1] ?? FACES.nintendo[action];
+  const untouched = Object.values(FACES).some(faces => Object.keys(faces).every(action => value(action) === faces[action]));
+  const faces = FACES[padLayout] ?? FACES.standard;
+  return untouched ? setOptions(text, Object.fromEntries(Object.entries(faces).map(([action, button]) => [`pad.${action}`, button])), '=') : text;
+}
+
 /** Abre o jogo convertido. onStart recebe o programa; onExit, o código de saída, com o save já de volta em saves/. */
-async function play(executable, { save, fullscreen, env }, onStart, onExit) {
-  exchange(save);
+async function play(executable, { gameId, save, fullscreen, padLayout, settings, env }, onStart, onExit) {
+  exchange(gameId, save);
+  const text = fs.existsSync(settings) ? fs.readFileSync(settings, 'utf8') : '';
+  fs.mkdirSync(path.dirname(settings), { recursive: true });
+  fs.writeFileSync(settings, applyPadLayout(text, padLayout));
   const program = gameProgram(executable);
   const child = spawn(program, ['-screen-fullscreen', fullscreen ? '1' : '0'], { cwd: path.dirname(program), stdio: 'ignore', env: { ...process.env, ...env } });
   await new Promise((resolve, reject) => { child.once('spawn', resolve); child.once('error', reject); });
   onStart(child);
   child.once('exit', code => {
-    try { exchange(save); } catch (error) { console.error('[convertido]', error); }
+    try { exchange(gameId, save); } catch (error) { console.error('[convertido]', error); }
     onExit(code);
   });
 }
 
-module.exports = { convertPercent, convertStep, innerSave, exchange, profileFolder, gameProgram, play };
+module.exports = { convertPercent, convertStep, innerSave, exchange, profileFolder, gameProgram, applyPadLayout, play };

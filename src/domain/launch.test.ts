@@ -214,6 +214,11 @@ describe('abertura de jogos', () => {
     return data;
   }
 
+  it('Shining Pearl: a cópia aberta é reconhecida, e o aviso diz que ainda falta quem a abra', () => {
+    writeFileSync(path.join(root, 'Roms', 'sp.nup'), nup(0x010018e011d92000n));
+    expect(planLaunch(root, { gameId: 'shining-pearl', paths: {} }).error.code).toBe('SWITCH_NOT_YET');
+  });
+
   it('reconhece cópias abertas de Switch: .nup e pasta extraída', () => {
     const file = path.join(root, 'Roms', 'jogo.nup');
     writeFileSync(file, nup(0x0100a3d008c5c800n, 0x0100a3d008c5d001n)); // atualização e DLC de Scarlet

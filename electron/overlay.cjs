@@ -258,7 +258,7 @@ async function openOverlay(root, game, { language, title, keep, cheats, padLayou
       if (!state.closed) link.send('menu');
     },
     quit,
-    volume: value => { state.volume = Math.min(100, Math.max(0, Math.round(value))); writeVolume(source, state.volume); link.send(isSwitch ? 'reload' : `volume ${state.volume}`); },
+    volume: value => { state.volume = Math.min(100, Math.max(0, Math.round(value))); writeVolume(source, state.volume); if (isSwitch) link.send('reload'); if (!isSwitch || game.options.engine === 'udpre') link.send(`volume ${state.volume}`); },
     option: ({ id, value }) => {
       const now = readOptions(source).find(option => option.id === id);
       if (!now) return;

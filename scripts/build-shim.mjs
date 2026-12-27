@@ -1,4 +1,5 @@
-// Compila as pontes entre o launcher e os jogos (electron/shim): SDL2.dll, para o FullDex, e SDL3.dll, para os de Switch.
+// Compila as pontes entre o launcher e os jogos (electron/shim): SDL2.dll, para o FullDex, SDL3.dll, para os de Switch, e
+// version.dll, para os convertidos em Unity.
 // E o gerador.exe (electron/gerador), que divide o preparo dos jogos de Switch entre os núcleos.
 //   node scripts/build-shim.mjs
 // Só é preciso depois de mudar electron/shim/*.c, *.h ou gerador.c; os programas prontos vão para o repositório.
@@ -53,7 +54,11 @@ try {
     });
     fs.writeFileSync(path.join(folder, 'framegen_spv.h'), `// Gerado de framegen.comp por scripts/build-shim.mjs.\n${stages.join('\n')}\n`);
   }
+  const compile = (dll, source, definitions) => execFileSync(gcc, ['-shared', '-O2', '-s', '-Wall', '-Wextra', '-Wno-cast-function-type', '-o', path.join(folder, dll), path.join(folder, source), definitions, '-I', vulkan, '-luser32', '-lgdi32'], {
+    stdio: 'inherit', env: { ...process.env, PATH: `${path.dirname(gcc)};${process.env.PATH ?? ''}` },
+  });
   for (const { dll, kept, source, engines } of Object.values(SHIMS)) {
+    if (!kept) { compile(dll, source, path.join(folder, `${path.parse(source).name}.def`)); console.log(dll); continue; }
     const own = [...fs.readFileSync(path.join(folder, source), 'utf8').matchAll(/__declspec\(dllexport\)[^(]*?(\w+)\(/g)].map(match => match[1]);
     // Um motor com a ponte já instalada tem a original com o outro nome.
     const originals = engines.flatMap(engine => find(engine, kept).concat(find(engine, dll))).filter((file, _index, files) => path.basename(file) === kept || !files.includes(path.join(path.dirname(file), kept)));
@@ -62,9 +67,7 @@ try {
     if (missing.length > 0) throw new Error(`${dll}: ${missing.join(', ')} não existe na original`);
     const definitions = path.join(temporary, `${dll}.def`);
     fs.writeFileSync(definitions, ['EXPORTS', ...names.map(name => (own.includes(name) ? name : `${name} = ${path.parse(kept).name}.${name}`)), ''].join('\n'));
-    execFileSync(gcc, ['-shared', '-O2', '-s', '-Wall', '-Wextra', '-Wno-cast-function-type', '-o', path.join(folder, dll), path.join(folder, source), definitions, '-I', vulkan, '-luser32', '-lgdi32'], {
-      stdio: 'inherit', env: { ...process.env, PATH: `${path.dirname(gcc)};${process.env.PATH ?? ''}` },
-    });
+    compile(dll, source, definitions);
     console.log(`${dll}: ${names.length} funções, ${own.length} próprias, ${originals.length} originais conferidas`);
   }
   const generator = path.join(root, 'electron', 'gerador', 'gerador');

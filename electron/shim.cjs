@@ -5,10 +5,11 @@ const net = require('node:net');
 const { createHash, randomUUID } = require('node:crypto');
 
 const FOLDER = path.join(__dirname, 'shim');
-/** dll: a que a ponte substitui; kept: o nome que a original passa a ter; engines: os motores que a usam. */
+/** dll: a que a ponte substitui; kept: o nome que a original passa a ter (sem ele, a original é a do Windows); engines: os motores que a usam. */
 const SHIMS = {
   sdl2: { dll: 'SDL2.dll', kept: 'SDL2_fulldex.dll', source: 'sdl2.c', engines: ['fulldex'] },
   sdl3: { dll: 'SDL3.dll', kept: 'SDL3_launcher.dll', source: 'sdl3.c', engines: ['zarecomp', 'pokev', 'letsgo', 'plarecomp', 'swsh'] },
+  unity: { dll: 'version.dll', source: 'unity.c', engines: ['udpre'] },
 };
 /** Presente em toda versão da ponte e em nenhuma SDL original. */
 const MARK = Buffer.from('LAUNCHER_PIPE', 'utf16le');
@@ -17,7 +18,7 @@ const REPLY_TIMEOUT_MS = 3000;
 /** Identifica o código das pontes: um teste confere se as DLLs prontas são dele. */
 function sourceHash() {
   const hash = createHash('sha1');
-  for (const name of ['common.h', 'framegen.comp', 'framegen.h', 'follower.h', 'battle.h', 'sdl2.c', 'sdl3.c']) hash.update(fs.readFileSync(path.join(FOLDER, name), 'utf8').replaceAll('\r\n', '\n'));
+  for (const name of ['common.h', 'framegen.comp', 'framegen.h', 'follower.h', 'battle.h', 'sdl2.c', 'sdl3.c', 'unity.c', 'unity.def']) hash.update(fs.readFileSync(path.join(FOLDER, name), 'utf8').replaceAll('\r\n', '\n'));
   hash.update(fs.readFileSync(path.join(__dirname, 'gerador', 'gerador.c'), 'utf8').replaceAll('\r\n', '\n'));
   return hash.digest('hex');
 }
@@ -29,9 +30,16 @@ function sourceHash() {
 function installShim(kind, folder) {
   const { dll, kept } = SHIMS[kind];
   const target = path.join(folder, dll);
-  const original = path.join(folder, kept);
+  const original = kept && path.join(folder, kept);
   try {
     const shim = fs.readFileSync(path.join(FOLDER, dll));
+    if (!original) {
+      if (!fs.existsSync(target)) fs.writeFileSync(target, shim);
+      const current = fs.readFileSync(target);
+      if (!current.includes(MARK)) return false; // um mod da pessoa que entra pelo mesmo nome
+      if (!current.equals(shim)) fs.writeFileSync(target, shim);
+      return true;
+    }
     const current = fs.readFileSync(target);
     // Uma DLL que não é a nossa veio de uma instalação ou atualização do motor: é ela a original.
     if (!current.includes(MARK)) fs.copyFileSync(target, original);
@@ -40,7 +48,7 @@ function installShim(kind, folder) {
   } catch (error) {
     console.error('[ponte]', error);
     // Sem a ponte inteira, a DLL original precisa estar no lugar.
-    try { if (fs.existsSync(original)) fs.copyFileSync(original, target); } catch (reason) { console.error('[ponte]', reason); }
+    try { if (original && fs.existsSync(original)) fs.copyFileSync(original, target); } catch (reason) { console.error('[ponte]', reason); }
     return false;
   }
 }
