@@ -16,7 +16,7 @@ Cada item fica num destes grupos: **Adicionado** (coisa nova), **Alterado** (fun
 - Visual das telas no estilo de cada jogo: 13 desenhos diferentes, do Game Boy ao Legends: Z-A, nos painéis, cores, letras e no menu de pausa. Em Configurações → Tela e controle, o tema Dinâmico acompanha o jogo escolhido; também dá para fixar o de uma geração ou voltar ao Clássico.
 - Configurações: aba Cheats, que explica o que cada um faz e em quais jogos.
 - Mochila, com os cheats ligados: inclui itens do jogo que você ainda não tem, e a quantidade é escolhida de uma vez, em vez de uma por uma.
-- Pokédex: categoria ("Pokémon Rato"), descrições de cada jogo em português (X, ou View no controle, mostra a próxima), fraquezas, resistências e imunidades. As regras de tipos seguem a geração do jogo aberto.
+- Pokédex: categoria ("Pokémon Rato"), descrições de cada jogo em português (X, ou View no controle, mostra a próxima), fraquezas, resistências e imunidades. As regras de tipos seguem a geração do jogo aberto. As descrições foram traduzidas do inglês por um programa, sem revisão uma a uma: se achar algo estranho, avise.
 - Animações no Bank e na Pokédex: o escolhido dá pulinhos, a caixa desliza, quem chega cai na casa. Respeita a opção do Windows de reduzir movimento.
 - Bank: tecla para mandar o Pokémon direto para o outro lado.
 - Brilliant Diamond abre pelo launcher, sem emulador, a partir da sua cópia `.nup` 1.3.0, com o menu de pausa do launcher e o estilo de controle das Configurações. O Shining Pearl já está preparado, mas espera o programa que o abre aceitar esse jogo.
@@ -39,7 +39,6 @@ Cada item fica num destes grupos: **Adicionado** (coisa nova), **Alterado** (fun
 ### Corrigido
 
 - Menu de pausa: Pokémon sem gênero não entortam mais a barra de vida nem o nível.
-- Brilliant Diamond: o controle seguia sempre a ordem da Nintendo, mesmo com outra escolhida.
 
 ### Removido
 
