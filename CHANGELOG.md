@@ -6,6 +6,8 @@ Cada item fica num destes grupos: **Adicionado** (coisa nova), **Alterado** (fun
 
 ## Em andamento
 
+## 0.8.0 (27/12/2026)
+
 ### Adicionado
 
 - **Editor de Pokémon no Bank**, com os cheats ligados: abra as opções de um Pokémon e escolha Editar. A ficha do meio vira o editor, com as duas caixas sempre à vista.
