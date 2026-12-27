@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { moveGroup, moveVersion, type Selection } from './domain/catalog';
 import { loadSavedState, loadSettings, saveSettings, saveState, type SavedState } from './domain/storage';
 import { BankStick, connectedPads, keyboardCommand, padFamily, PadReader, scaleShortcut, setPadLayout, RETURN_MS, type Command, type Device } from './domain/input';
-import { IntroScreens, StartScreen, type IntroHandle, type IntroStep } from './components/IntroScreens';
+import { Opening, type IntroHandle, type IntroStep } from './components/IntroScreens';
 import { LibraryScreen, VIEWS, type LibraryView } from './components/LibraryScreen';
 import type { PanelHandle } from './components/BankPanel';
 import { SettingsScreen, type SettingsHandle } from './components/SettingsScreen';
@@ -247,6 +247,7 @@ export default function App() {
   }, []);
 
   const finishIntro = useCallback(() => setScreen('start'), []);
+  const enter = useCallback(() => setScreen('library'), []);
   const selectGroup = useCallback((groupId: string) => setSelection(current => ({ ...current, groupId })), []);
   const selectVersion = useCallback((gameId: string) => {
     setSelection(current => ({ ...current, versions: { ...current.versions, [current.groupId]: gameId } }));
@@ -269,10 +270,7 @@ export default function App() {
   return (
     <LanguageContext.Provider value={settings.language}>
     <div className="app" data-screen={screen} ref={root}>
-      {screen === 'start' && <StartScreen reducedMotion={reducedMotion} onStart={() => setScreen('library')} />}
-      {(screen === 'developer' || screen === 'anniversary' || screen === 'disclaimer') && (
-        <IntroScreens ref={intro} initial={screen} reducedMotion={reducedMotion} onFinish={finishIntro} />
-      )}
+      {screen !== 'library' && <Opening ref={intro} screen={screen} reducedMotion={reducedMotion} onFinish={finishIntro} onStart={enter} />}
       {screen === 'library' && (
         <LibraryScreen
           selection={selection}

@@ -5,6 +5,8 @@ export const STORAGE_KEY = 'pokemon-collection.visual.v1';
 export const SETTINGS_KEY = 'pokemon-collection.settings.v1';
 /** Lugares já visitados no mapa-múndi: "região-número do Pokémon". */
 export const PLACES_KEY = 'pokemon-collection.places.v1';
+/** Treinador que apareceu por último na abertura. */
+const STARTER_KEY = 'pokemon-collection.starter.v1';
 export interface Preferences { reducedMotion: boolean; skipIntro: boolean }
 export interface SavedState { schemaVersion: 1; selection: Selection; preferences: Preferences }
 export const defaults: SavedState = {
@@ -51,6 +53,14 @@ export function loadSettings(): AppSettings {
 export function saveSettings(settings: AppSettings): boolean {
   try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings)); return true; }
   catch { return false; }
+}
+/** Treinador que apareceu por último na abertura: a próxima começa com outro. */
+export function loadStarter(): string | undefined {
+  try { return localStorage.getItem(STARTER_KEY) ?? undefined; }
+  catch { return undefined; }
+}
+export function saveStarter(id: string) {
+  try { localStorage.setItem(STARTER_KEY, id); } catch { /* sem lugar para guardar, a próxima só pode repetir */ }
 }
 export function loadPlaces(): string[] {
   try {

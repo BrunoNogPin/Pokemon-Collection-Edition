@@ -152,8 +152,8 @@ async function prepare([source, destination]) {
   const { atime, mtime, mtimeMs, size } = await stat(from);
   const done = await stat(to).catch(() => null);
   if (done && Math.abs(done.mtimeMs - mtimeMs) < 2) return;
-  // Pokémon e treinadores: corta a sobra transparente para todos centralizarem e terem a mesma escala.
-  const isArt = /^(mascote|trainers)\//.test(source);
+  // Pokémon, treinadores e as marcas da abertura: corta a sobra transparente para todos centralizarem e terem a mesma escala.
+  const isArt = /^(mascote|trainers)\/|(developer-logo|anniversary)\.png$/.test(source);
   if (from === refined || (!isArt && from.endsWith('.webp'))) {
     await copyFile(from, to);
     await utimes(to, atime, mtime);
