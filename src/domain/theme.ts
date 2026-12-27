@@ -24,8 +24,31 @@ export const THEMES: Record<string, readonly [panel: string, pick: string, curso
   'legends-za': ['#0d3a34', '#7fe0c2', '#ffd75e'],
 };
 
-/** Variáveis de cor usadas em ui.css; sem jogo, as do launcher. */
-export function themeStyle(gameId = 'launcher'): CSSProperties {
+/** Famílias de telas (skins.css): o desenho dos painéis de cada geração. */
+const SKINS: Record<string, readonly string[]> = {
+  gb: ['red', 'green', 'blue'],
+  gbc: ['yellow', 'gold', 'silver', 'crystal'],
+  gba: ['ruby', 'sapphire', 'emerald', 'firered', 'leafgreen'],
+  ds4: ['diamond', 'pearl', 'platinum', 'heartgold', 'soulsilver'],
+  ds5: ['black', 'white', 'black2', 'white2'],
+  ctr6: ['x', 'y', 'omega-ruby', 'alpha-sapphire'],
+  gen7: ['sun', 'moon', 'ultra-sun', 'ultra-moon'],
+  letsgo: ['lets-go-pikachu', 'lets-go-eevee'],
+  gen8: ['sword', 'shield'],
+  bdsp: ['brilliant-diamond', 'shining-pearl'],
+  arceus: ['legends-arceus'],
+  gen9: ['scarlet', 'violet'],
+  za: ['legends-za'],
+};
+const DARK = new Set(['ds5', 'gen9', 'za']);
+export const skinOf = (gameId = 'launcher') => Object.keys(SKINS).find(skin => SKINS[skin].includes(gameId)) ?? 'home';
+
+/** Cores e desenho de um jogo, para o elemento que envolve a tela dele; sem jogo, os do launcher. */
+export function themed(gameId = 'launcher') {
   const [panel, pick, cursor] = THEMES[gameId] ?? THEMES.launcher;
-  return { '--panel': panel, '--pick': pick, '--cursor': cursor } as CSSProperties;
+  const skin = skinOf(gameId);
+  return { style: { '--panel': panel, '--pick': pick, '--cursor': cursor } as CSSProperties, 'data-skin': skin, 'data-tone': DARK.has(skin) ? 'dark' : 'light' };
 }
+
+/** Liga ou desliga o estilo dos jogos na página toda. */
+export const applyLook = (gameLook = true) => { document.documentElement.dataset.look = gameLook ? 'games' : 'classic'; };

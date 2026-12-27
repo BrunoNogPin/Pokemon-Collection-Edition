@@ -2,7 +2,7 @@ import regional from './regionalDex.json';
 import type { TextKey } from './i18n';
 
 export type DexState = 'caught' | 'seen' | 'none';
-export interface DexSpecies { species: number; name: string; state: DexState; types?: number[]; height?: number; weight?: number }
+export interface DexSpecies { species: number; name: string; state: DexState; types?: number[]; stats?: number[]; height?: number; weight?: number }
 /** Uma lista da Pokédex (Kanto, Costa de Kalos, Nacional...); first é o número do primeiro. */
 export interface DexArea { id: string; label: TextKey; species: number[]; first: number }
 

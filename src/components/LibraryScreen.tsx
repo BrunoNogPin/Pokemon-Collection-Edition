@@ -12,7 +12,7 @@ import { ImportSave, TrainerCard, type ImportHandle } from './TrainerCard';
 import type { TrainerCard as Card } from '../domain/bridge';
 import { useEffect, useState, type CSSProperties, type Ref } from 'react';
 import type { Command, Device } from '../domain/input';
-import { themeStyle } from '../domain/theme';
+import { themed } from '../domain/theme';
 import { regionOf, REGIONS } from '../domain/world';
 import { HintBar, keyNames, Tabs } from './ui';
 import type { AppSettings } from '../domain/settings';
@@ -46,13 +46,15 @@ interface LibraryProps {
 
 /** O que cada legenda faz quando se clica nela (as de setas são só informação). */
 const HINT_COMMANDS: Partial<Record<TextKey, Command>> = {
-  hintOptions: 'confirm', hintPickUp: 'restart', hintMark: 'select', hintBox: 'boxNext', hintGame: 'nextGame', hintFilters: 'confirm', hintDexGame: 'boxNext',
+  hintOptions: 'options', hintPickUp: 'restart', hintMark: 'select', hintSend: 'send', hintFlavor: 'select', hintBox: 'boxNext', hintGame: 'nextGame', hintFilters: 'confirm', hintDexGame: 'boxNext',
   hintBank: 'view', hintRegion: 'confirm', hintGoGame: 'confirm', hintWorld: 'back', hintBack: 'back', hintSettings: 'menu', hintPlay: 'confirm', hintCredits: 'credits', hintFullscreen: 'fullscreen',
 };
 
 /** Legenda dos comandos com os botões do aparelho em uso. */
 function hintKeys(device: Device, view: LibraryView, versions: boolean, inRegion: boolean): [string[], TextKey][] {
   const name = (pad: number[], ...keyboard: string[]) => keyNames(device, pad, keyboard);
+  /** Analógico direito, ou as teclas. */
+  const stick = (way: string, ...keyboard: string[]) => (device === 'keyboard' ? keyboard : [`R ${way}`]);
   if (view === 'map') return [
     ...(inRegion
       ? [[['←', '→'], 'hintPlaces'], [['↑', '↓'], 'hintMapGames'], [name([0], 'Enter'), 'hintGoGame'], [name([1], 'Esc'), 'hintWorld']] as [string[], TextKey][]
@@ -62,12 +64,15 @@ function hintKeys(device: Device, view: LibraryView, versions: boolean, inRegion
   if (view !== 'games') return [
     [['←', '→', '↑', '↓'], 'hintMove'],
     ...(view === 'bank'
-      ? [[name([0], 'Enter'), 'hintOptions'], [name([3], 'R'), 'hintPickUp'], [name([2], 'S'), 'hintMark'], [name([6, 7], 'Q', 'E'), 'hintBox'], [name([8], 'G'), 'hintGame']] as [string[], TextKey][]
-      : [[name([0], 'Enter'), 'hintFilters'], [name([6, 7], 'Q', 'E'), 'hintDexGame']] as [string[], TextKey][]),
+      ? [
+        [stick('↔', 'A', 'D'), 'hintGame'], [stick('↕', 'W', 'S'), 'hintBox'],
+        [name([3], 'Z'), 'hintPickUp'], [name([2], 'X'), 'hintMark'], [name([0], 'C'), 'hintOptions'], ...(device === 'keyboard' ? [[['V'], 'hintSend']] : []),
+      ] as [string[], TextKey][]
+      : [[name([0], 'Enter'), 'hintFilters'], [name([6, 7], 'A', 'D'), 'hintDexGame'], [name([8], 'X'), 'hintFlavor']] as [string[], TextKey][]),
     [name([1], 'Esc'), 'hintBack'], [name([9], 'F1'), 'hintSettings'],
   ];
   return [
-    [['←', '→'], 'hintRelease'], ...(versions ? [[['↑', '↓'], 'hintVersion']] as [string[], TextKey][] : []), [name([0], 'Enter'), 'hintPlay'], [name([4, 5], 'V', 'B'), 'hintBank'],
+    [['←', '→'], 'hintRelease'], ...(versions ? [[['↑', '↓'], 'hintVersion']] as [string[], TextKey][] : []), [name([0], 'Enter'), 'hintPlay'], [name([4, 5], 'Q', 'E'), 'hintBank'],
     ...(device === 'keyboard' ? [[['C'], 'hintCredits'], [['F11'], 'hintFullscreen']] as [string[], TextKey][] : [[name([1]), 'hintBack']] as [string[], TextKey][]),
     [name([9], 'F1'), 'hintSettings'],
   ];
@@ -91,13 +96,13 @@ export function LibraryScreen({
   const theme = view === 'games' ? game.id : view === 'map' ? REGIONS[place.region].theme : undefined;
 
   return (
-    <main className={`library ${reducedMotion ? 'no-motion' : ''}`} data-testid="library" data-view={view} style={themeStyle(theme)}>
+    <main className={`library ${reducedMotion ? 'no-motion' : ''}`} data-testid="library" data-view={view} {...themed(theme)}>
       {view === 'map'
         ? <MapPanel ref={panelRef} settings={settings} cards={cards} selection={selection} place={place} onPlace={setPlace} onOpenGame={onOpenGame} onBack={() => onViewChange('games')} />
         : <><Scenery group={group} game={game} index={gameIndex} /><div className="library-overlay" /></>}
 
       <nav className="view-tabs" aria-label={t('hintView')}>
-        <Tabs tabs={tabs} active={view} keys={keyNames(device, [4, 5], ['V', 'B'])} onTab={onViewChange} onStep={step => onCommand(step > 0 ? 'view' : 'viewBack')} />
+        <Tabs tabs={tabs} active={view} keys={keyNames(device, [4, 5], ['Q', 'E'])} onTab={onViewChange} onStep={step => onCommand(step > 0 ? 'view' : 'viewBack')} />
       </nav>
 
       {view === 'map' ? <div className="map-space" /> : view === 'bank' ? (

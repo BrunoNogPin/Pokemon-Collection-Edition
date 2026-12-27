@@ -10,7 +10,7 @@ import type { AppSettings } from '../domain/settings';
 import { PokemonIcon } from './PokemonIcon';
 import { MonColumn } from './MonSheet';
 import { useFollow } from './useList';
-import { themeStyle } from '../domain/theme';
+import { themed } from '../domain/theme';
 
 export interface PanelHandle { command: (command: Command) => void }
 
@@ -63,6 +63,9 @@ export function BankPanel({ ref, settings, cards, gameId, onBack, onSavesChanged
   const [pointer, setPointer] = useState<{ x: number; y: number } | null>(null);
   const [menu, setMenu] = useState<Menu | null>(null);
   const [asking, setAsking] = useState<Question | null>(null);
+  /** Casas onde alguém acabou de chegar, e o lado para o qual cada caixa virou: só para as animações. */
+  const [landed, setLanded] = useState<{ gameId: string; slots: string[] } | null>(null);
+  const turned = useRef<[number, number]>([0, 0]);
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState('');
   const { paths, language } = settings;
@@ -155,6 +158,8 @@ export function BankPanel({ ref, settings, cards, gameId, onBack, onSavesChanged
   if (cursor.row === 'grid' && cursor.index >= sizes[cursor.side]) setCursor({ ...cursor, index: sizes[cursor.side] - 1 });
   const parties = [partyOf(panels[0]) !== null, partyOf(panels[1]) !== null] as const;
   const placeName = (id: string) => (id === LAUNCHER_BOXES ? t('launcherBoxes') : games.find(game => game.id === id)?.title ?? '');
+  /** Na caixa corrida a equipe fica em cima, para não ter de descer tudo até ela. */
+  const above = [isLong(view[0]), isLong(view[1])] as const;
   const at = ({ side, row, index }: Cursor): Entry | undefined => {
     const list = row === 'party' ? partyOf(panels[side]) : row === 'grid' ? view[side].mons : [];
     const pokemon = list?.find(entry => entry.index === index);
@@ -172,6 +177,7 @@ export function BankPanel({ ref, settings, cards, gameId, onBack, onSavesChanged
     // Pula o jogo que já está do outro lado.
     const choices = places.filter(id => id !== panels[otherSide(side)].gameId);
     const next = choices[wrap(choices.indexOf(panels[side].gameId) + step, choices.length)];
+    turned.current[side] = Math.sign(step);
     if (next !== panels[side].gameId) setPanel(side, { gameId: next, box: next === LAUNCHER_BOXES ? 0 : cards[next]?.currentBox ?? 0 });
   };
   const changeBox = (side: Side, step: number) => {
@@ -180,6 +186,7 @@ export function BankPanel({ ref, settings, cards, gameId, onBack, onSavesChanged
       else { const grid = root.current?.querySelectorAll('.bank-grid')[side]; grid?.scrollBy({ top: step * grid.clientHeight }); }
       return;
     }
+    turned.current[side] = Math.sign(step);
     const count = saves[panels[side].gameId]?.boxes.length ?? 0;
     if (count > 0) setPanel(side, { box: wrap(panels[side].box + step, count) });
   };
@@ -190,6 +197,7 @@ export function BankPanel({ ref, settings, cards, gameId, onBack, onSavesChanged
     setHeld(null);
     setAsking(null);
     setMenu(null);
+    setLanded(null);
     const [only] = from.entries;
     if (from.entries.length === 1 && from.gameId === to.gameId && only.box === to.box && only.pokemon.index === to.index) return;
     setBusy(true);
@@ -206,6 +214,8 @@ export function BankPanel({ ref, settings, cards, gameId, onBack, onSavesChanged
       setSelected(null);
       if (result.boxes) setSaves(current => ({ ...current, ...result.boxes }));
       const [first] = result.placed ?? [];
+      turned.current = [0, 0];
+      setLanded({ gameId: to.gameId, slots: (result.placed ?? []).map(({ box, index }) => `${box}:${index}`) });
       // Mostra onde ele foi parar, se a caixa escolhida estava cheia.
       if (first && first.box !== PARTY) {
         setPanels(current => current && (current.map(panel => (panel.gameId === to.gameId ? { ...panel, box: first.box } : panel)) as [Panel, Panel]));
@@ -306,13 +316,13 @@ export function BankPanel({ ref, settings, cards, gameId, onBack, onSavesChanged
       return;
     }
     if (menu) {
-      if (value === 'back') setMenu(null);
+      if (value === 'back' || value === 'options') setMenu(null);
       else if (value === 'up' || value === 'down') setMenu({ ...menu, index: wrap(menu.index + (value === 'up' ? -1 : 1), menu.items.length) });
       else if (value === 'confirm') menu.items[menu.index].run();
       return;
     }
     const slot = cursor.row === 'grid' || cursor.row === 'party';
-    if (!held && !at(cursor) && (value === 'restart' || value === 'select' || (value === 'confirm' && slot))) { setStatus(t('bankChooseFirst')); return; }
+    if (!held && !at(cursor) && (value === 'restart' || value === 'select' || ((value === 'confirm' || value === 'options') && slot))) { setStatus(t('bankChooseFirst')); return; }
     switch (value) {
       case 'back':
         if (held) setHeld(null);
@@ -320,7 +330,18 @@ export function BankPanel({ ref, settings, cards, gameId, onBack, onSavesChanged
         else onBack();
         return;
       case 'boxPrevious': case 'boxNext': changeBox(cursor.side, value === 'boxNext' ? 1 : -1); return;
-      case 'nextGame': changeGame(cursor.side, 1); return;
+      case 'previousGame': case 'nextGame': changeGame(cursor.side, value === 'nextGame' ? 1 : -1); return;
+      case 'options':
+        if (held) drop(cursor);
+        else if (slot || cursor.row === 'box') openMenu(cursor);
+        return;
+      case 'send': {
+        const group = held ?? groupAt(cursor) ?? selected;
+        if (!group) { setStatus(t('bankChooseFirst')); return; }
+        const target = panels[panels[cursor.side].gameId === group.gameId ? otherSide(cursor.side) : cursor.side];
+        void move(group, { gameId: target.gameId, box: target.box, index: -1 });
+        return;
+      }
       case 'confirm':
         if (held) drop(cursor);
         else if (cursor.row === 'game') setCursor({ side: otherSide(cursor.side), row: 'game', index: 0 });
@@ -332,8 +353,8 @@ export function BankPanel({ ref, settings, cards, gameId, onBack, onSavesChanged
         setStatus('');
         if (!slot && (value === 'left' || value === 'right')) (cursor.row === 'game' ? changeGame : changeBox)(cursor.side, value === 'left' ? -1 : 1);
         else {
-          const next = stepCursor(cursor, value, sizes, parties);
-          const back = next.side !== cursor.side && next.row === 'grid' && isLong(view[next.side]);
+          const next = stepCursor(cursor, value, sizes, parties, above);
+          const back = next.side !== cursor.side && next.row === 'grid' && above[next.side];
           setCursor(back ? { ...next, index: Math.min(sizes[next.side] - 1, last.current[next.side] - last.current[next.side] % COLUMNS + next.index % COLUMNS) } : next);
         }
     }
@@ -357,6 +378,7 @@ export function BankPanel({ ref, settings, cards, gameId, onBack, onSavesChanged
     const active = slotId(cursor) === slotId(point);
     const { gameId: owner } = panels[point.side];
     const box = point.row === 'party' ? PARTY : panels[point.side].box;
+    const arrived = landed?.gameId === owner && landed.slots.includes(`${box}:${point.index}`);
     const lifted = holds(held, owner, box, point.index);
     const marked = pokemon && isSelected(point.side, { box, pokemon });
     return (
@@ -365,7 +387,7 @@ export function BankPanel({ ref, settings, cards, gameId, onBack, onSavesChanged
         type="button"
         tabIndex={-1}
         data-slot={slotId(point)}
-        className={`slot ${active ? 'is-active' : ''} ${marked ? 'is-selected' : ''} ${lifted ? 'is-lifted' : ''}`}
+        className={`slot ${active ? 'is-active' : ''} ${marked ? 'is-selected' : ''} ${lifted ? 'is-lifted' : ''} ${arrived ? 'is-landed' : ''}`}
         aria-pressed={marked}
         aria-label={pokemon ? `${pokemon.name} ${pokemon.level}` : t('emptySlot')}
         onPointerDown={(event: ReactPointerEvent) => {
@@ -386,8 +408,18 @@ export function BankPanel({ ref, settings, cards, gameId, onBack, onSavesChanged
   const side = (side: Side) => {
     const party = partyOf(panels[side]);
     const mons = new Map(view[side].mons.map(mon => [mon.index, mon]));
+    const team = (
+      <div className="bank-party" data-testid={`party-${side}`}>
+        {party ? (
+          <>
+            <h3>{t('party')} <small>{party.length}/{PARTY_SIZE}</small></h3>
+            <div>{Array.from({ length: PARTY_SIZE }, (_, index) => cell({ side, row: 'party', index }, party.find(entry => entry.index === index)))}</div>
+          </>
+        ) : <p>{t('bankNoLimit')}</p>}
+      </div>
+    );
     return (
-      <div className={`panel bank-side ${cursor.side === side ? 'is-current' : ''}`} style={themeStyle(panels[side].gameId)} data-testid={`bank-${side}`}>
+      <div className={`panel bank-side ${cursor.side === side ? 'is-current' : ''}`} {...themed(panels[side].gameId)} data-testid={`bank-${side}`}>
         {(['game', 'box'] as const).map(row => {
           const change = row === 'game' ? changeGame : changeBox;
           const point: Cursor = { side, row, index: 0 };
@@ -404,17 +436,11 @@ export function BankPanel({ ref, settings, cards, gameId, onBack, onSavesChanged
             </div>
           );
         })}
-        <div className="bank-grid" data-long={isLong(view[side]) || undefined}>
+        {above[side] && team}
+        <div key={`${panels[side].gameId} ${panels[side].box}`} className="bank-grid" data-turn={turned.current[side]} data-long={above[side] || undefined}>
           {Array.from({ length: sizes[side] }, (_, index) => cell({ side, row: 'grid', index }, mons.get(index)))}
         </div>
-        <div className="bank-party" data-testid={`party-${side}`}>
-          {party ? (
-            <>
-              <h3>{t('party')} <small>{party.length}/{PARTY_SIZE}</small></h3>
-              <div>{Array.from({ length: PARTY_SIZE }, (_, index) => cell({ side, row: 'party', index }, party.find(entry => entry.index === index)))}</div>
-            </>
-          ) : <p>{t('bankNoLimit')}</p>}
-        </div>
+        {!above[side] && team}
       </div>
     );
   };

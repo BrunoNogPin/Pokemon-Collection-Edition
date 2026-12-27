@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState, type Ref } from 'react';
 import type { DexEntry } from '../domain/bridge';
+import { catalog } from '../domain/catalog';
 import { useI18n } from '../domain/i18n';
 import type { Command, Device } from '../domain/input';
 import { HintBar, keyNames } from '../components/ui';
@@ -9,8 +10,9 @@ const MAX_PLACES = 6;
 const MAX_MOVES = 12;
 
 /** Pokédex do jogo aberto, com o que já foi visto e capturado até este momento. */
-export function GameDex({ ref, dex, guide, device, onBack }: {
+export function GameDex({ ref, gameId, dex, guide, device, onBack }: {
   ref: Ref<{ command: (command: Command) => void }>;
+  gameId: string;
   dex: { caught: Set<number>; seen: Set<number> };
   guide: () => Promise<DexEntry[] | null>;
   device: Device;
@@ -20,15 +22,17 @@ export function GameDex({ ref, dex, guide, device, onBack }: {
   const [entries, setEntries] = useState<DexEntry[] | null>(null);
   const [species, setSpecies] = useState(0);
   useEffect(() => { void guide().then(next => setEntries(next ?? [])); }, [guide]);
-  const list = useMemo(() => (entries ?? []).map(({ species, name, types }) => ({
-    species, name, types, state: dex.caught.has(species) ? 'caught' as const : dex.seen.has(species) ? 'seen' as const : 'none' as const,
+  const list = useMemo(() => (entries ?? []).map(({ species, name, types, stats }) => ({
+    species, name, types, stats, state: dex.caught.has(species) ? 'caught' as const : dex.seen.has(species) ? 'seen' as const : 'none' as const,
   })), [entries, dex]);
+  const generation = catalog.find(group => group.games.some(game => game.id === gameId))?.generation;
+  const flavorsFrom = useMemo(() => [gameId], [gameId]);
   const select = useCallback((next: number) => setSpecies(next), []);
   const entry = entries?.find(item => item.species === species);
   if (!entries) return <section className="menu"><p className="card-empty">{t('bankMoving')}</p></section>;
   return (
     <section className="menu menu-dex" data-page="dex">
-    <DexView ref={ref} list={list} device={device} entry={entry} onSelect={select} onBack={onBack}>
+    <DexView ref={ref} list={list} device={device} generation={generation} flavorsFrom={flavorsFrom} entry={entry} onSelect={select} onBack={onBack}>
       {entry && (
         <div className="dex-facts">
           <h4>{t('dexWhere')}</h4>
@@ -38,7 +42,7 @@ export function GameDex({ ref, dex, guide, device, onBack }: {
         </div>
       )}
     </DexView>
-      <HintBar device={device} hints={[{ keys: keyNames(device, [0], ['Enter']), label: t('hintFilters') }, { keys: keyNames(device, [1], ['Esc']), label: t('back'), onClick: onBack }]} />
+      <HintBar device={device} hints={[{ keys: keyNames(device, [0], ['Enter']), label: t('hintFilters') }, { keys: keyNames(device, [8], ['X']), label: t('hintFlavor') }, { keys: keyNames(device, [1], ['Esc']), label: t('back'), onClick: onBack }]} />
     </section>
   );
 }

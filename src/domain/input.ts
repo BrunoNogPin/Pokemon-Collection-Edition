@@ -1,12 +1,15 @@
 import type { PadLayout } from './settings';
 
-export type Command = 'left' | 'right' | 'up' | 'down' | 'confirm' | 'back' | 'menu' | 'fullscreen' | 'view' | 'viewBack' | 'credits' | 'restart' | 'dex' | 'select' | 'boxPrevious' | 'boxNext' | 'nextGame';
-export function keyboardCommand(key: string): Command | undefined {
+export type Command = 'left' | 'right' | 'up' | 'down' | 'confirm' | 'back' | 'menu' | 'fullscreen' | 'view' | 'viewBack' | 'credits' | 'restart' | 'dex' | 'select' | 'boxPrevious' | 'boxNext' | 'previousGame' | 'nextGame' | 'options' | 'send';
+/** No Bank, WASD troca de jogo e de caixa, e ZXCV cuida dos Pokémon. */
+const BANK_KEYS: Record<string, Command> = { a: 'previousGame', d: 'nextGame', w: 'boxPrevious', s: 'boxNext', z: 'restart', x: 'select', c: 'options', v: 'send' };
+export function keyboardCommand(key: string, bank = false): Command | undefined {
+  if (bank && BANK_KEYS[key.toLowerCase()]) return BANK_KEYS[key.toLowerCase()];
   const keys: Record<string, Command> = {
     ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'up', ArrowDown: 'down',
     Enter: 'confirm', ' ': 'confirm', Escape: 'back', F1: 'menu', F11: 'fullscreen',
-    b: 'view', B: 'view', v: 'viewBack', V: 'viewBack', g: 'nextGame', G: 'nextGame', c: 'credits', C: 'credits', r: 'restart', R: 'restart', p: 'dex', P: 'dex', s: 'select', S: 'select',
-    q: 'boxPrevious', Q: 'boxPrevious', e: 'boxNext', E: 'boxNext',
+    b: 'view', B: 'view', v: 'viewBack', V: 'viewBack', g: 'nextGame', G: 'nextGame', c: 'credits', C: 'credits', r: 'restart', R: 'restart', p: 'dex', P: 'dex', s: 'select', S: 'select', x: 'select', X: 'select',
+    q: 'viewBack', Q: 'viewBack', e: 'view', E: 'view', a: 'boxPrevious', A: 'boxPrevious', d: 'boxNext', D: 'boxNext',
   };
   return keys[key];
 }
@@ -37,6 +40,27 @@ export function padCommand(pad: PadSnapshot): Command | undefined {
   if (pressed(12) || (pad.axes[1] ?? 0) < -0.55) return 'up';
   if (pressed(13) || (pad.axes[1] ?? 0) > 0.55) return 'down';
 }
+const TILT = 0.55;
+const STICK_WAIT_MS = 420;
+const STICK_REPEAT_MS = 280; // mais devagar que as setas: cada passo troca a caixa inteira
+
+/** Analógico direito no Bank: para os lados troca o jogo; para cima e para baixo, a caixa. */
+export class BankStick {
+  private previous: Command | undefined;
+  private next = 0;
+  /** boxes: false quando a caixa rola em vez de trocar (Let's Go). */
+  update(pads: readonly PadSnapshot[], now: number, boxes = true): Command | undefined {
+    const [x, y] = pads.map(pad => [pad.axes[2] ?? 0, pad.axes[3] ?? 0]).find(axes => axes.some(value => Math.abs(value) > TILT)) ?? [0, 0];
+    const sideways = Math.abs(x) > Math.abs(y);
+    const command: Command | undefined = Math.max(Math.abs(x), Math.abs(y)) <= TILT ? undefined
+      : sideways ? (x < 0 ? 'previousGame' : 'nextGame') : boxes ? (y < 0 ? 'boxPrevious' : 'boxNext') : undefined;
+    if (command === this.previous && (!command || now < this.next)) return undefined;
+    this.next = now + (command === this.previous ? STICK_REPEAT_MS : STICK_WAIT_MS);
+    this.previous = command;
+    return command;
+  }
+}
+
 export class PadRepeater {
   private previous: Command | undefined;
   private nextRepeat = 0;

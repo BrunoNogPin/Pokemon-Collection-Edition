@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { moveGroup, moveVersion, type Selection } from './domain/catalog';
 import { loadSavedState, loadSettings, saveSettings, saveState, type SavedState } from './domain/storage';
-import { connectedPads, keyboardCommand, PadReader, scaleShortcut, setPadLayout, RETURN_MS, type Command, type Device } from './domain/input';
+import { BankStick, connectedPads, keyboardCommand, padFamily, PadReader, scaleShortcut, setPadLayout, RETURN_MS, type Command, type Device } from './domain/input';
 import { IntroScreens, StartScreen, type IntroHandle, type IntroStep } from './components/IntroScreens';
 import { LibraryScreen, VIEWS, type LibraryView } from './components/LibraryScreen';
 import type { PanelHandle } from './components/BankPanel';
@@ -13,6 +13,7 @@ import { GameOpen } from './components/GameOpen';
 import { findGame, PreparedAsk, PreparingNote } from './components/Preparing';
 import type { ImportHandle } from './components/TrainerCard';
 import { applyScale } from './domain/fit';
+import { applyLook } from './domain/theme';
 import { createStickScroller } from './domain/scroll';
 import { Ask, type AskHandle } from './components/Ask';
 import { LanguageContext, translate } from './domain/i18n';
@@ -47,6 +48,7 @@ export default function App() {
   ))), []);
 
   useEffect(() => applyScale(settings.uiSize), [settings.uiSize]);
+  useLayoutEffect(() => applyLook(settings.gameLook), [settings.gameLook]);
   setPadLayout(settings.padLayout); // antes de desenhar: os nomes dos botões dependem dele
 
   // Com um jogo aberto o launcher fica parado em segundo plano: nada aqui reage a teclado, mouse ou controle.
@@ -185,7 +187,7 @@ export default function App() {
         return;
       }
       if (event.ctrlKey || event.metaKey || event.altKey) return;
-      const command = keyboardCommand(event.key);
+      const command = keyboardCommand(event.key, inBank.current);
       if (intro.current && command !== 'fullscreen') {
         event.preventDefault();
         if (!event.repeat) intro.current.next();
@@ -211,11 +213,16 @@ export default function App() {
   useEffect(() => {
     let frame = 0;
     const scroll = createStickScroller();
+    const stick = new BankStick();
     const poll = () => {
       // Com o jogo aberto a janela perde o foco; o controle é só do jogo.
       const pads = document.hasFocus() ? connectedPads() : [];
-      scroll(pads, performance.now());
+      // No Bank o analógico direito troca de jogo e de caixa; só a do Let's Go, que é uma só, rola.
+      const rolling = !inBank.current || document.querySelector('.bank-side.is-current [data-long]') !== null;
+      scroll(rolling ? pads : [], performance.now());
       const { commands, used } = reader.current.update(pads, performance.now());
+      const turn = inBank.current ? stick.update(pads, performance.now(), !rolling) : undefined;
+      if (turn) { commands.push(turn); setDevice(padFamily(pads[0].id)); }
       if (used) setDevice(used);
       if (intro.current) {
         if (used) intro.current.next();

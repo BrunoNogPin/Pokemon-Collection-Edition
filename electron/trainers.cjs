@@ -6,6 +6,7 @@ const { createHash } = require('node:crypto');
 const { spawn } = require('node:child_process');
 const { availableRoms, saveFile, savesDirectory, gameIds } = require('./launch.cjs');
 const { archiveSave, writeSave } = require('./saves.cjs');
+const { createGuide } = require('./guide.cjs');
 
 const TIMEOUT_MS = 20_000;
 const DSV_SIZE = 524_410; // save do DeSmuME: os 512 KB do cartucho e um rodapé
@@ -134,13 +135,20 @@ const GUIDE_VERSION = {
   'legends-arceus': 'PLA', scarlet: 'SL', violet: 'VL', 'legends-za': 'ZA',
 };
 
+// As fichas não dependem dos saves: não esperam a fila, que protege só os arquivos da pessoa.
+let guide = createGuide(null, spawnTool);
+/** Pasta em que as fichas ficam guardadas de uma vez para a outra. */
+const keepGuideIn = folder => { guide = createGuide(folder, spawnTool); };
+/** Deixa prontas as fichas dos jogos com save, para a Pokédex abrir cheia. */
+const warmGuide = (language, ids) => guide.warm(language ?? 'pt-BR', ids.filter(id => id in GUIDE_VERSION).map(id => GUIDE_VERSION[id]));
+
 /** Ficha de um Pokémon em cada jogo; sem species, todas as fichas de um jogo só. */
-async function readGuide(root, { language, gameIds: wanted, species }) {
+async function readGuide(root, { language = 'pt-BR', gameIds: wanted, species }) {
   const ids = (Array.isArray(wanted) ? wanted : []).filter(id => id in GUIDE_VERSION);
   if (ids.length === 0) return species ? {} : [];
-  const entries = await runTool({ command: 'guide', language, versions: ids.map(id => GUIDE_VERSION[id]), species: species ?? 0 });
+  if (!species) return guide.all(language, GUIDE_VERSION[ids[0]]);
+  const entries = await guide.find(language, ids.map(id => GUIDE_VERSION[id]), species);
   if (!Array.isArray(entries)) return null;
-  if (!species) return entries;
   return Object.fromEntries(ids.map(id => [id, entries.find(entry => entry.version === GUIDE_VERSION[id])]).filter(([, entry]) => entry));
 }
 
@@ -187,4 +195,4 @@ async function importSave(root, request, source) {
   return { ok: true, replaced: previous?.ok === true };
 }
 
-module.exports = { readCards, readBoxes, readDex, readGuide, readCompanion, wantedItems, giveItems, movePokemon, importSave };
+module.exports = { readCards, readBoxes, readDex, readGuide, keepGuideIn, warmGuide, readCompanion, wantedItems, giveItems, movePokemon, importSave };

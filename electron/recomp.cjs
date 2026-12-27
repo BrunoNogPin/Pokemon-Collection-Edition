@@ -15,12 +15,14 @@ const { setOptions, ownFile } = require('./recomp-options.cjs');
 const { applyPadLayout } = require('./engine-controls.cjs');
 const { generatorEnv } = require('./generator.cjs');
 const { installShim } = require('./shim.cjs');
+const converted = require('./converted.cjs');
 
 // Para acrescentar um jogo: o motor em engines.cjs, os IDs em roms.cjs e uma linha aqui. version: as que o motor aceita.
 // files: onde o programa guarda o jogo montado; save: onde ele grava (os dois dentro da pasta do jogo).
 // folder: o programa só lê a pasta extraída; o launcher abre o .nup para ele.
 // importer: o programa que lê o .nup para o motor (ele também monta a DLC).
 // windowed: o programa só prepara pela janela dele, que fica oculta; o andamento vem dos arquivos que ele gera.
+// converted: não é recompilado; quem prepara e abre é converted.cjs.
 // restarts: "Tela de título", no menu do jogo, abre o programa de novo e fecha o primeiro.
 const GAMES = {
   scarlet: { engine: 'pokev', version: '4.0.0', args: ['--game-slot=scarlet'], files: 'games/scarlet', save: 'save/scarlet/save_0/main' },
@@ -31,6 +33,7 @@ const GAMES = {
   'legends-arceus': { engine: 'plarecomp', version: '1.1.1', folder: true, args: [], files: 'extracted', save: 'save/save_0/main', restarts: true },
   sword: { engine: 'swsh', version: '1.3.2', folder: true, args: [], files: 'extracted', save: 'save-sword/save_0/main', windowed: true },
   shield: { engine: 'swsh', version: '1.3.2', folder: true, args: [], files: 'extracted', save: 'save-shield/save_0/main', windowed: true },
+  'brilliant-diamond': { engine: 'udpre', version: '1.3.0', folder: true, converted: true },
 };
 const MIN_SAVE_BYTES = 64 * 1024; // os saves desses jogos têm alguns MB: menos que isso é um arquivo pela metade
 
@@ -43,7 +46,8 @@ const settingsFile = (root, gameId) => path.join(dataFolder(root, gameId), 'lare
 /** O save que o jogo aberto está usando. */
 const liveSave = (root, gameId) => path.join(dataFolder(root, gameId), GAMES[gameId].save);
 const cacheFolder = (root, gameId) => path.join(dataFolder(root, gameId), 'cache');
-const markerFile = (root, gameId) => path.join(dataFolder(root, gameId), '.launcher-ready');
+/** O convertido mora na pasta do motor, e a marca também: sem a pasta, não há jogo pronto. */
+const markerFile = (root, gameId) => path.join(GAMES[gameId].converted ? path.join(root, 'engines', GAMES[gameId].engine) : dataFolder(root, gameId), '.launcher-ready');
 /** O Let's Go tem gerador de quadros próprio, e só ele precisa da borda do direcional alargada pela ponte. */
 const engineEnv = (root, gameId) => ({ LARECOMP_DATA_ROOT: dataFolder(root, gameId), LARECOMP_NO_UPDATE_CHECK: '1', ...(GAMES[gameId].engine === 'letsgo' ? { LAUNCHER_RUN_EDGE: '1' } : { LAUNCHER_FRAMES: ownFile(settingsFile(root, gameId)) }) });
 // Às vezes o endereço de memória que o jogo pede está ocupado. Estes programas se reabririam num processo solto, fora do
@@ -120,6 +124,7 @@ function prepare(root, executable, gameId, rom, padLayout, onProgress) {
   const data = dataFolder(root, gameId);
   const files = path.join(data, game.files);
   const opened = path.join(data, 'origem'); // o .nup aberto, para quem só lê a pasta; some no fim
+  if (game.converted) return convert(root, executable, gameId, rom, opened, onProgress);
   let icons = null; // os desenhos dos botões, feitos ao mesmo tempo
   return prepareGame(gameId, () => {
     const source = sourceOf(rom);
@@ -167,6 +172,26 @@ function prepare(root, executable, gameId, rom, padLayout, onProgress) {
 }
 
 const OPENING_PERCENT = 15;
+
+function convert(root, executable, gameId, rom, opened, onProgress) {
+  const { engine, version } = GAMES[gameId];
+  return prepareGame(gameId, () => {
+    const source = sourceOf(rom);
+    fs.mkdirSync(path.dirname(opened), { recursive: true });
+    fs.rmSync(markerFile(root, gameId), { force: true });
+    const opening = opensNup(executable, gameId, rom, null, opened);
+    const from = opening ? OPENING_PERCENT : 0;
+    const step = converted.convertStep(executable, opening?.input ?? rom, value => from + (100 - from) * value / 100);
+    return [...(opening ? [opening.step] : []), { ...step, ready: () => {
+      if (!step.ready()) return false;
+      fs.writeFileSync(markerFile(root, gameId), JSON.stringify({ engine: ENGINES[engine].tag, source }));
+      return true;
+    } }];
+  }, progress => {
+    if (progress.done) try { fs.rmSync(opened, { recursive: true, force: true }); } catch (error) { console.error('[switch]', error); }
+    onProgress(progress.error ? { ...progress, version } : progress);
+  });
+}
 
 /** Etapa que abre o .nup antes do motor. null quando ele mesmo dá conta. imported: os arquivos já ficam onde o motor os procura. */
 function opensNup(executable, gameId, rom, files, opened) {
@@ -271,6 +296,7 @@ async function startFast(root, gameId, fastFolder) {
 /** Abre o jogo já montado. onStart recebe o programa; onExit, o código de saída, com o save já de volta em saves/. */
 async function play(root, executable, { gameId, save, fullscreen, padLayout, env }, onStart, onExit) {
   const game = GAMES[gameId];
+  if (game.converted) { await converted.play(executable, { save, fullscreen, env }, onStart, onExit); return; }
   const data = dataFolder(root, gameId);
   const sync = () => syncSave(save, path.join(data, game.save), content => content.length >= MIN_SAVE_BYTES);
   playing += 1;

@@ -1,6 +1,6 @@
 // Versões do launcher no GitHub (usado pelo agente Bill):
 //   node scripts/publica-versao.mjs confere                      só olha: o que subiria e se pode subir
-//   node scripts/publica-versao.mjs prepara <correcao|novidade|marco> <notas.md>   número novo, VERSOES.md, commit e etiqueta, só neste PC
+//   node scripts/publica-versao.mjs prepara <correcao|novidade|marco>   número novo, commit e etiqueta, só neste PC; as notas são o "Em andamento" do CHANGELOG.md
 //   node scripts/publica-versao.mjs envia                        manda o ramo atual e a etiqueta para o GitHub e põe o .zip do programa em Releases
 // Entre "prepara" e "envia", monte o .zip da versão: npm run package. O .zip sobe pelo programa oficial do GitHub (gh), com o login da pessoa.
 import { execFileSync } from 'node:child_process';
@@ -97,7 +97,19 @@ function report({ branch, name, commits, problems }) {
   console.log(problems.length ? `\nNÃO PODE SUBIR:\n${problems.map(line => `  - ${line}`).join('\n')}` : '\nPode subir.');
 }
 
-async function main([command, kind, notesFile]) {
+const PENDING = '## Em andamento\n';
+/** O CHANGELOG.md com o "Em andamento" fechado na versão nova, e as notas dela. */
+export function closePending(text, version, date) {
+  const start = text.indexOf(PENDING);
+  if (start < 0) throw new Error('o CHANGELOG.md não tem a parte "Em andamento"');
+  const from = start + PENDING.length;
+  const next = text.indexOf('\n## ', from);
+  const notes = text.slice(from, next < 0 ? undefined : next).trim();
+  if (!notes) throw new Error('o "Em andamento" do CHANGELOG.md está vazio');
+  return { notes, text: `${text.slice(0, from)}\n## ${version} (${date})\n\n${notes}\n${next < 0 ? '' : text.slice(next)}` };
+}
+
+async function main([command, kind]) {
   if (command === 'confere') {
     const result = await check();
     report(result);
@@ -105,13 +117,16 @@ async function main([command, kind, notesFile]) {
   }
   if (command === 'prepara') {
     const level = { correcao: 'patch', novidade: 'minor', marco: 'major' }[kind];
-    if (!level || !notesFile || !existsSync(notesFile)) throw new Error('uso: prepara <correcao|novidade|marco> <notas.md>');
+    if (!level) throw new Error('uso: prepara <correcao|novidade|marco>');
     if (git('status', '--porcelain')) throw new Error('há alterações sem commit');
-    const notes = readFileSync(notesFile, 'utf8').trim();
-    if (!notes) throw new Error('as notas estão vazias');
     const parts = version().split('.').map(Number);
     const next = { patch: [parts[0], parts[1], parts[2] + 1], minor: [parts[0], parts[1] + 1, 0], major: [parts[0] + 1, 0, 0] }[level].join('.');
     if (tryGit('tag', '--list', `v${next}`)) throw new Error(`a etiqueta v${next} já existe`);
+    const day = new Date();
+    const date = [day.getDate(), day.getMonth() + 1].map(value => String(value).padStart(2, '0')).concat(day.getFullYear()).join('/');
+    const log = path.join(root, 'CHANGELOG.md');
+    const { notes, text: closed } = closePending(readFileSync(log, 'utf8').replaceAll('\r\n', '\n'), next, date);
+    writeFileSync(log, closed);
     for (const file of ['package.json', 'package-lock.json']) {
       const target = path.join(root, file);
       const text = readFileSync(target, 'utf8');
@@ -121,13 +136,7 @@ async function main([command, kind, notesFile]) {
       const eol = text.includes('\r\n') ? '\r\n' : '\n';
       writeFileSync(target, `${JSON.stringify(data, null, 2)}\n`.replaceAll('\n', eol));
     }
-    const log = path.join(root, 'VERSOES.md');
-    const title = '# Versões do launcher\n';
-    const old = existsSync(log) ? readFileSync(log, 'utf8').replaceAll('\r\n', '\n').replace(title, '').trim() : '';
-    const day = new Date();
-    const date = [day.getDate(), day.getMonth() + 1].map(value => String(value).padStart(2, '0')).concat(day.getFullYear()).join('/');
-    writeFileSync(log, `${title}\n## ${next} (${date})\n\n${notes}\n${old ? `\n${old}\n` : ''}`);
-    git('add', 'package.json', 'package-lock.json', 'VERSOES.md');
+    git('add', 'package.json', 'package-lock.json', 'CHANGELOG.md');
     git('commit', '--quiet', '-m', `Versão ${next}`, '-m', notes);
     git('tag', '-a', `v${next}`, '-m', `Versão ${next}`, '-m', notes);
     console.log(`Versão ${next} pronta neste computador. Nada foi enviado.`);
@@ -149,7 +158,7 @@ async function main([command, kind, notesFile]) {
     console.log(`Enviado, com o .zip: https://github.com/${result.name}/releases/tag/${tag}`);
     return 0;
   }
-  throw new Error('uso: confere | prepara <correcao|novidade|marco> <notas.md> | envia');
+  throw new Error('uso: confere | prepara <correcao|novidade|marco> | envia');
 }
 
-main(process.argv.slice(2)).then(code => { process.exitCode = code; }, error => { console.error(`Erro: ${error.message}`); process.exitCode = 1; });
+if (path.resolve(process.argv[1] ?? '') === fileURLToPath(import.meta.url)) main(process.argv.slice(2)).then(code => { process.exitCode = code; }, error => { console.error(`Erro: ${error.message}`); process.exitCode = 1; });

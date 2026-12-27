@@ -9,7 +9,6 @@ const credits: { category: TextKey; items: string[][] }[] = [
     items: [
       ['FullDex / pokemon-ds-wide (mamesj)', 'GPL-3.0', 'github.com/mamesj/fulldex'],
       ['pret (pokered, pokeyellow, pokecrystal, pokegold)', '—', 'github.com/pret'],
-      ['melonDS', 'GPL-3.0', 'github.com/melonDS-emu/melonDS'],
       ['mGBA', 'MPL-2.0', 'github.com/mgba-emu/mgba'],
       ['mGBA-wasm (thenick775)', 'MPL-2.0', 'github.com/thenick775/mgba'],
       ['PKHeX.Core (kwsch)', 'GPL-3.0', 'github.com/kwsch/PKHeX'],
@@ -19,6 +18,7 @@ const credits: { category: TextKey; items: string[][] }[] = [
       ['AnotherLetsGoRecomp (WeslieDE)', 'MIT', 'github.com/WeslieDE/AnotherLetsGoRecomp'],
       ['PL:A Recomp (MrWifi1143)', 'MIT', 'github.com/MrWifi1143/PLA-Recomp'],
       ['SwSh Recomp (raulzrrs)', 'MIT', 'github.com/raulzrrs/swsh-recomp'],
+      ['uDPRE (u2-bot)', 'MIT', 'github.com/u2-bot/uDPRE'],
       ['LAS Recomp (peiikai)', 'MIT', 'github.com/peiikai/LASRecomp'],
     ],
   },
@@ -27,6 +27,8 @@ const credits: { category: TextKey; items: string[][] }[] = [
     items: [
       ['PokéSprite (msikma)', 'MIT', 'github.com/msikma/pokesprite'],
       ['HOMESprites (HylianEternal)', '—', 'github.com/HylianEternal/HOMESprites'],
+      ['PokeAPI', 'BSD-3-Clause', 'github.com/PokeAPI/pokeapi'],
+      ['Jersey 15 (Sarah Cadigan-Fried)', 'OFL-1.1', 'github.com/scfried/soft-type-jersey'],
       ['.NET', 'MIT', 'github.com/dotnet/runtime'],
       ['Electron', 'MIT', 'github.com/electron/electron'],
       ['React', 'MIT', 'github.com/facebook/react'],

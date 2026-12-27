@@ -2,7 +2,7 @@ import { createPortal } from 'react-dom';
 import { gameArt } from '../domain/art';
 import type { Game } from '../domain/catalog';
 import { useI18n, type TextKey } from '../domain/i18n';
-import { themeStyle } from '../domain/theme';
+import { themed } from '../domain/theme';
 
 const N3DS = /^(x|y|omega-ruby|alpha-sapphire|ultra-sun|ultra-moon)$/;
 const DS = /^(diamond|pearl|platinum|heartgold|soulsilver|black2?|white2?)$/;
@@ -13,7 +13,7 @@ export function LoadingScreen({ game, logo, mascot, resuming, message }: { game:
   const tip = N3DS.test(game.id) ? 'tip3ds' : !resuming ? null : DS.test(game.id) ? 'resetDs' : 'resetGb';
   const { background } = gameArt(game.id);
   return createPortal(
-    <div className="loading-screen" data-testid="loading" style={themeStyle(game.id)}>
+    <div className="loading-screen" data-testid="loading" {...themed(game.id)}>
       {background && <img className="loading-scene" src={background} alt="" />}
       {mascot && <img className="loading-mascot" src={mascot} alt="" />}
       <section className="loading-card">

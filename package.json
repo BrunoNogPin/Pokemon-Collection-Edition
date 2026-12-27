@@ -25,6 +25,7 @@
     "test:desktop": "node scripts/smoke-desktop.mjs"
   },
   "dependencies": {
+    "@fontsource/jersey-15": "^6.0.0",
     "@thenick775/mgba-wasm": "2.7.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"

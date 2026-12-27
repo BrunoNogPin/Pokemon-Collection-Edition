@@ -5,7 +5,7 @@ import { applyScale } from '../domain/fit';
 import { connectedPads, keyboardCommand, PadReader, setPadLayout, type Device } from '../domain/input';
 import { createStickScroller } from '../domain/scroll';
 import type { EngineCheat, EngineControls, EngineOption, OverlayInfo } from './bridge';
-import { themeStyle } from '../domain/theme';
+import { applyLook, themed } from '../domain/theme';
 import { PauseMenu, type MenuHandle } from './PauseMenu';
 
 interface Opened { fast: boolean; volume: number; hasState: boolean; options: EngineOption[]; cheats: EngineCheat[]; controls: EngineControls | null; /** Ação cuja tecla nova não pôde ser usada. */ refused?: string | null; /** O Quick Resume vai guardar o ponto ao fechar? */ keep: boolean; fullscreen: boolean }
@@ -28,7 +28,7 @@ export function OverlayScreen() {
   const reading = useRef(0);
 
   useEffect(() => {
-    void window.overlay.info().then(next => { setPadLayout(next?.padLayout); applyScale(next?.uiSize); setInfo(next); if (next) document.documentElement.lang = next.language; });
+    void window.overlay.info().then(next => { setPadLayout(next?.padLayout); applyScale(next?.uiSize); applyLook(next?.gameLook); setInfo(next); if (next) document.documentElement.lang = next.language; });
     const offOpen = window.overlay.onOpen(({ changed: waiting, ...next }) => {
       const turn = ++reading.current;
       reader.current.waitRelease(performance.now());
@@ -76,11 +76,12 @@ export function OverlayScreen() {
   const patch = (next: Partial<Opened>) => setOpened(current => current && { ...current, ...next });
   return (
     <LanguageContext.Provider value={info.language}>
-      <main className="player" style={themeStyle(info.gameId)}>
+      <main className="player" {...themed(info.gameId)}>
         <PauseMenu
           key={visit}
           ref={menu}
           device={device}
+          gameId={info.gameId}
           title={info.title}
           canResume
           hasState={opened.hasState}

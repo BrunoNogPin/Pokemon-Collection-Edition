@@ -1,3 +1,4 @@
+import { themed } from '../domain/theme';
 import { useCallback, useEffect, useImperativeHandle, useRef, useState, type Ref } from 'react';
 import type { EngineInfo, TrainerCard } from '../domain/bridge';
 import { catalog } from '../domain/catalog';
@@ -158,6 +159,7 @@ export function SettingsScreen({ ref, settings, cards, device, onChange, onClose
     ],
     screen: () => [
       { id: 'quick-resume', label: t('quickResume'), value: onOff(settings.quickResume), change: () => onChange({ ...settings, quickResume: !settings.quickResume }) },
+      { id: 'game-look', label: t('gameLook'), value: t(settings.gameLook ? 'gameLookOn' : 'gameLookOff'), change: () => onChange({ ...settings, gameLook: !settings.gameLook }) },
       { id: 'ui-scale', label: t('uiScale'), value: `${settings.uiSize}%`, change: step => onChange({ ...settings, uiSize: nextScale(settings.uiSize, step) }) },
       { id: 'pad-layout', label: t('padLayout'), value: t(settings.padLayout === 'nintendo' ? 'padNintendo' : 'padStandard'), change: () => onChange({ ...settings, padLayout: settings.padLayout === 'nintendo' ? 'standard' : 'nintendo' }) },
       { id: 'mode', label: t('fullscreen'), value: onOff(fullscreen), change: () => setGraphics({ screenMode: fullscreen ? 'windowed' : 'fullscreen' }) },
@@ -246,7 +248,7 @@ export function SettingsScreen({ ref, settings, cards, device, onChange, onClose
   const notes: Partial<Record<SectionId | 'game', string>> = {
     games: t(selected === 'cheats-all' ? 'cheatsAllNote' : found.length ? 'settingsGame' : 'romsNote'),
     game: t(selected === 'cheats' ? 'cheatsGameNote' : 'gameNote'),
-    screen: page === 'screen' && selected === 'pad-layout' ? t(settings.padLayout === 'nintendo' ? 'padNintendoNote' : 'padStandardNote') : undefined,
+    screen: page === 'screen' && selected === 'game-look' ? t('gameLookNote') : page === 'screen' && selected === 'pad-layout' ? t(settings.padLayout === 'nintendo' ? 'padNintendoNote' : 'padStandardNote') : undefined,
     sound: t('musicNote', { count: tracks }),
     engines: t(bridge ? 'enginesNote' : 'desktopAvailable'),
   };
@@ -256,7 +258,7 @@ export function SettingsScreen({ ref, settings, cards, device, onChange, onClose
     { keys: keyNames(device, [1], ['Esc']), label: t(page === 'main' ? 'close' : 'back'), onClick: back },
   ];
   return (
-    <section className="menu" data-testid="settings" data-page={page}>
+    <section className="menu" {...themed()} data-testid="settings" data-page={page}>
       <div className="menu-side">
         <h2 className="side-title">{t('settings')}</h2>
         <SectionCards sections={sections} open={section} focused={page === 'main'} onOpen={enter} />

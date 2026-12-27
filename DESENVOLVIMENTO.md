@@ -3,7 +3,7 @@
 > O guia de quem só quer jogar é o [`README.md`](README.md).
 
 Electron e React com TypeScript; a leitura dos saves é um programa em C# sobre o PKHeX.Core. Como tudo funciona por dentro, as decisões e o que falta
-estão em [`PLANEJAMENTO.md`](PLANEJAMENTO.md); as artes, em [`ASSETS_GUIDE.md`](ASSETS_GUIDE.md); as mudanças de cada versão, em [`VERSOES.md`](VERSOES.md).
+estão em [`PLANEJAMENTO.md`](PLANEJAMENTO.md); as artes, em [`ASSETS_GUIDE.md`](ASSETS_GUIDE.md); as mudanças de cada versão, em [`CHANGELOG.md`](CHANGELOG.md).
 
 | Comando | O que faz |
 |---|---|
@@ -36,4 +36,4 @@ Instale o [Node.js](https://nodejs.org) 22 ou mais novo e clique duas vezes em `
 - As preferências ficam em `%APPDATA%\pokemon-collection-launcher`. Com o launcher num HD e o Windows num SSD com 10 GB livres, os arquivos de abertura
   dos jogos de Switch também vão para lá.
 - Os registros de erro dos jogos de Switch ficam em `engines/recomp-data/<jogo>/logs/launcher.log`.
-- O projeto é testado num Ryzen 7 5700G com 16 GB de memória e uma RTX 2060.
+- O projeto é testado num PC intermediário, com 16 GB de memória e placa de vídeo dedicada.

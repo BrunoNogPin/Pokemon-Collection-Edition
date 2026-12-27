@@ -8,6 +8,7 @@ public/items/
 # Acervo pessoal (saves, ROMs) nunca sobe.
 saves/
 saves-exemplos/
+BACKUP DOS SAVES*/
 tools/realesrgan/
 tools/*.zip
 *.sav

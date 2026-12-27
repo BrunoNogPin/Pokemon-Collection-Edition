@@ -147,6 +147,47 @@ test('mostra a Pokédex do launcher e filtra os que faltam', async ({ page }) =>
   await expect(page.getByTestId('details')).toBeVisible();
 });
 
+test('Bank: WASD e analógico direito trocam jogo e caixa; C abre as opções e V manda para o outro lado', async ({ page }) => {
+  await page.evaluate(() => {
+    const pad = { index: 0, id: 'Xbox 360 Controller', connected: true, axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false })) };
+    Object.defineProperty(navigator, 'getGamepads', { configurable: true, value: () => [pad] });
+    (window as unknown as { pad: typeof pad }).pad = pad;
+  });
+  await page.getByRole('tab', { name: 'Bank' }).click();
+  const left = page.getByTestId('bank-0');
+  const name = left.locator('[data-row="game"] strong');
+  await expect(name).toHaveText('Pokémon Emerald');
+  await page.keyboard.press('d');
+  await expect(name).toHaveText('Pokémon FireRed');
+  await page.keyboard.press('a');
+  await expect(name).toHaveText('Pokémon Emerald');
+  // Um toque no analógico vale um passo.
+  const flick = async (axis: number, value: number) => {
+    for (const at of [value, 0]) {
+      await page.evaluate(([index, tilt]) => { (window as unknown as { pad: { axes: number[] } }).pad.axes[index] = tilt; }, [axis, at]);
+      await page.waitForTimeout(80);
+    }
+  };
+  await flick(2, 1);
+  await expect(name).toHaveText('Pokémon FireRed');
+  await flick(2, -1);
+  await expect(name).toHaveText('Pokémon Emerald');
+  await flick(3, 1);
+  await expect(left).toContainText('BOX2');
+  await flick(3, -1);
+  await expect(left).toContainText('BOX1');
+  await page.keyboard.press('d'); // o FireRed tem Pokémon na caixa
+  await expect(page.locator('[data-slot="0:grid:0"]')).toHaveAttribute('aria-label', 'Pikachu 30');
+  await page.keyboard.press('c');
+  await expect(page.getByRole('menu')).toBeVisible();
+  await page.keyboard.press('c');
+  await expect(page.getByRole('menu')).toBeHidden();
+  const calls = () => page.evaluate(() => (window as unknown as { calls: unknown[] }).calls.length);
+  const before = await calls();
+  await page.keyboard.press('v');
+  await expect.poll(calls).toBe(before + 1);
+});
+
 test('arrasta com o mouse, marca vários e troca de caixa', async ({ page }) => {
   await page.getByRole('tab', { name: 'Bank' }).click();
   const left = page.getByTestId('bank-0');
@@ -183,8 +224,8 @@ test('arrasta com o mouse, marca vários e troca de caixa', async ({ page }) => 
   await page.locator('[data-slot="0:grid:0"]').click();
   await expect(page.getByRole('menu')).toBeHidden();
   await expect(page.getByRole('status')).toContainText('2 marcado(s)');
-  await page.keyboard.press('r');
-  await page.keyboard.press('e');
+  await page.keyboard.press('z');
+  await page.keyboard.press('s');
   await expect(left).toContainText('BOX2');
   await page.keyboard.press('Enter');
   await expect(page.getByRole('status')).toContainText('2 Pokémon agora estão em');
@@ -284,9 +325,13 @@ test('caixa corrida do Let’s Go: rola inteira, e a seleção acompanha o anal�
   const active = async () => Number((await grid.locator('.is-active').getAttribute('aria-label'))!.slice(1).split(' ')[0]);
   await expect(left).toContainText('240/1000');
   await expect(grid.locator('.slot')).toHaveCount(246);
+  // A equipe fica acima da caixa: subir da primeira linha já chega nela.
+  await page.keyboard.press('ArrowUp');
+  await expect(page.getByTestId('party-0').locator('.is-active')).toHaveCount(1);
+  await page.keyboard.press('ArrowDown');
   await page.keyboard.press('ArrowRight');
-  await page.keyboard.press('e');
-  await page.keyboard.press('e');
+  await page.keyboard.press('s');
+  await page.keyboard.press('s');
   await expect.poll(active).toBe(61);
   await expect(grid.locator('.is-active')).toBeInViewport({ ratio: 1 });
 

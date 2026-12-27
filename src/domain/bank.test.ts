@@ -25,6 +25,15 @@ describe('navegação do Bank', () => {
     expect([shownSize(box()), shownSize(box(0, 299)), shownSize(box(998)), shownSize({ ...box(3), size: 30 })]).toEqual([30, 306, 1000, 30]);
     expect([pageStep(box(299), 10, 1), pageStep(box(299), 290, 1), pageStep(box(299), 10, -1)]).toEqual([40, 305, 0]);
   });
+  it('com a equipe em cima (Let’s Go), passa por ela antes da caixa', () => {
+    const long = (cursor: Cursor, ...steps: ('left' | 'right' | 'up' | 'down')[]) => steps.reduce((current, step) => stepCursor(current, step, [300, 30], parties, [true, false]), cursor);
+    expect(long({ side: 0, row: 'box', index: 0 }, 'down')).toEqual({ side: 0, row: 'party', index: 0 });
+    expect(long({ side: 0, row: 'party', index: 3 }, 'down')).toEqual({ side: 0, row: 'grid', index: 3 });
+    expect(long({ side: 0, row: 'grid', index: 3 }, 'up')).toEqual({ side: 0, row: 'party', index: 3 });
+    expect(long({ side: 0, row: 'party', index: 3 }, 'up')).toEqual({ side: 0, row: 'box', index: 0 });
+    expect(long({ side: 0, row: 'grid', index: 297 }, 'down')).toEqual({ side: 0, row: 'grid', index: 297 });
+    expect(long({ side: 0, row: 'party', index: 5 }, 'right')).toEqual({ side: 1, row: 'grid', index: 0 });
+  });
   it('sobe até a caixa e o jogo', () => {
     expect(go({ side: 0, row: 'grid', index: 2 }, 'up', 'up', 'up')).toEqual({ side: 0, row: 'game', index: 0 });
   });

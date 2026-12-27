@@ -30,16 +30,6 @@ const ENGINES = {
     // Vem com o launcher (dependência do npm): o jogo roda na janela dele, ver player.cjs.
     builtin: 'node_modules/@thenick775/mgba-wasm/dist/mgba.wrapper.js',
   },
-  melonds: {
-    name: 'melonDS',
-    repo: 'melonDS-emu/melonDS',
-    tag: '1.1',
-    asset: 'melonDS-1.1-windows-x86_64.zip',
-    sha256: '9f3f8a244103be20b5b657af5b0ed1b2a66bb20a7181476a6d294c9a53d4f8c8',
-    exe: 'melonDS.exe',
-    license: 'GPL-3.0',
-    sizeMb: 19,
-  },
   azahar: {
     name: 'Azahar',
     repo: 'azahar-emu/azahar',
@@ -100,6 +90,16 @@ const ENGINES = {
     exe: 'SwShRecomp.exe',
     license: 'MIT',
     sizeMb: 120,
+  },
+  udpre: {
+    name: 'uDPRE (Brilliant Diamond)',
+    repo: 'u2-bot/uDPRE',
+    tag: 'v0.5.15',
+    asset: 'uDPRE-0.5.15-win64.zip',
+    sha256: 'b4db353cf5a7976e849ebd61c59411a0b3ed4341216c8b98e0e0438cab66f60f',
+    exe: 'uDPRE.exe',
+    license: 'MIT',
+    sizeMb: 74,
   },
 };
 

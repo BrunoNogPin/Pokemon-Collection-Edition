@@ -196,7 +196,7 @@ describe('abertura de jogos', () => {
     const emulator = path.join(root, 'emulador.exe');
     writeFileSync(rom, 'x');
     writeFileSync(emulator, '');
-    expect(planLaunch(root, { gameId: 'brilliant-diamond', paths: { roms: { 'brilliant-diamond': rom } } }).error.code).toBe('EMULATOR_MISSING');
+    expect(planLaunch(root, { gameId: 'shining-pearl', paths: { roms: { 'shining-pearl': rom } } }).error.code).toBe('EMULATOR_MISSING');
     const paths = { roms: { sword: rom } };
     expect(planLaunch(root, { gameId: 'sword', paths }).error.code).toBe('SWITCH_NEEDS_OPEN_COPY');
     expect(planLaunch(root, { gameId: 'sword', paths: { ...paths, emulators: { switch: emulator } } })).toMatchObject({ ok: true, engine: 'emulador', args: [rom] });
@@ -241,7 +241,7 @@ describe('abertura de jogos', () => {
     expect(fileProblem('violet', file, {})).toBe('OTHER_GAME_FILE');
     expect(fileProblem('violet', locked, {})).toBe('SWITCH_NEEDS_OPEN_COPY');
     expect(fileProblem('violet', locked, { emulators: { switch: emulator } })).toBeNull();
-    expect(fileProblem('brilliant-diamond', locked, {})).toBeNull();
+    expect(fileProblem('shining-pearl', locked, {})).toBeNull();
     expect(fileProblem('emerald', path.join(root, 'notas.txt'), {})).toBe('NOT_A_GAME_FILE');
     expect(fileProblem('emerald', path.join(root, 'Emerald.sav'), {})).toBe('SAVE_NOT_GAME');
     // O motor que falta também conta, menos com um emulador escolhido.
@@ -505,7 +505,7 @@ describe('abertura de jogos', () => {
 
   it('avisa sobre ROM ausente, Switch e jogo desconhecido', () => {
     expect(planLaunch(root, { gameId: 'white', paths: {} }).error.code).toBe('ROM_MISSING');
-    expect(planLaunch(root, { gameId: 'brilliant-diamond', paths: {} }).error.code).toBe('ROM_MISSING');
+    expect(planLaunch(root, { gameId: 'brilliant-diamond', paths: {} }).error.code).toBe('SWITCH_FILE_MISSING');
     expect(planLaunch(root, { gameId: 'legends-arceus', paths: {} }).error.code).toBe('SWITCH_FILE_MISSING');
     expect(planLaunch(root, { gameId: '../x', paths: {} }).error.code).toBe('UNKNOWN_GAME');
   });

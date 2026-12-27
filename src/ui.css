@@ -1,10 +1,11 @@
+@import './skins.css';
 /* Peças comuns do launcher e do menu de pausa: painéis, cartões, abas, linhas e legenda.
    As cores vêm do jogo (domain/theme.ts). 1rem acompanha o tamanho da tela: 12,8px em 1920 × 1080 no tamanho normal (100%). */
 :root {
   color-scheme: dark;
   font-size: max(9px, calc(min(0.6667vw, 1.1852vh) * var(--ui-scale, 1)));
   --panel: #0f2826; --pick: #f2c14e; --cursor: #f4f1e8;
-  --ink: #0d1412; --paper: #f4f1e8; --accent: var(--pick); --line: rgba(255, 255, 255, 0.28);
+  --ink: #0d1412; --paper: #f4f1e8; --accent: var(--pick); --line: color-mix(in srgb, currentColor 28%, transparent);
 }
 * { box-sizing: border-box; }
 button { font: inherit; color: inherit; cursor: pointer; }
@@ -68,11 +69,14 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .health b { position: absolute; inset: 0 0.6rem 0 0; font-size: 1.45rem; font-weight: 500; line-height: 1.75rem; text-align: right; }
 
 /* Casas de caixa e Pokédex. */
-.slot { position: relative; display: grid; place-items: center; width: 100%; min-width: 0; padding: 0; border: 0; border-radius: 0.6rem; background: rgba(255, 255, 255, 0.09); }
+.slot { position: relative; display: grid; place-items: center; width: 100%; min-width: 0; padding: 0; border: 0; border-radius: 0.6rem; background: color-mix(in srgb, currentColor 9%, transparent); }
 .slot .pokemon-icon { position: absolute; inset: 3% 5%; width: 90%; height: 90%; }
 .slot small { position: absolute; right: 0.4rem; bottom: 0.25rem; font-size: 1.1rem; }
 .slot:not(.is-active) small { text-shadow: 0 0 0.25rem #000, 0 0 0.25rem #000, 0 0 0.5rem #000; }
 .pokemon-icon { object-fit: contain; }
+/* O escolhido dá pulinhos, como nas caixas dos jogos. */
+.slot.is-active > .pokemon-icon { animation: hop 0.9s ease-in-out infinite; }
+@keyframes hop { 0%, 55%, 100% { transform: none; } 25% { transform: translateY(-9%); } }
 .item-icon { width: 3.4rem; height: 3.4rem; flex: none; object-fit: contain; image-rendering: pixelated; }
 .card-note .item-icon { width: 2.4rem; height: 2.4rem; }
 
@@ -84,11 +88,11 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .mon > p { margin-top: 0.4rem; }
 .mon .health { width: 100%; margin-top: 1rem; }
 .mon dl { width: 100%; margin-top: 0.7rem; font-size: 1.45rem; }
-.mon dl div { display: flex; justify-content: space-between; gap: 1rem; padding: 0.7rem 0; border-bottom: 0.08rem solid rgba(255, 255, 255, 0.16); }
+.mon dl div { display: flex; justify-content: space-between; gap: 1rem; padding: 0.7rem 0; border-bottom: 0.08rem solid color-mix(in srgb, currentColor 16%, transparent); }
 .mon dt { opacity: 0.7; text-align: left; }
 .mon dd { text-align: right; }
 .mon ul { width: 100%; margin-top: 0.4rem; }
-.mon li { margin-top: 0.45rem; padding: 0.75rem 0.85rem; border-radius: 0.45rem; background: rgba(255, 255, 255, 0.09); font-size: 1.5rem; text-align: left; }
+.mon li { margin-top: 0.45rem; padding: 0.75rem 0.85rem; border-radius: 0.45rem; background: color-mix(in srgb, currentColor 9%, transparent); font-size: 1.5rem; text-align: left; }
 .type-row { display: flex; justify-content: center; gap: 0.5rem; margin-top: 0.8rem; }
 .type-badge { padding: 0.35rem 1rem; border-radius: 99px; color: #fff; font-size: 1.3rem; font-weight: 600; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.6); }
 
@@ -127,11 +131,11 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .sheet-head p small { font-size: inherit; opacity: 0.7; }
 .sheet-types { display: flex; gap: 0.5rem; }
 .sheet .type-badge { padding: 0.3rem 0.9rem; font-size: 1.2rem; }
-.sheet h4 { margin-bottom: 0.5rem; font-size: 1.4rem; font-weight: 600; letter-spacing: 0.05em; text-transform: uppercase; color: var(--cursor); }
+.sheet h4 { margin-bottom: 0.5rem; font-size: 1.4rem; font-weight: 600; letter-spacing: 0.05em; text-transform: uppercase; color: var(--note, var(--cursor)); }
 .sheet section { margin-top: 1rem; line-height: 1.35; }
 .sheet .sheet-head + section { margin-top: 0; }
 .sheet section > p { margin-top: 0.4rem; }
-.sheet dl div { display: flex; justify-content: space-between; gap: 1rem; padding: 0.7rem 0; border-bottom: 0.08rem solid rgba(255, 255, 255, 0.18); }
+.sheet dl div { display: flex; justify-content: space-between; gap: 1rem; padding: 0.7rem 0; border-bottom: 0.08rem solid color-mix(in srgb, currentColor 18%, transparent); }
 .sheet dt { opacity: 0.7; }
 .sheet dd { text-align: right; }
 .is-up { color: #ff8f86; }
@@ -142,16 +146,16 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .sheet-exp > i { display: block; height: 1.1rem; margin: 0.5rem 0; overflow: hidden; border: 0.12rem solid #fff; border-radius: 0.3rem; background: rgba(0, 0, 0, 0.5); }
 .sheet-exp > i > i { display: block; height: 100%; background: #3f9bf0; }
 .sheet h4 > span { float: right; display: flex; } .sheet h4 small, .sheet-stats small { width: 4.2rem; font-size: inherit; text-align: right; }
-.sheet-stats small { opacity: 0.8; } .sheet-stats small[data-best="true"] { opacity: 1; font-weight: 700; color: var(--cursor); }
+.sheet-stats small { opacity: 0.8; } .sheet-stats small[data-best="true"] { opacity: 1; font-weight: 700; color: var(--note, var(--cursor)); }
 .sheet-stats li { display: grid; grid-template-columns: 11rem 1fr 3.6rem 4.2rem 4.2rem; align-items: center; gap: 1rem; padding: 0.08rem 0; }
-.sheet-stats i { display: block; height: 0.9rem; overflow: hidden; border-radius: 0.3rem; background: rgba(255, 255, 255, 0.12); }
+.sheet-stats i { display: block; height: 0.9rem; overflow: hidden; border-radius: 0.3rem; background: color-mix(in srgb, currentColor 12%, transparent); }
 .sheet-stats i > i { height: 100%; border-radius: 0; background: #cfd6d6; }
 .sheet-stats li { column-gap: 0; } .sheet-stats li > span { padding-right: 0.8rem; }
 .sheet .stats-note { font-size: 1.2rem; opacity: 0.7; }
 .sheet-stats .is-up i > i { background: #ff8f86; }
 .sheet-stats .is-down i > i { background: #8fc0ff; }
 .sheet-stats b { text-align: right; }
-.sheet-moves li { display: grid; grid-template-columns: 8.4rem 1fr auto; align-items: center; gap: 1rem; margin-top: 0.4rem; padding: 0.45rem 0.8rem; border-radius: 0.45rem; background: rgba(255, 255, 255, 0.09); }
+.sheet-moves li { display: grid; grid-template-columns: 8.4rem 1fr auto; align-items: center; gap: 1rem; margin-top: 0.4rem; padding: 0.45rem 0.8rem; border-radius: 0.45rem; background: color-mix(in srgb, currentColor 9%, transparent); }
 .sheet-moves .type-badge { padding-inline: 0; text-align: center; }
 .sheet-moves small { font-size: 1.4rem; opacity: 0.85; }
 .sheet-moves p { grid-column: 1 / -1; display: flex; gap: 1.6rem; margin-top: 0.3rem; font-size: 1.3rem; }
@@ -186,13 +190,16 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .bank-ask { position: fixed; inset: 0; z-index: 5; display: grid; place-items: center; background: rgba(0, 0, 0, 0.6); }
 .bank-ask > div { width: min(52rem, 90%); padding: 2rem; border-radius: 0.95rem; background: var(--panel); text-align: center; line-height: 1.4; }
 .bank-ask .pokemon-icon { width: 11rem; }
-.bank-ask ul { margin: 0.9rem 0; padding-left: 1.6rem; list-style: disc; color: var(--pick); text-align: left; }
+.bank-ask ul { margin: 0.9rem 0; padding-left: 1.6rem; list-style: disc; color: var(--head, var(--pick)); text-align: left; }
 .bank-ask p { margin: 0.9rem 0; }
 .bank-note { font-size: 1.3rem; opacity: 0.8; }
 .bank-answers { display: flex; justify-content: center; gap: 1rem; }
-.bank-answers button { padding: 0.8rem 2.4rem; border: 0; border-radius: 0.55rem; background: rgba(255, 255, 255, 0.12); }
+.bank-answers button { padding: 0.8rem 2.4rem; border: 0; border-radius: 0.55rem; background: color-mix(in srgb, currentColor 12%, transparent); }
 .bank-answers button.is-active { background: var(--pick); color: var(--ink); }
 
 /* Mochila com cheats: o que falta aparece apagado, e as quantidades mudam pelos botões do rodapé. */
 .bag-items .row[data-dim="true"] > * { opacity: 0.5; }
 .bag-items .row.is-active > * { opacity: 1; }
+
+/* Quem pediu menos movimento ao Windows não vê as animações. */
+@media (prefers-reduced-motion: reduce) { .slot .pokemon-icon, .bank *, .dex * { animation: none !important; transition: none !important; } }

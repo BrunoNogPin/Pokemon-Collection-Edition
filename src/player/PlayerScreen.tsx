@@ -5,7 +5,7 @@ import { createStickScroller } from '../domain/scroll';
 import { LanguageContext, translate, type TextKey } from '../domain/i18n';
 import { catalog } from '../domain/catalog';
 import type { CompanionData, GiveResult, WantedItem } from '../domain/bridge';
-import { themeStyle } from '../domain/theme';
+import { applyLook, themed } from '../domain/theme';
 import type { Language } from '../domain/settings';
 import './bridge';
 import { FAST_KEY, GAME_BUTTONS, heldActions, keyName, loadConfig, pictureSize, saveConfig, type GameButton, type PadAction, type PlayerConfig } from './config';
@@ -59,6 +59,7 @@ export function PlayerScreen() {
         const game = await window.player.game();
         setPadLayout(game.padLayout);
         applyScale(game.uiSize);
+        applyLook(game.gameLook);
         setLanguage(game.language);
         setTitle(catalog.flatMap(group => group.games).find(entry => entry.id === game.gameId)?.title ?? '');
         document.documentElement.lang = game.language;
@@ -230,7 +231,7 @@ export function PlayerScreen() {
 
   return (
     <LanguageContext.Provider value={language}>
-      <main className="player" style={themeStyle(gameId)}>
+      <main className="player" {...themed(gameId)}>
         {config.backdrop && config.size !== 'stretch' && <GameBackdrop game={canvas} active={running && !paused} />}
         <canvas ref={canvas} data-testid="game" style={{ ...picture, imageRendering: config.filter === 'sharp' ? 'pixelated' : 'auto' }} />
         {running && tip && !paused && !notice && (
@@ -244,6 +245,7 @@ export function PlayerScreen() {
             ref={menu}
             config={config}
             device={device}
+            gameId={gameId}
             title={title}
             canResume={running}
             hasState={emulator.current?.hasState ?? false}

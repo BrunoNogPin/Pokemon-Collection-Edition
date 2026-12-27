@@ -49,6 +49,7 @@ interface MenuProps {
   config?: PlayerConfig;
   engine?: EngineMenu;
   device: Device;
+  gameId: string;
   title: string;
   canResume: boolean;
   hasState: boolean;
@@ -91,7 +92,7 @@ const FILTER_TEXT: Record<Filter, TextKey> = { sharp: 'filterSharp', smooth: 'fi
 const cycle = <T,>(values: readonly T[], current: T, step: number) => values[(values.indexOf(current) + step + values.length) % values.length];
 
 export function PauseMenu({
-  ref, config: given, engine, device, title, canResume, hasState, quickResume, fast, fullscreen = false,
+  ref, config: given, engine, device, gameId, title, canResume, hasState, quickResume, fast, fullscreen = false,
   dex, guide, companion, located, cheats, cheating, onGive, onCheat, onChange = () => {}, onFullscreen = () => {}, onFast, onRestart, onSaveState, onLoadState, onClose, onQuit,
 }: MenuProps) {
   const { t } = useI18n();
@@ -298,7 +299,7 @@ export function PauseMenu({
     },
   }));
 
-  if (page === 'dex' && dex) return <GameDex ref={view} dex={dex} guide={guide} device={device} onBack={back} />;
+  if (page === 'dex' && dex) return <GameDex ref={view} gameId={gameId} dex={dex} guide={guide} device={device} onBack={back} />;
   if (page === 'bag') return <Bag ref={view} data={companion} device={device} onBack={back} onGive={onGive} reopens={engine?.id === '3ds' || isSwitch} changes={changes} onChanges={setChanges} />;
   if (page === 'boxes') return <Boxes ref={view} data={companion} device={device} onBack={back} />;
   if (own) return null;

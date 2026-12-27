@@ -1,4 +1,34 @@
-# Versões do launcher
+# Changelog
+
+Tudo o que mudou no launcher, da mudança mais nova para a mais antiga. O que está em "Em andamento" ainda não foi publicado: vira uma versão numerada quando o autor manda lançar.
+
+Cada item fica num destes grupos: **Adicionado** (coisa nova), **Alterado** (funcionava de outro jeito), **Corrigido** (estava com defeito) e **Removido**.
+
+## Em andamento
+
+### Adicionado
+
+- Visual das telas no estilo de cada jogo: 13 desenhos diferentes, do Game Boy ao Legends: Z-A, nos painéis, cores, letras e no menu de pausa. Em Configurações → Tela e controle dá para voltar ao visual clássico.
+- Pokédex: categoria ("Pokémon Rato"), descrições de cada jogo (X, ou View no controle, mostra a próxima), fraquezas, resistências e imunidades. As regras de tipos seguem a geração do jogo aberto.
+- Animações no Bank e na Pokédex: o escolhido dá pulinhos, a caixa desliza, quem chega cai na casa. Respeita a opção do Windows de reduzir movimento.
+- Bank: tecla para mandar o Pokémon direto para o outro lado.
+- Brilliant Diamond abre pelo launcher, sem emulador, a partir da sua cópia `.nup` 1.3.0. Ainda falta o menu de pausa do launcher nele. Shining Pearl ainda não.
+- Este changelog, com o que ainda não foi publicado.
+
+### Alterado
+
+- Bank no controle: o analógico direito troca o jogo (para os lados) e a caixa (para cima e para baixo).
+- Bank no teclado: A e D trocam o jogo, W e S a caixa; Z pega e solta, X marca, C abre as opções e V manda para o outro lado.
+- As abas do launcher passam a trocar com Q e E, como o resto dos menus. B e V continuam valendo fora do Bank.
+- Let's Go: a equipe fica acima da caixa, sem precisar descer tudo até ela.
+- Pokédex: a ficha completa aparece na hora. Antes levava cerca de 1 segundo a cada Pokémon.
+- Andar pela caixa do Let's Go ficou mais fluido, a caixa rola inteira e a seleção acompanha o analógico direito nas listas.
+- Os jogos de Switch mostram a Liga vencida no card do treinador, e a tela "Emuladores" passou a se chamar "Engines".
+- O projeto no GitHub voltou a se chamar Pokemon-Collection-Launcher.
+
+### Removido
+
+- melonDS: os nove jogos de DS já rodam no FullDex.
 
 ## 0.7.1 (26/12/2026)
 

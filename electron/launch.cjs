@@ -7,8 +7,6 @@ const { TITLES: FULLDEX_3DS_GAMES, dumpState, isPrepared } = require('./n3ds.cjs
 const recomp = require('./recomp.cjs');
 const { ROM_EXTENSIONS, SWITCH_EXTENSIONS, NUP_EXTENSION, readGameCode, scanRoms, switchGamesIn, nupOtherVersion } = require('./roms.cjs');
 
-// Jogos que o FullDex v1.9.3 (versão fixada) lista no README do pacote.
-const FULLDEX_GAMES = new Set(['diamond', 'pearl', 'platinum', 'heartgold', 'soulsilver', 'black', 'white', 'black2', 'white2']);
 const FULLDEX_GBA_GAMES = new Set(['ruby', 'sapphire', 'emerald', 'firered', 'leafgreen']);
 
 function platformOf(gameId) {
@@ -27,7 +25,7 @@ function engineFor(gameId) {
   const platform = platformOf(gameId);
   if (FULLDEX_GBA_GAMES.has(gameId)) return 'fulldex';
   if (platform === 'gb' || platform === 'gbc' || platform === 'gba') return 'mgba';
-  if (platform === 'nds') return FULLDEX_GAMES.has(gameId) ? 'fulldex' : 'melonds';
+  if (platform === 'nds') return 'fulldex';
   // Sun e Moon ainda não existem no FullDex.
   if (platform === '3ds') return gameId in FULLDEX_3DS_GAMES ? 'fulldex' : 'azahar';
   return recomp.GAMES[gameId]?.engine ?? null;
@@ -90,7 +88,6 @@ function savesDirectory(root, paths) {
 
 /**
  * Arquivo de save de cada jogo. GB/GBC/GBA do launcher usam o nome da ROM; os demais, o id do jogo.
- * O melonDS grava ao lado da ROM.
  */
 function saveFile(root, paths, gameId, rom) {
   const saves = savesDirectory(root, paths);
@@ -102,7 +99,6 @@ function saveFile(root, paths, gameId, rom) {
     const byRom = path.join(saves, `${path.parse(rom).name}.sav`);
     return !isFile(byRom) && isFile(byId) ? byId : byRom;
   }
-  if (engine === 'melonds') return path.join(path.dirname(rom), `${path.parse(rom).name}.sav`);
   return byId;
 }
 
@@ -121,7 +117,7 @@ function engineArgs(engineId, { rom, gameId, save, fullscreen, executable }) {
       // GBA: o FullDex só abre direto com exatamente estes dois argumentos.
       if (FULLDEX_GBA_GAMES.has(gameId)) return ['--rom', rom];
       return [rom, '--save', save, ...fulldexTables(executable, rom)]; // a tela cheia vai no arquivo de configurações
-    default: // melonDS, Azahar
+    default: // Azahar
       return [...(fullscreen ? ['-f'] : []), rom];
   }
 }

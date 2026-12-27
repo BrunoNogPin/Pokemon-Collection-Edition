@@ -1,8 +1,11 @@
-import { memo, useEffect, useImperativeHandle, useMemo, useState, type ReactNode, type Ref } from 'react';
+import { memo, useEffect, useImperativeHandle, useMemo, useState, type CSSProperties, type ReactNode, type Ref } from 'react';
 import type { DexEntry, DexEvolution } from '../domain/bridge';
 import { filterDex, initial, NO_FILTERS, ORDERS, placeKey, STATUSES, type DexArea, type DexFilters, type DexSpecies } from '../domain/dex';
 import { isTextKey, useI18n, type TextKey } from '../domain/i18n';
 import { type Command, type Device } from '../domain/input';
+import { flavorsOf, useDexTexts } from '../domain/dexTexts';
+import { themed } from '../domain/theme';
+import { matchups } from '../domain/typeChart';
 import { keyNames } from './ui';
 import { useList } from './useList';
 import { SpeciesIcon } from './PokemonIcon';
@@ -13,6 +16,7 @@ const MAX_STAT = 180;
 const STATUS_TEXT = { all: 'dexAll', caught: 'dexCaught', seen: 'dexSeen', missing: 'dexMissing', unseen: 'dexUnseen' } as const;
 const ORDER_TEXT = { number: 'orderNumber', name: 'orderName', heavy: 'orderHeavy', light: 'orderLight', tall: 'orderTall', short: 'orderShort' } as const;
 const NO_AREAS: DexArea[] = [];
+const NO_GAMES: string[] = [];
 
 interface DexProps {
   ref: Ref<{ command: (command: Command) => void }>;
@@ -26,6 +30,12 @@ interface DexProps {
   onScope?: (id: string) => void;
   note?: string;
   device: Device;
+  /** Jogo cujo estilo a tela segue; sem ele, o do launcher ou o da tela em volta. */
+  themeId?: string;
+  /** Geração cujas regras de tipos valem; sem ela, as atuais. */
+  generation?: number;
+  /** Jogos cuja descrição aparece primeiro. */
+  flavorsFrom?: readonly string[];
   /** Ficha do escolhido; undefined enquanto carrega. */
   entry: DexEntry | undefined;
   onSelect: (species: number) => void;
@@ -39,7 +49,7 @@ interface Filter { id: string; label: string; value: string; options: Option[]; 
 type Numbered = DexSpecies & { number: number };
 
 /** Grade de Pokémon com a ficha do escolhido ao lado; usada no launcher e dentro dos jogos. */
-export function DexView({ ref, title, list, areas = NO_AREAS, scopes, scope, onScope, note, device, entry, onSelect, onBack, children }: DexProps) {
+export function DexView({ ref, title, list, areas = NO_AREAS, scopes, scope, onScope, note, device, themeId, generation, flavorsFrom = NO_GAMES, entry, onSelect, onBack, children }: DexProps) {
   const { language, t } = useI18n();
   const [filters, setFilters] = useState<DexFilters>(NO_FILTERS);
   const [areaId, setAreaId] = useState('');
@@ -63,6 +73,13 @@ export function DexView({ ref, title, list, areas = NO_AREAS, scopes, scope, onS
 
   const species = chosen?.species;
   useEffect(() => { if (species) onSelect(species); }, [species, onSelect]);
+
+  const texts = useDexTexts(language);
+  const flavors = useMemo(() => (texts && species ? flavorsOf(texts, species, flavorsFrom) : []), [texts, species, flavorsFrom]);
+  /** Descrição à mostra; volta à primeira quando o Pokémon muda. */
+  const [reading, setReading] = useState({ species: 0, at: 0 });
+  const readingAt = reading.species === species ? reading.at % Math.max(1, flavors.length) : 0;
+  const nextFlavor = () => { if (species && flavors.length > 1) setReading({ species, at: readingAt + 1 }); };
 
   const change = (patch: Partial<DexFilters>) => { setFilters(current => ({ ...current, ...patch })); setIndex(0); };
   const letters = useMemo(() => [...new Set(numbered.map(item => initial(item.name)))].sort((a, b) => a.localeCompare(b)), [numbered]);
@@ -102,6 +119,7 @@ export function DexView({ ref, title, list, areas = NO_AREAS, scopes, scope, onS
         else if (step && open.index + step >= 0 && open.index + step < opened.options.length) setOpen({ ...open, index: open.index + step });
         return;
       }
+      if (command === 'select' || command === 'nextGame') { nextFlavor(); return; }
       if ((command === 'boxPrevious' || command === 'boxNext') && scopes) { stepScope(command === 'boxNext' ? 1 : -1); return; }
       if (focus >= 0) {
         if (command === 'left' || command === 'right') setFocus((focus + (command === 'left' ? -1 : 1) + available.length) % available.length);
@@ -119,14 +137,14 @@ export function DexView({ ref, title, list, areas = NO_AREAS, scopes, scope, onS
   }));
 
   return (
-    <section className="dex" data-testid="dex">
+    <section className="dex" {...(themeId ? themed(themeId) : {})} data-testid="dex">
       <div className="panel">
       <header>
         <h2>{title ?? 'Pokédex'}</h2>
         <span><b data-testid="dex-count">{caught}/{numbered.length}</b> · {t('dexSeenCount', { count: caught + count('seen') })}</span>
       </header>
       <div className="dex-filters" role="toolbar" aria-label={t('hintFilters')}>
-        {scopes && <button type="button" tabIndex={-1} className="key" aria-hidden="true" onClick={() => stepScope(-1)}>{keyNames(device, [6], ['Q'])[0]}</button>}
+        {scopes && <button type="button" tabIndex={-1} className="key" aria-hidden="true" onClick={() => stepScope(-1)}>{keyNames(device, [6], ['A'])[0]}</button>}
         {available.map((filter, position) => (
           <div key={filter.id}>
             <button
@@ -136,7 +154,7 @@ export function DexView({ ref, title, list, areas = NO_AREAS, scopes, scope, onS
             >
               <small>{filter.label}</small> {filter.options.find(option => option.id === filter.value)?.label ?? '—'}
             </button>
-            {filter.id === 'scope' && <button type="button" tabIndex={-1} className="key" aria-hidden="true" onClick={() => stepScope(1)}>{keyNames(device, [7], ['E'])[0]}</button>}
+            {filter.id === 'scope' && <button type="button" tabIndex={-1} className="key" aria-hidden="true" onClick={() => stepScope(1)}>{keyNames(device, [7], ['D'])[0]}</button>}
             {open && opened?.id === filter.id && (
               <div ref={options} className="dex-options" role="listbox" aria-label={filter.label} data-count={filter.options.length > 9 ? 'many' : 'few'}>
                 {filter.options.map((option, optionIndex) => (
@@ -158,12 +176,22 @@ export function DexView({ ref, title, list, areas = NO_AREAS, scopes, scope, onS
         </ul>
       </div>
         {chosen && (
-          <aside className="panel mon" data-testid="dex-entry">
-            <SpeciesIcon species={chosen.species} name={chosen.name} />
+          <aside className="panel mon dex-mon" data-testid="dex-entry">
+            <SpeciesIcon key={chosen.species} species={chosen.species} name={chosen.name} />
             <h3>#{chosen.number} {chosen.name}</h3>
+            {texts?.genus[chosen.species] && <p className="dex-genus" data-testid="dex-genus">{texts.genus[chosen.species]}</p>}
             <p className="dex-state" data-state={chosen.state}>{t(chosen.state === 'caught' ? 'dexIsCaught' : chosen.state === 'seen' ? 'dexIsSeen' : 'dexIsMissing')}</p>
             {chosen.height ? <p>{(chosen.height / 100).toLocaleString(language)} m · {((chosen.weight ?? 0) / 10).toLocaleString(language)} kg</p> : null}
-            {entry && entry.species === chosen.species && <EntryFacts entry={entry} />}
+            {chosen.types && <p className="type-row">{chosen.types.map(type => <TypeBadge key={type} type={type} />)}</p>}
+            {flavors.length > 0 && (
+              <button type="button" tabIndex={-1} className="dex-flavor" data-testid="dex-flavor" onClick={nextFlavor}>
+                <q key={`${species} ${readingAt}`} lang={language === 'pt-BR' ? 'en' : language}>{flavors[readingAt].text}</q>
+                <small><b>{flavors[readingAt].games}</b>{flavors.length > 1 && <span><kbd className="key">{keyNames(device, [8], ['X'])[0]}</kbd> {readingAt + 1}/{flavors.length}</span>}</small>
+              </button>
+            )}
+            {chosen.types && chosen.types.length > 0 && <Matchups types={chosen.types} generation={generation} />}
+            <Stats values={(entry?.species === chosen.species ? entry.stats : chosen.stats) ?? []} />
+            {entry && entry.species === chosen.species && <Evolutions entry={entry} />}
             {children}
           </aside>
         )}
@@ -186,26 +214,44 @@ const DexCell = memo(function DexCell({ item, position, active, onPick }: { item
   );
 });
 
-function EntryFacts({ entry }: { entry: DexEntry }) {
+const TIMES: Record<string, string> = { 0.25: '¼', 0.5: '½' };
+
+/** Fraquezas, resistências e imunidades, pelos tipos. */
+function Matchups({ types, generation }: { types: readonly number[]; generation?: number }) {
+  const { t } = useI18n();
+  const { weak, resists, immune } = matchups(types, generation);
+  const rows: [TextKey, { type: number; times: number }[]][] = [['dexWeak', weak], ['dexResists', resists], ['dexImmune', immune.map(type => ({ type, times: 0 }))]];
+  return (
+    <dl className="dex-matchups" data-testid="dex-matchups">
+      {rows.filter(([, list]) => list.length > 0).map(([label, list]) => (
+        <div key={label}><dt>{t(label)}</dt><dd>{list.map(({ type, times }) => <TypeBadge key={type} type={type} note={times > 0 ? `×${TIMES[times] ?? times}` : undefined} />)}</dd></div>
+      ))}
+    </dl>
+  );
+}
+
+function Stats({ values }: { values: number[] }) {
   const { t } = useI18n();
   return (
-    <>
-      <p className="type-row">{entry.types.map(type => <TypeBadge key={type} type={type} />)}</p>
-      <dl className="dex-stats">
-        {entry.stats.map((value, index) => (
-          <div key={STATS[index]}><dt>{t(STATS[index])}</dt><dd><i style={{ width: `${Math.min(100, (value / MAX_STAT) * 100)}%` }} /></dd><dd>{value}</dd></div>
-        ))}
-      </dl>
-      {(entry.from || entry.evolutions.length > 0) && (
-        <div className="dex-facts">
-          <h4>{t('dexEvolution')}</h4>
-          <ul>
-            {entry.from && <li>{t('dexFrom', { name: entry.from.name })}: <Method step={entry.from} /></li>}
-            {entry.evolutions.map(step => <li key={`${step.species}-${step.method}`}>→ {step.name}: <Method step={step} /></li>)}
-          </ul>
-        </div>
-      )}
-    </>
+    <dl className="dex-stats">
+      {values.map((value, index) => (
+        <div key={STATS[index]}><dt>{t(STATS[index])}</dt><dd><i style={{ '--fill': Math.min(1, value / MAX_STAT) } as CSSProperties} /></dd><dd>{value}</dd></div>
+      ))}
+    </dl>
+  );
+}
+
+function Evolutions({ entry }: { entry: DexEntry }) {
+  const { t } = useI18n();
+  if (!entry.from && entry.evolutions.length === 0) return null;
+  return (
+    <div className="dex-facts">
+      <h4>{t('dexEvolution')}</h4>
+      <ul>
+        {entry.from && <li>{t('dexFrom', { name: entry.from.name })}: <Method step={entry.from} /></li>}
+        {entry.evolutions.map(step => <li key={`${step.species}-${step.method}`}>→ {step.name}: <Method step={step} /></li>)}
+      </ul>
+    </div>
   );
 }
 

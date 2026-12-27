@@ -1,4 +1,4 @@
-import { existsSync } from 'node:fs';
+import { existsSync, readdirSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { itemIcon, NO_ICON } from './items';
 
@@ -18,6 +18,7 @@ describe('ícones dos itens', () => {
 
   it('todo Pokémon tem ícone, comum e brilhante', () => {
     const species = Array.from({ length: 1025 }, (_, i) => i + 1);
-    expect(species.filter(n => !existsSync(`public/sprites/${n}.webp`) || !existsSync(`public/sprites/shiny/${n}.webp`))).toEqual([]);
+    const [common, shiny] = ['public/sprites', 'public/sprites/shiny'].map(folder => new Set(readdirSync(folder)));
+    expect(species.filter(n => !common.has(`${n}.webp`) || !shiny.has(`${n}.webp`))).toEqual([]);
   });
 });

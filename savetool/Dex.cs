@@ -34,7 +34,7 @@ static class Dex
 
     static readonly GameVersion[] Newest = [GameVersion.SL, GameVersion.SW, GameVersion.PLA, GameVersion.ZA, GameVersion.US];
 
-    /** Tipos, altura (cm) e peso (100 g) atuais. */
+    /** Tipos, altura (cm), peso (100 g) e atributos atuais. */
     static DexName Summary(ushort species, string name)
     {
         foreach (var version in Newest)
@@ -42,9 +42,9 @@ static class Dex
             var personal = GameData.GetPersonal(version);
             if (species > personal.MaxSpeciesID || !personal.IsSpeciesInGame(species)) continue;
             var info = personal[species];
-            return new DexName(species, name, Types(info, 9), info.Height, info.Weight);
+            return new DexName(species, name, Types(info, 9), info.Height, info.Weight, [info.HP, info.ATK, info.DEF, info.SPA, info.SPD, info.SPE]);
         }
-        return new DexName(species, name, [], 0, 0);
+        return new DexName(species, name, [], 0, 0, []);
     }
 
     static Dictionary<int, Dictionary<ushort, int[]>> OldTypes(DexName[] species)

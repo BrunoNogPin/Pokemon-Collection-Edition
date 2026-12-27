@@ -18,9 +18,9 @@ No Git Bash, comece cada comando com `export PATH="$PATH:/c/Program Files/nodejs
    - `marco` (0.x → 1.0.0): só quando o autor pedir com essas palavras.
 3. Rode as provas, em paralelo depois da build: `npm run build`, depois `npm test`, `npm run test:e2e -- --workers=3` e `npm run test:desktop`.
    Se alguma falhar, repita só ela uma vez; falhou de novo, pare.
-4. Escreva as notas num arquivo temporário, fora do projeto: de 3 a 8 itens em português, dizendo o que muda para quem joga. O que não foi
-   testado de verdade entra como "ainda não testado".
-5. `node scripts/publica-versao.mjs prepara <tipo> <notas.md>`: muda o número, atualiza `VERSOES.md`, faz o commit e cria a etiqueta.
+4. Revise o "Em andamento" do `CHANGELOG.md`: é ele que vira as notas da versão. Itens curtos, em português, dizendo o que muda para quem joga. O que
+   não foi testado de verdade entra como "ainda não testado". Se mudar algo, faça o commit antes do passo 5.
+5. `node scripts/publica-versao.mjs prepara <tipo>`: muda o número, fecha o "Em andamento" do `CHANGELOG.md` na versão nova, faz o commit e cria a etiqueta.
 6. `npm run package`: monta o programa e o `.zip` da versão, com o guia dentro (o `README.md`, em `GUIA.html`). O launcher precisa estar fechado.
 7. `node scripts/publica-versao.mjs envia`: confere tudo de novo, sobe o ramo atual com a etiqueta e põe o `.zip` em Releases (pedido do autor: em toda versão).
    Se o envio parar no meio, rode de novo: ele completa o que faltou.

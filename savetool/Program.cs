@@ -72,7 +72,7 @@ record Given(int Changed, int Full, bool Live) { public bool Ok => true; }
 /** Live: lido da memória do jogo aberto; senão, do último save. */
 /** Playing: o jogo já passou da tela de título (na memória, o jogador está num lugar). */
 record CompanionView(bool Live, bool Playing, string Trainer, uint Money, int? Badges, string? Location, Mon[] Party, Pouch[] Bag, BoxInfo[] Boxes, ushort[] Caught, ushort[] Seen) { public bool Ok => true; }
-record DexName(ushort Species, string Name, int[] Types, int Height, int Weight);
+record DexName(ushort Species, string Name, int[] Types, int Height, int Weight, int[] Stats);
 /** OldTypes: por geração, só quem tinha outros tipos nela. */
 record DexView(DexName[] Species, ushort[] Registered, Dictionary<string, ushort[]> Caught, Dictionary<string, ushort[]> Seen, Dictionary<int, Dictionary<ushort, int[]>> OldTypes) { public bool Ok => true; }
 record Evolution(ushort Species, string Name, string Method, int Level, string? Item);

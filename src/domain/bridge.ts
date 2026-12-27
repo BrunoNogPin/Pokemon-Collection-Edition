@@ -92,8 +92,8 @@ export interface DexEntry {
   moves: { level: number; move: string }[];
 }
 export interface DexOverview {
-  /** Tipos, altura (cm) e peso (100 g) atuais. */
-  species: { species: number; name: string; types: number[]; height: number; weight: number }[];
+  /** Tipos, altura (cm), peso (100 g) e atributos atuais. */
+  species: { species: number; name: string; types: number[]; height: number; weight: number; stats?: number[] }[];
   registered: number[]; caught: Record<string, number[]>; seen: Record<string, number[]>;
   /** Por geração, só quem tinha outros tipos nela. */
   oldTypes: Record<string, Record<string, number[]>>;
@@ -127,7 +127,7 @@ export interface LauncherBridge {
   /** unprepared: jogos em que falta instalar o motor ou o preparo único. */
   library: (paths: AppSettings['paths']) => Promise<{ engines: EngineInfo[]; roms: Record<string, string>; unprepared?: string[] }>;
   installEngine: (engineId: string) => Promise<Result>;
-  launchGame: (request: { gameId: string; paths: AppSettings['paths']; language: Language; padLayout: PadLayout; uiSize: number; fullscreen: boolean; quickResume: boolean; cheats: boolean; fresh: boolean }) => Promise<Result>;
+  launchGame: (request: { gameId: string; paths: AppSettings['paths']; language: Language; padLayout: PadLayout; uiSize: number; gameLook: boolean; fullscreen: boolean; quickResume: boolean; cheats: boolean; fresh: boolean }) => Promise<Result>;
   /** Jogos que voltariam de onde pararam. */
   resumable: (paths: AppSettings['paths']) => Promise<string[]>;
   /** Monta um jogo de 3DS (só na primeira vez); false se já há outro sendo montado. */

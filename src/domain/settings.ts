@@ -48,6 +48,8 @@ export interface AppSettings {
   /** Reabrir o jogo de onde parou. */
   quickResume: boolean;
   padLayout: PadLayout;
+  /** Telas no estilo de cada jogo; desligado, o visual único do launcher. */
+  gameLook: boolean;
   /** Permissão para usar cheats: a de cada jogo ou, sem escolha própria, a geral. */
   cheats: { all: boolean; games: Record<string, boolean> };
   /** Tamanho dos textos e botões do launcher, em %. Até a versão 0.3 ficava em uiScale, em que o 100 de agora era 80. */
@@ -73,7 +75,7 @@ export const nextScale = (scale: number, step: number) =>
 
 export const EMULATOR_SLOTS = [
   { platform: 'gba', label: 'Game Boy / GBC / GBA', suggestion: 'mGBA' },
-  { platform: 'nds', label: 'Nintendo DS', suggestion: 'melonDS' },
+  { platform: 'nds', label: 'Nintendo DS', suggestion: 'FullDex' },
   { platform: '3ds', label: 'Nintendo 3DS', suggestion: 'Azahar' },
   // Sem motor próprio: só abre com o emulador que a pessoa escolher.
   { platform: 'switch', label: 'Nintendo Switch', suggestion: '—' },
@@ -94,6 +96,7 @@ export function defaultSettings(): AppSettings {
     letterbox: { fill: '#0b1b1a', enabled: true },
     quickResume: true,
     padLayout: 'standard',
+    gameLook: true,
     cheats: { all: false, games: {} },
     uiSize: 100,
     audio: { effects: true, music: true, volume: 50 },
@@ -110,6 +113,7 @@ export function parseSettings(raw: unknown): AppSettings {
   const out: AppSettings = structuredClone(fallback);
   out.language = LANGUAGE_CODES.find(code => code === record.language) ?? fallback.language;
   if (typeof record.quickResume === 'boolean') out.quickResume = record.quickResume;
+  if (typeof record.gameLook === 'boolean') out.gameLook = record.gameLook;
   if (record.padLayout === 'nintendo') out.padLayout = 'nintendo';
   const c = record.cheats as Record<string, unknown> | undefined;
   if (c && typeof c === 'object') {

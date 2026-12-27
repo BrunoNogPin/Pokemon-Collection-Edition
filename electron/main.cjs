@@ -7,7 +7,7 @@ const { engineExecutable, listEngines, installEngine } = require('./engines.cjs'
 const { availableRoms, fileProblem, planLaunch, unprepared, gameIds } = require('./launch.cjs');
 const { applyPlugAndPlay, applyGbaSettings, adoptGbaSave, adoptDsSave, lendFollowers } = require('./fulldex-config.cjs');
 const { registerPlayerScheme, servePlayer, registerPlayerChannels, openPlayer } = require('./player.cjs');
-const { readCards, readBoxes, readDex, readGuide, movePokemon, importSave } = require('./trainers.cjs');
+const { readCards, readBoxes, readDex, readGuide, keepGuideIn, warmGuide, movePokemon, importSave } = require('./trainers.cjs');
 const n3ds = require('./n3ds.cjs');
 const { isPreparing } = require('./prepare.cjs');
 const recomp = require('./recomp.cjs');
@@ -169,7 +169,12 @@ handle('launcher:open-roms-folder', async () => {
 });
 
 // Card do treinador e Bank. Com um jogo aberto os saves não são alterados: o jogo gravaria por cima.
-handle('launcher:trainers', (_window, request) => readCards(root, request));
+keepGuideIn(path.join(app.getPath('userData'), 'pokedex'));
+handle('launcher:trainers', async (_window, request) => {
+  const cards = await readCards(root, request);
+  void warmGuide(request?.language, Object.keys(cards));
+  return cards;
+});
 handle('launcher:boxes', (_window, request) => readBoxes(root, request));
 handle('launcher:move-pokemon', (_window, request) => (running ? { ok: false, error: 'GAME_RUNNING' } : movePokemon(root, request)));
 handle('launcher:dex', (_window, request) => readDex(root, request));
@@ -220,7 +225,7 @@ handle('launcher:prepare-game', async (window, request) => {
   const rom = availableRoms(root, request.paths)[gameId];
   const executable = engineExecutable(root, isSwitch ? recomp.GAMES[gameId].engine : 'fulldex');
   if (!rom || !executable) return false;
-  if (isSwitch && !isPreparing()) await recomp.startFast(root, gameId, switchCache());
+  if (isSwitch && !recomp.GAMES[gameId].converted && !isPreparing()) await recomp.startFast(root, gameId, switchCache());
   return isSwitch ? recomp.prepare(root, executable, gameId, rom, request.padLayout, report) : n3ds.prepare(executable, gameId, rom, report);
 });
 
@@ -275,7 +280,7 @@ handle('launcher:launch-game', async (window, request) => {
   const openMenu = async (engine, extra) => {
     if (!plan.save) return;
     const title = catalog.flatMap(group => group.games).find(game => game.id === request.gameId)?.title ?? '';
-    try { overlay = await openOverlay(root, { gameId: request.gameId, engine, rom: plan.rom, save: plan.save, saves: plan.saves, ...extra }, { language: request.language, title, keep, cheats: request.cheats === true, padLayout: request.padLayout, uiSize: request.uiSize, onReady: leave, onLeaving: comeBack, isFullscreen, onFullscreen: setFullscreen }); }
+    try { overlay = await openOverlay(root, { gameId: request.gameId, engine, rom: plan.rom, save: plan.save, saves: plan.saves, ...extra }, { language: request.language, title, keep, cheats: request.cheats === true, padLayout: request.padLayout, uiSize: request.uiSize, gameLook: request.gameLook, onReady: leave, onLeaving: comeBack, isFullscreen, onFullscreen: setFullscreen }); }
     catch (error) { console.error('[menu]', error); }
   };
   try {
@@ -288,10 +293,11 @@ handle('launcher:launch-game', async (window, request) => {
       return { ok: true, engine: plan.engine, resumed: resume };
     }
     if (plan.recomp) {
+      const { converted } = recomp.GAMES[request.gameId]; // feito em Unity: sem a ponte, abre com o menu dele
       const options = { engine: plan.engineId, settings: recomp.settingsFile(root, request.gameId) };
-      if (installShim('sdl3', path.dirname(plan.executable))) await openMenu('switch', { live: recomp.liveSave(root, request.gameId), options });
+      if (!converted && installShim('sdl3', path.dirname(plan.executable))) await openMenu('switch', { live: recomp.liveSave(root, request.gameId), options });
       const open = () => recomp.play(root, plan.executable, { gameId: request.gameId, save: plan.save, fullscreen, padLayout: request.padLayout, env: overlay?.env() }, child => { running = child; }, async code => {
-        if (!await overlay?.ended(code)) { finished(code); void recomp.speedUp(root, request.gameId, switchCache()); return; }
+        if (!await overlay?.ended(code)) { finished(code); if (!converted) void recomp.speedUp(root, request.gameId, switchCache()); return; }
         open().catch(error => { console.error('[launch]', error); finished(1); });
       });
       await open();

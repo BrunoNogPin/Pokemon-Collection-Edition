@@ -11,7 +11,7 @@ const NAMES: Record<Language, string> = {
 
 export const typeNames = (language: Language) => NAMES[language].split(',');
 
-export function TypeBadge({ type }: { type: number }) {
+export function TypeBadge({ type, note }: { type: number; note?: string }) {
   const { language } = useI18n();
-  return <span className="type-badge" style={{ background: COLORS[type] }}>{typeNames(language)[type]}</span>;
+  return <span className="type-badge" style={{ background: COLORS[type] }}>{typeNames(language)[type]}{note && <b>{note}</b>}</span>;
 }

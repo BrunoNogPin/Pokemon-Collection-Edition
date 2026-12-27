@@ -8,7 +8,7 @@ import type { AppSettings } from '../domain/settings';
 import type { PanelHandle } from './BankPanel';
 import { DexPlaces, DexView } from './DexView';
 
-const DETAIL_DELAY_MS = 180; // só busca a ficha quando a seleção para
+const DETAIL_DELAY_MS = 90; // só busca a ficha quando a seleção para
 const MAX_PLACES = 2;
 const MAX_GAME_PLACES = 8;
 const LAUNCHER = 'launcher';
@@ -51,13 +51,15 @@ export function DexPanel({ ref, settings, device, cards, onBack }: { ref: Ref<Pa
     return [{ id: LAUNCHER, label: t('launcherDex') }, ...[...games].sort((a, b) => saved(a.id) - saved(b.id)).map(entry => ({ id: entry.id, label: entry.title }))];
   }, [cards, t]);
 
+  // Primeiro a descrição do jogo aberto ou, na do launcher, as dos jogos com save, do mais novo ao mais antigo.
+  const flavorsFrom = useMemo(() => (game ? [game.id] : games.filter(entry => cards?.[entry.id]).map(entry => entry.id).reverse()), [game, cards]);
   const select = useCallback((next: number) => setSpecies(next), []);
   const entries = games.filter(entry => details[entry.id]?.species === species).map(entry => ({ game: entry, entry: details[entry.id] }));
   const owners = games.filter(entry => overview?.caught[entry.id]?.includes(species));
 
   return (
     <DexView
-      ref={ref} title={game?.title ?? t('launcherDex')} list={list} areas={areas} device={device} entry={entries.at(-1)?.entry}
+      ref={ref} themeId={game?.id} title={game?.title ?? t('launcherDex')} list={list} areas={areas} device={device} generation={game?.generation} flavorsFrom={flavorsFrom} entry={entries.at(-1)?.entry}
       scopes={scopes} scope={scope} onScope={setScope} note={game && cards && !cards[game.id] ? t('dexNoSave') : undefined}
       onSelect={select} onBack={onBack}
     >

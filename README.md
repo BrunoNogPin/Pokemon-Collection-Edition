@@ -61,7 +61,8 @@ O **Mapa** mostra as regiões, 44 lugares famosos e os Pokémon dos seus saves p
 
 ### Completar a Pokédex
 
-A **Pokédex** soma tudo o que você já capturou em todos os jogos, e conta onde encontrar quem falta.
+A **Pokédex** soma tudo o que você já capturou em todos os jogos, e conta onde encontrar quem falta. Cada ficha traz a categoria, as descrições dos jogos
+(em inglês: eles nunca saíram em português), as fraquezas, os atributos e as evoluções.
 
 ![Pokédex somando todos os saves](docs/pokedex.webp)
 
@@ -85,7 +86,7 @@ A **Pokédex** soma tudo o que você já capturou em todos os jogos, e conta ond
 | Itens na mochila | ✓ | ✓ | ✓ | ✓ ¹ | ✓ ² |
 | Quadros extras | — | — | — | ✓ ¹ | ✓ ² |
 
-¹ Menos Sun e Moon, que rodam no Azahar. ² Menos Brilliant Diamond e Shining Pearl, que rodam no emulador que você escolher. ³ Emerald, FireRed e LeafGreen.
+¹ Menos Sun e Moon, que rodam no Azahar. ² Menos Brilliant Diamond, que por enquanto usa o menu do próprio jogo, e Shining Pearl, que roda no emulador que você escolher. ³ Emerald, FireRed e LeafGreen.
 
 </details>
 
@@ -95,14 +96,26 @@ A **Pokédex** soma tudo o que você já capturou em todos os jogos, e conta ond
 |---|---|---|
 | Navegar | Setas | Direcional ou analógico |
 | Confirmar / voltar | Enter / Esc | A / B |
-| Trocar de aba | V e B, ou Q e E | LB e RB |
+| Trocar de aba | Q e E | LB e RB |
 | Ficha e Pokédex | P | X |
 | Configurações | F1 | Start |
 | Abrir do início | R | Y |
 | Usar um save que já tenho | S | View (Select) |
+| Outra descrição, na Pokédex | X | View (Select) |
 | Rolar listas depressa | Roda do mouse | Analógico direito |
 | Tela cheia | F11 | — |
 | Menu de pausa, dentro do jogo | Esc | Start |
+
+No **Bank**:
+
+| Ação | Teclado | Controle |
+|---|---|---|
+| Trocar o jogo | A e D | Analógico direito, para os lados |
+| Trocar a caixa | W e S | Analógico direito, para cima e para baixo |
+| Pegar e soltar | Z | Y |
+| Marcar vários | X | X |
+| Opções do Pokémon ou da caixa | C ou Enter | A |
+| Mandar para o outro lado | V | Pelas opções |
 
 Funciona com qualquer controle que o Windows reconheça. Prefere o A à direita, como na Nintendo? Troque em Configurações.
 
@@ -114,8 +127,8 @@ Funciona com qualquer controle que o Windows reconheça. Prefere o A à direita,
 | Game Boy Advance | Ruby, Sapphire, Emerald, FireRed, LeafGreen | `.gba` |
 | Nintendo DS | Diamond, Pearl, Platinum, HeartGold, SoulSilver, Black, White, Black 2, White 2 | `.nds` |
 | Nintendo 3DS | X, Y, Omega Ruby, Alpha Sapphire, Sun, Moon, Ultra Sun, Ultra Moon | `.3ds`, `.cci`, `.cxi` |
-| Nintendo Switch | Let's Go, Sword, Shield, Legends: Arceus, Scarlet, Violet, Legends: Z-A | `.nup`, ou a pasta já extraída, com `exefs` e `romfs` |
-| Nintendo Switch | Brilliant Diamond, Shining Pearl | O que o seu emulador aceitar (escolhido em Configurações) |
+| Nintendo Switch | Let's Go, Sword, Shield, Brilliant Diamond, Legends: Arceus, Scarlet, Violet, Legends: Z-A | `.nup`, ou a pasta já extraída, com `exefs` e `romfs` |
+| Nintendo Switch | Shining Pearl | O que o seu emulador aceitar (escolhido em Configurações) |
 
 - Se o jogo estiver num `.zip`, `.rar` ou `.7z`, extraia antes.
 - Arquivos `.nsp` e `.xci` são protegidos, e o launcher não consegue abri-los sozinho. Ele avisa e deixa você escolher um emulador seu.
@@ -133,6 +146,7 @@ A cópia precisa ser de uma destas versões, já com a atualização incluída:
 | Let's Go, Pikachu! e Eevee! | 1.0.0 ou 1.0.2 |
 | Legends: Arceus | 1.1.1 |
 | Sword e Shield | 1.3.2 |
+| Brilliant Diamond | 1.3.0 |
 
 </details>
 
@@ -194,5 +208,5 @@ Ele só existe graças a mGBA, FullDex, Azahar, PokeV-Recomp, ZA Recomp, Another
 Cada um tem a própria licença.
 
 <!-- só no GitHub -->
-[Novidades de cada versão](VERSOES.md) · [Para mexer no código](DESENVOLVIMENTO.md)
+[Novidades de cada versão](CHANGELOG.md) · [Para mexer no código](DESENVOLVIMENTO.md)
 <!-- fim -->

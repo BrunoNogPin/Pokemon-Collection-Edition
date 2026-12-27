@@ -1,7 +1,7 @@
 # Pokémon Collection Launcher — Planejamento
 
-> Fonte da verdade do projeto: como ele funciona hoje e o que falta. Atualizado em 26/12/2026.
-> Guia de quem joga: [`README.md`](README.md) (sem assunto de código). Comandos e pastas do código: [`DESENVOLVIMENTO.md`](DESENVOLVIMENTO.md). Requisitos originais do autor: [`Ideia.txt`](Ideia.txt) (preservar). O que mudou em cada versão: [`VERSOES.md`](VERSOES.md).
+> Fonte da verdade do projeto: como ele funciona hoje e o que falta. Atualizado em 27/12/2026.
+> Guia de quem joga: [`README.md`](README.md) (sem assunto de código). Comandos e pastas do código: [`DESENVOLVIMENTO.md`](DESENVOLVIMENTO.md). Requisitos originais do autor: [`Ideia.txt`](Ideia.txt) (preservar). O que mudou em cada versão: [`CHANGELOG.md`](CHANGELOG.md) (toda alteração entra em "Em andamento" no mesmo commit).
 > Relatos antigos ficam no histórico do Git, não aqui.
 
 ## Como rodar
@@ -54,7 +54,8 @@
 | Let's Go, Pikachu!/Eevee! | AnotherLetsGoRecomp v0.8.0 | Sim, copiado na abertura e no fechamento |
 | Legends: Arceus | PL:A Recomp v1.5.0 | Sim, copiado na abertura e no fechamento |
 | Sword, Shield | SwSh Recomp v0.3.3 | Sim, copiado na abertura e no fechamento |
-| Brilliant Diamond, Shining Pearl | o emulador que a pessoa escolher | Não: o Bank mexe na cópia importada |
+| Brilliant Diamond | uDPRE (convertido) | Sim, trocado ao abrir e ao fechar |
+| Shining Pearl | o emulador que a pessoa escolher | Não: o Bank mexe na cópia importada |
 
 - **Emulador próprio** em Configurações continua valendo para qualquer jogo; nesse caso não há menu do launcher nem Quick Resume.
 - **Importar um save:** "Usar um save que já tenho" abaixo de Jogar, ou Configurações → Meus jogos → jogo. Aceita `.dsv` do DeSmuME, confere se é do
@@ -63,7 +64,7 @@
 ### Uma janela só
 
 O launcher fica na tela de carregamento até o jogo ter imagem, some, e volta antes de o jogo fechar. A janela do jogo nasce escondida e usa o nome, o
-ícone e o lugar do launcher na barra de tarefas. Azahar, melonDS e emuladores escolhidos à mão não têm ponte: neles o launcher se minimiza após 3 segundos.
+ícone e o lugar do launcher na barra de tarefas. Azahar e emuladores escolhidos à mão não têm ponte: neles o launcher se minimiza após 3 segundos.
 Com um jogo aberto, o launcher não reage a teclado, controle nem mouse.
 
 **Tela cheia** é uma só: a do launcher e a dos jogos andam juntas, e F11 alterna nos dois. Com o menu de pausa aberto, Alt+Tab esconde o menu junto com o jogo.
@@ -109,6 +110,7 @@ Programas de código aberto (MIT) que montam o jogo no PC a partir da cópia da 
 | Let's Go, Pikachu!/Eevee! | `WeslieDE/AnotherLetsGoRecomp` | 1.0.0, 1.0.2 |
 | Legends: Arceus | `MrWifi1143/PLA-Recomp` | 1.1.1 |
 | Sword, Shield | `raulzrrs/swsh-recomp` | 1.3.2 |
+| Brilliant Diamond | `u2-bot/uDPRE` (convertido, não recompilado) | 1.3.0 |
 
 - **Cópia aceita:** `.nup`, ou a pasta extraída (`exefs` e `romfs`, com a atualização aplicada) dentro de `Roms/`. As duas já estão abertas, sem chaves.
   `.xci` e `.nsp` são cifrados: o launcher pede outra cópia ou usa o emulador escolhido. Cópia de outro jogo ou versão é recusada na hora.
@@ -146,9 +148,15 @@ Programas de código aberto (MIT) que montam o jogo no PC a partir da cópia da 
   repetir abrindo o `lasrecomp.exe` direto.
 - **Avaliados e deixados de fora:** `raulzrrs/letsgo-recomp`, `voerasdotcom/swsh-recomp`, `itskimo/LodeStar-Recomp`, `gabrielsem16-bot/PokeZ-ARecomp`
   (cópia parada) e Tera Recomp (exige chaves e firmware).
-- **Brilliant Diamond e Shining Pearl (em estudo, 26/12/2026):** nenhum motor que já temos serve, porque cada um é feito para os endereços do próprio jogo.
-  Existe um dedicado, `Veemyu/strahlender-xnu` (MIT, Windows, prefere a 1.3.0). O instalador dele pede `.xci` e chaves, mas a montagem só precisa de `exefs`
-  e `romfs`, que o nosso `.nup` já traz abertos. Falta montar e testar. Problemas conhecidos lá: queda no Grand Underground e travadas ao trocar de cena.
+- **Brilliant Diamond (integrado em 27/12/2026; aberto com uma cópia do save do autor, chegou ao mapa em Canalave City):** `u2-bot/uDPRE` (MIT, 0.5.15), programa pronto feito em Unity, que só converte os
+  arquivos da cópia 1.3.0 (cerca de 7 GB; 15 minutos no HD do autor). Código em `electron/converted.cjs`; em `recomp.cjs`, `converted: true`.
+  - Abre o `Dpr.exe` direto, e não o `uDPRE.exe`: é este que se atualiza sozinho pela internet. O jogo pronto e a marca de preparo ficam na pasta do motor.
+  - **Save:** o programa só grava em `%USERPROFILE%/AppData/LocalLow/DefaultCompany/Dpr/nn/save/…`, sem opção de trocar. O launcher copia de e para
+    `saves/brilliant-diamond.sav`; vale o mais novo, e o substituído vai para `saves/backups/launcher`. Por isso `testa-jogo.mjs` se recusa a abri-lo.
+  - **Falta:** menu de pausa do launcher (a ponte pela SDL não serve; por ora vale o menu do jogo) e tradução de fã em PT-BR (`Igorhls/uDPR-tradu-o`, feita para o uDPR).
+  - Relato aberto no projeto: o jogo congela na Rota 207 depois de vencer um treinador.
+  - Plano B: `Veemyu/strahlender-xnu`, com quedas relatadas em batalhas, trocas de cena e Grand Underground.
+  - **Shining Pearl:** o uDPRE não aceita; continua no emulador que a pessoa escolher.
 
 ## Menu de pausa único
 
@@ -197,8 +205,15 @@ abre do início. "Abrir do início" fica abaixo de Continuar. Vale para GB, GBC,
 - **Let's Go:** a equipe são casas das caixas, e o Bank recusa mexer nela (`PARTY_SHARED`). **Insígnias** no Switch: só Sword e Shield.
 - Ícones dos Pokémon: os 1025, comuns e brilhantes, no estilo do Pokémon HOME e do Scarlet/Violet, em `Assets/_standard/icones-home` (decisão do autor em 26/12/2026; antes eram pixel art). Mais 350 formas (regionais, Unown, Vivillon, Rotom, bonés do Pikachu, megas…), listadas em `src/domain/formIcons.json`: o leitor de saves informa a forma (`Reader.Form`) e `iconName` escolhe o arquivo; sem desenho, vale o da espécie. Faltam na fonte: tipos do Silvally, padrões de Scatterbug e Spewpa, versão rara de Sinistea e Polteageist, Dudunsparce de três segmentos. A Pokédex mostra só a forma comum. Itens seguem em pixel art: `pokesprite-images` (MIT) e, o que ele não tem, `Assets/_standard/icones-itens`, por `scripts/pixel-icons.mjs`. Item sem figura mostra um saquinho. As frutas Hyper da DLC do Legends: Z-A têm mesmo as cores opostas às das comuns (a Hyper Sitrus é azul): não "corrigir".
 
+- **Fichas da Pokédex:** `electron/guide.cjs` guarda as de cada jogo com save (na memória e em `%APPDATA%/pokemon-collection-launcher/pokedex`), refeitas só
+  quando o leitor de saves muda. Categorias e descrições em `src/data/dex/` (`scripts/build-dex-texts.mjs`, dados da PokeAPI); as 715 categorias em português
+  foram traduzidas aqui (`genus-pt.json`), e as descrições ficam em inglês, porque os jogos não têm versão em português. Fraquezas em `src/domain/typeChart.ts`.
+- **Controles do Bank:** teclas em `BANK_KEYS` e analógico direito em `BankStick` (`src/domain/input.ts`). Na caixa corrida do Let's Go, para cima e para baixo rola.
+
 ## Visual e som
 
+- **Estilo de cada jogo:** 13 desenhos em `src/skins.css`, um por família (`skinOf`, em `theme.ts`), feitos só com CSS, sem imagens dos jogos. Quem envolve a tela
+  usa `{...themed(jogo)}`. Liga e desliga em Configurações → Tela e controle (`gameLook`). Letra de pixel: Jersey 15 (OFL), só em GB, GBC e GBA.
 - **Cores por jogo** em `src/domain/theme.ts` (um teste confere se os textos são legíveis). **Peças comuns** em `src/ui.css`, `ui.tsx`, `MenuView.tsx`, `MonCard.tsx`.
 - **Tamanhos** em `rem`, que acompanha a tela vezes o tamanho escolhido (60% a 160%; o 100% de hoje é o antigo 80%). `src/domain/fit.ts` marca as janelas apertadas.
 - **Analógico direito** (`src/domain/scroll.ts`): rola a lista ganhando velocidade, e a seleção vai junto, na mesma altura da tela. Lista nova: `useList`.
@@ -238,14 +253,16 @@ Segundo os autores dos programas, Shield nunca foi testado, ninguém terminou Sw
 
 ## O que falta
 
-1. Brilliant Diamond: montar com o Strahlender a partir do `.nup` e, se rodar bem, integrar ao launcher (ver "Avaliados", em Switch).
-2. Switch: abrir o Arceus, depois os outros, conferindo menu e configurações.
-3. Testar o menu de pausa com o controle físico, principalmente o X como START no Emerald e no FireRed.
-4. Testar em batalha as trapaças ainda sem teste, e as da 2ª geração.
-5. Barra de progresso na abertura dos jogos de Switch, para quem só tem HD (proposta, sem aprovação do autor).
-6. Com o card na tela, não há atalho para trocar o save (só em Configurações → Meus jogos).
-7. A linha do tempo tem anos repetidos (dois "2004").
-8. Revisar datas, sinopses e créditos do catálogo (marcados como não verificados).
+1. Brilliant Diamond: jogar pelo launcher e conferir gravação, tela cheia e controle, e o preparo do zero a partir do `.nup`; depois, o menu de pausa (ver o fim de "Switch").
+2. Editor de Pokémon no Bank, com trapaças ligadas: escolher entre as três prévias de `Ideias de Menus/Editor de Pokémon`.
+3. Trocar o Azahar (Sun e Moon): o FullDex 1.9.3 ainda não tem os dois; o autor dele anotou para uma versão futura (issue 285). Falta também uma ROM para testar.
+4. Switch: abrir o Arceus, depois os outros, conferindo menu e configurações.
+5. Testar o menu de pausa com o controle físico, principalmente o X como START no Emerald e no FireRed.
+6. Testar em batalha as trapaças ainda sem teste, e as da 2ª geração.
+7. Barra de progresso na abertura dos jogos de Switch, para quem só tem HD (proposta, sem aprovação do autor).
+8. Com o card na tela, não há atalho para trocar o save (só em Configurações → Meus jogos).
+9. A linha do tempo tem anos repetidos (dois "2004").
+10. Revisar datas, sinopses e créditos do catálogo (marcados como não verificados).
 
 **Pedidos do `Ideia.txt` ainda abertos**
 

@@ -32,6 +32,7 @@ link('node_modules');
 link('Roms');
 const engine = 'engines/fulldex';
 const switchGame = recomp.GAMES[gameId];
+if (switchGame?.converted) { console.error('Este jogo grava o save no perfil do Windows, fora da pasta de trabalho: abri-lo aqui usaria o da pessoa. Teste não feito.'); process.exit(2); }
 const titles = path.join(root, engine, 'pokemon-ds-wide', '3ds');
 if (!switchGame && !fs.existsSync(path.join(app, engine))) fs.cpSync(path.join(root, engine), path.join(app, engine), { recursive: true, filter: file => (path.dirname(file) !== titles || path.basename(file) === 'program') && path.basename(file) !== 'ffmusic' });
 const title = TITLES[gameId];

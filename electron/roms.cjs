@@ -28,6 +28,7 @@ const SWITCH_TITLES = {
   '0100a3d008c5c000': 'scarlet', '01008f6008c5e000': 'violet', '0100f43008c44000': 'legends-za',
   '010003f003a34000': 'lets-go-pikachu', '0100187003a36000': 'lets-go-eevee', '01001f5010dfa000': 'legends-arceus',
   '0100abf008968000': 'sword', '01008db008c2c000': 'shield',
+  '0100000011d90000': 'brilliant-diamond',
 };
 const titleText = title => title.toString(16).padStart(16, '0');
 /** ID de um jogo de Switch, com 16 dígitos. */
@@ -40,6 +41,7 @@ const SWITCH_BUILDS = {
   '0a3f0d21e67dad80': 'lets-go-eevee', '5831ec64d6b696fd': 'lets-go-eevee', // 1.0.0 e 1.0.2
   'aee8f150dda1b5a8': 'legends-arceus', // 1.1.1
   'a3b75bcd3311385a': 'sword', // 1.3.2
+  '94ceae325c205c4b': 'brilliant-diamond', // 1.3.0
 };
 // Versão que o programa não conhece, mas com o código nos mesmos endereços de uma que ele conhece: abre com o ID dela.
 const SAME_ADDRESSES = { 'bce5d5393b5aa3a8': 'b1f12fd919eae86a' }; // Z-A 2.0.1 -> 2.0.2

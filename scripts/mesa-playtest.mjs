@@ -37,10 +37,10 @@ const documents = {
   'amarelo.gbc': 'Roms/Pokemon - Yellow Version (UE) [C][!].gbc',
   'esmeralda.gba': 'Roms/Pokémon Emerald.gba',
   'fogo.gba': 'Roms/Pokémon Fire Red.gba',
-  'meu save do amarelo.dat': 'saves-exemplos/Pokémon_Yellow/YELLOW/sav.dat',
-  'save silver.dat': 'saves-exemplos/Pokémon_Silver/SILVER/sav.dat',
-  'Pokemon Emerald.sav': 'saves-exemplos/Pokémon_Emerald/Pokemon Emerald.sav',
-  'Pokemon FireRed.sav': 'saves-exemplos/Pokémon_Fire_Red/Pokemon FireRed.sav',
+  'meu save do amarelo.dat': 'saves/Pokemon - Yellow Version (UE) [C][!].sav',
+  'save silver.dat': 'saves/silver.sav',
+  'Pokemon Emerald.sav': 'saves/emerald.sav',
+  'Pokemon FireRed.sav': 'saves/firered.sav',
 };
 for (const [name, source] of Object.entries(documents)) if (fs.existsSync(path.join(root, source))) fs.copyFileSync(path.join(root, source), path.join(S, 'documentos', name));
 fs.writeFileSync(path.join(S, 'documentos', 'notas.txt'), 'lista de compras');

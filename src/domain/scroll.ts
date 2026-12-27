@@ -8,7 +8,8 @@ const FOLLOW_MS = 50;
 
 /** Quanto rolar, em pixels, com o analógico direito nesta posição. held: há quantos ms ele está para o mesmo lado. */
 export function stickScroll(pads: readonly PadSnapshot[], height: number, elapsed: number, held = 0): number {
-  const tilt = pads.map(pad => pad.axes[3] ?? 0).find(value => Math.abs(value) > DEAD);
+  // Inclinado mais para o lado do que para cima ou para baixo não rola.
+  const tilt = pads.filter(pad => Math.abs(pad.axes[3] ?? 0) >= Math.abs(pad.axes[2] ?? 0)).map(pad => pad.axes[3] ?? 0).find(value => Math.abs(value) > DEAD);
   if (tilt === undefined) return 0;
   const speed = SPEED * Math.min(FASTEST, 1 + GROWTH * held / 1000);
   return Math.sign(tilt) * ((Math.abs(tilt) - DEAD) / (1 - DEAD)) ** 2 * speed * height * elapsed / 1000;
@@ -18,7 +19,7 @@ const scrolls = (element: Element) => element.scrollHeight > element.clientHeigh
 
 /** A lista que a roda do mouse moveria: a do item escolhido ou, se ela couber inteira, a maior da tela da frente. */
 function target(): Element | null {
-  const front = [...document.querySelectorAll('[role="dialog"], .menu')].at(-1) ?? document.body;
+  const front = [...document.querySelectorAll('[role="dialog"], .menu')].at(-1) ?? document.querySelector('.bank-side.is-current') ?? document.body;
   for (let element = [...front.querySelectorAll('.is-active')].at(-1)?.parentElement; element && element !== document.body; element = element.parentElement) if (scrolls(element)) return element;
   const area = (element: Element) => element.clientWidth * element.clientHeight;
   return [...front.querySelectorAll('*')].filter(element => element.clientHeight > 0 && scrolls(element)).sort((one, other) => area(other) - area(one))[0] ?? null;
