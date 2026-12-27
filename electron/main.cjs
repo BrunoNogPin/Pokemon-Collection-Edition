@@ -7,7 +7,7 @@ const { engineExecutable, listEngines, installEngine } = require('./engines.cjs'
 const { availableRoms, fileProblem, planLaunch, unprepared, gameIds } = require('./launch.cjs');
 const { applyPlugAndPlay, applyGbaSettings, adoptGbaSave, adoptDsSave, lendFollowers } = require('./fulldex-config.cjs');
 const { registerPlayerScheme, servePlayer, registerPlayerChannels, openPlayer } = require('./player.cjs');
-const { readCards, readBoxes, readDex, readGuide, keepGuideIn, warmGuide, movePokemon, importSave } = require('./trainers.cjs');
+const { readCards, readBoxes, warmBoxes, readDex, readGuide, keepGuideIn, warmGuide, movePokemon, importSave } = require('./trainers.cjs');
 const n3ds = require('./n3ds.cjs');
 const { isPreparing } = require('./prepare.cjs');
 const recomp = require('./recomp.cjs');
@@ -173,6 +173,7 @@ keepGuideIn(path.join(app.getPath('userData'), 'pokedex'));
 handle('launcher:trainers', async (_window, request) => {
   const cards = await readCards(root, request);
   void warmGuide(request?.language, Object.keys(cards));
+  if (!running) void warmBoxes(root, request, Object.keys(cards));
   return cards;
 });
 handle('launcher:boxes', (_window, request) => readBoxes(root, request));
@@ -280,7 +281,7 @@ handle('launcher:launch-game', async (window, request) => {
   const openMenu = async (engine, extra) => {
     if (!plan.save) return;
     const title = catalog.flatMap(group => group.games).find(game => game.id === request.gameId)?.title ?? '';
-    try { overlay = await openOverlay(root, { gameId: request.gameId, engine, rom: plan.rom, save: plan.save, saves: plan.saves, ...extra }, { language: request.language, title, keep, cheats: request.cheats === true, padLayout: request.padLayout, uiSize: request.uiSize, gameLook: request.gameLook, onReady: leave, onLeaving: comeBack, isFullscreen, onFullscreen: setFullscreen }); }
+    try { overlay = await openOverlay(root, { gameId: request.gameId, engine, rom: plan.rom, save: plan.save, saves: plan.saves, ...extra }, { language: request.language, title, keep, cheats: request.cheats === true, padLayout: request.padLayout, uiSize: request.uiSize, look: request.look, onReady: leave, onLeaving: comeBack, isFullscreen, onFullscreen: setFullscreen }); }
     catch (error) { console.error('[menu]', error); }
   };
   try {

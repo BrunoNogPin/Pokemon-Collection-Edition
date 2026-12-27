@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { moveGroup, moveVersion, type Selection } from './domain/catalog';
 import { loadSavedState, loadSettings, saveSettings, saveState, type SavedState } from './domain/storage';
 import { BankStick, connectedPads, keyboardCommand, padFamily, PadReader, scaleShortcut, setPadLayout, RETURN_MS, type Command, type Device } from './domain/input';
@@ -48,7 +48,7 @@ export default function App() {
   ))), []);
 
   useEffect(() => applyScale(settings.uiSize), [settings.uiSize]);
-  useLayoutEffect(() => applyLook(settings.gameLook), [settings.gameLook]);
+  useMemo(() => applyLook(settings.look), [settings.look]); // antes de desenhar as telas, que já saem com ele
   setPadLayout(settings.padLayout); // antes de desenhar: os nomes dos botões dependem dele
 
   // Com um jogo aberto o launcher fica parado em segundo plano: nada aqui reage a teclado, mouse ou controle.
@@ -217,11 +217,10 @@ export default function App() {
     const poll = () => {
       // Com o jogo aberto a janela perde o foco; o controle é só do jogo.
       const pads = document.hasFocus() ? connectedPads() : [];
-      // No Bank o analógico direito troca de jogo e de caixa; só a do Let's Go, que é uma só, rola.
-      const rolling = !inBank.current || document.querySelector('.bank-side.is-current [data-long]') !== null;
-      scroll(rolling ? pads : [], performance.now());
+      // No Bank o analógico direito troca de jogo e de caixa; nas outras telas, rola a lista.
+      scroll(inBank.current ? [] : pads, performance.now());
       const { commands, used } = reader.current.update(pads, performance.now());
-      const turn = inBank.current ? stick.update(pads, performance.now(), !rolling) : undefined;
+      const turn = inBank.current ? stick.update(pads, performance.now()) : undefined;
       if (turn) { commands.push(turn); setDevice(padFamily(pads[0].id)); }
       if (used) setDevice(used);
       if (intro.current) {

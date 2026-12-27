@@ -157,9 +157,9 @@ test('Bank: WASD e analógico direito trocam jogo e caixa; C abre as opções e 
   const left = page.getByTestId('bank-0');
   const name = left.locator('[data-row="game"] strong');
   await expect(name).toHaveText('Pokémon Emerald');
-  await page.keyboard.press('d');
+  await page.keyboard.press('s');
   await expect(name).toHaveText('Pokémon FireRed');
-  await page.keyboard.press('a');
+  await page.keyboard.press('w');
   await expect(name).toHaveText('Pokémon Emerald');
   // Um toque no analógico vale um passo.
   const flick = async (axis: number, value: number) => {
@@ -168,15 +168,15 @@ test('Bank: WASD e analógico direito trocam jogo e caixa; C abre as opções e 
       await page.waitForTimeout(80);
     }
   };
-  await flick(2, 1);
-  await expect(name).toHaveText('Pokémon FireRed');
-  await flick(2, -1);
-  await expect(name).toHaveText('Pokémon Emerald');
   await flick(3, 1);
-  await expect(left).toContainText('BOX2');
+  await expect(name).toHaveText('Pokémon FireRed');
   await flick(3, -1);
+  await expect(name).toHaveText('Pokémon Emerald');
+  await flick(2, 1);
+  await expect(left).toContainText('BOX2');
+  await flick(2, -1);
   await expect(left).toContainText('BOX1');
-  await page.keyboard.press('d'); // o FireRed tem Pokémon na caixa
+  await page.keyboard.press('s'); // o FireRed tem Pokémon na caixa
   await expect(page.locator('[data-slot="0:grid:0"]')).toHaveAttribute('aria-label', 'Pikachu 30');
   await page.keyboard.press('c');
   await expect(page.getByRole('menu')).toBeVisible();
@@ -225,7 +225,7 @@ test('arrasta com o mouse, marca vários e troca de caixa', async ({ page }) => 
   await expect(page.getByRole('menu')).toBeHidden();
   await expect(page.getByRole('status')).toContainText('2 marcado(s)');
   await page.keyboard.press('z');
-  await page.keyboard.press('s');
+  await page.keyboard.press('d');
   await expect(left).toContainText('BOX2');
   await page.keyboard.press('Enter');
   await expect(page.getByRole('status')).toContainText('2 Pokémon agora estão em');
@@ -305,7 +305,7 @@ test('mapa: viaja, visita um lugar, lembra dele e abre o jogo certo', async ({ p
   await expect(page.getByTestId('details')).toContainText('Pokémon FireRed');
 });
 
-test('caixa corrida do Let’s Go: rola inteira, e a seleção acompanha o analógico direito', async ({ page }) => {
+test('caixa corrida do Let’s Go: o analógico direito avança de página, e quem está na mão aparece por cima da equipe', async ({ page }) => {
   await page.addInitScript(() => {
     const mons = Array.from({ length: 240 }, (_, index) => ({ index, species: index % 151 + 1, name: `P${index}`, nickname: `P${index}`, level: 30, shiny: false, egg: false, item: null, trainer: 'Zé' }));
     const save = { generation: 7, trainer: 'Zé', trainerId: '000001', playTime: '1:00', money: 1, badges: null, caught: 1, seen: 1, party: mons.slice(0, 1), stored: 240, currentBox: 0, boxes: [{ name: 'Pokémon Box', size: 1000, mons }] };
@@ -330,22 +330,27 @@ test('caixa corrida do Let’s Go: rola inteira, e a seleção acompanha o anal�
   await expect(page.getByTestId('party-0').locator('.is-active')).toHaveCount(1);
   await page.keyboard.press('ArrowDown');
   await page.keyboard.press('ArrowRight');
-  await page.keyboard.press('s');
-  await page.keyboard.press('s');
+  await page.keyboard.press('d');
+  await page.keyboard.press('d');
   await expect.poll(active).toBe(61);
-  await expect(grid.locator('.is-active')).toBeInViewport({ ratio: 1 });
+  await expect(grid.locator('.is-active')).toBeInViewport({ ratio: 0.99 });
 
-  // Segurando o analógico: a seleção desce na mesma coluna, sempre à vista, cada vez mais depressa.
-  const tilt = (value: number) => page.evaluate(y => { (window as unknown as { pad: { axes: number[] } }).pad.axes[3] = y; }, value);
+  // Segurando o analógico de lado: a seleção desce na mesma coluna, sempre à vista.
+  const tilt = (value: number) => page.evaluate(y => { (window as unknown as { pad: { axes: number[] } }).pad.axes[2] = y; }, value);
   await tilt(0.8);
   await expect.poll(active).toBeGreaterThan(100);
   await tilt(0);
   const stopped = await active();
   expect(stopped % 6).toBe(1);
-  await expect(grid.locator('.is-active')).toBeInViewport({ ratio: 1 });
-  // Nas pontas, chega à primeira linha.
+  await expect(grid.locator('.is-active')).toBeInViewport({ ratio: 0.99 });
+  // Nas pontas, para na primeira casa.
   await tilt(-1);
-  await expect.poll(active).toBe(1);
+  await expect.poll(active).toBe(0);
   await tilt(0);
+  // Na primeira linha, o Pokémon na mão não pode ser cortado pela borda da caixa.
+  await page.keyboard.press('z');
+  const hand = page.locator('.bank-ghost .bank-hand');
+  await expect(hand).toBeInViewport({ ratio: 1 });
+  expect(await hand.evaluate(element => element.closest('.bank-grid'))).toBeNull();
   await page.screenshot({ path: 'test-results/caixa-corrida.png' });
 });

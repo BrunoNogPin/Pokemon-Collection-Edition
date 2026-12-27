@@ -1,6 +1,7 @@
 import type { CompanionData, DexEntry, GiveResult, WantedItem } from '../domain/bridge';
 import type { TextKey } from '../domain/i18n';
 import type { Language, PadLayout } from '../domain/settings';
+import type { Look } from '../domain/theme';
 
 export interface GameData {
   gameId: string;
@@ -8,7 +9,7 @@ export interface GameData {
   padLayout?: PadLayout;
   /** Tamanho da interface, em %. */
   uiSize?: number;
-  gameLook?: boolean;
+  look?: Look;
   fullscreen: boolean;
   extension: string;
   rom: Uint8Array<ArrayBuffer>;
@@ -43,7 +44,7 @@ export interface PlayerBridge {
 /** Motor em uso: os três do FullDex e os jogos de Switch. */
 export type EngineId = 'ds' | 'gba' | '3ds' | 'switch';
 export type OptionPage = 'graphics' | 'video' | 'gameplay' | 'controls' | 'advanced';
-export interface OverlayInfo { title: string; gameId: string; engine: EngineId; language: Language; padLayout?: PadLayout; uiSize?: number; gameLook?: boolean; cheats: boolean }
+export interface OverlayInfo { title: string; gameId: string; engine: EngineId; language: Language; padLayout?: PadLayout; uiSize?: number; look?: Look; cheats: boolean }
 export interface EngineOption {
   id: string;
   page: OptionPage;

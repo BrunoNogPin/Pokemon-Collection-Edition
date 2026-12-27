@@ -1,7 +1,8 @@
-import { themed } from '../domain/theme';
-import { useCallback, useEffect, useImperativeHandle, useRef, useState, type Ref } from 'react';
+import { applyLook, isLook, LOOKS, SKIN_NAMES, SKINS, themed, type Look } from '../domain/theme';
+import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type Ref } from 'react';
 import type { EngineInfo, TrainerCard } from '../domain/bridge';
 import { catalog } from '../domain/catalog';
+import { CHEAT_GUIDE, cheatsIn, cheatText } from '../domain/cheatGuide';
 import { cheatsAllowed, EMULATOR_SLOTS, nextCheats, nextScale, type AppSettings, type Language } from '../domain/settings';
 import { tabStep, type Command, type Device } from '../domain/input';
 import { music } from '../domain/audio';
@@ -12,9 +13,9 @@ import { CreditsList } from './CreditsScreen';
 import { MenuList, moveIndex, SectionCards, type MenuItem, type Section } from './MenuView';
 import { HintBar, keyNames, Panel, type Hint } from './ui';
 
-type SectionId = 'games' | 'screen' | 'sound' | 'language' | 'engines' | 'credits';
-/** main: a seleção está nos cartões das páginas; game: um jogo aberto a partir de Meus jogos. */
-type Page = 'main' | 'game' | Exclude<SectionId, 'credits'>;
+type SectionId = 'games' | 'cheats' | 'screen' | 'sound' | 'language' | 'engines' | 'credits';
+/** main: a seleção está nos cartões das páginas; game: um jogo aberto a partir de Meus jogos; cheatGuide: o que cada cheat faz; look: os temas. */
+type Page = 'main' | 'game' | 'cheatGuide' | 'look' | Exclude<SectionId, 'credits'>;
 
 export interface SettingsHandle { command: (command: Command) => void }
 
@@ -80,6 +81,8 @@ export function SettingsScreen({ ref, settings, cards, device, onChange, onClose
   const back = () => {
     if (page === 'main') onClose();
     else if (page === 'game') open('games', gameId);
+    else if (page === 'cheatGuide') open('cheats', 'cheat-guide');
+    else if (page === 'look') open('screen', 'look');
     else open('main');
   };
 
@@ -120,6 +123,12 @@ export function SettingsScreen({ ref, settings, cards, device, onChange, onClose
     if (file) setPaths({ emulators: { ...settings.paths.emulators, [platform]: file } });
   };
 
+  const titles = (ids: readonly string[]) => games.filter(entry => ids.includes(entry.id)).map(entry => entry.title.replace(/^Pokémon (Legends: )?/, '')).join(', ');
+  const lookName = (look: Look) => (look === 'dynamic' ? t('lookDynamic') : look === 'classic' ? t('lookClassic') : SKIN_NAMES[look]);
+  /** Na página dos temas, o que está sob a seleção aparece antes de ser escolhido. */
+  const tried = page === 'look' && isLook(selected) ? selected : settings.look;
+  useLayoutEffect(() => { applyLook(tried); return () => applyLook(settings.look); }, [tried, settings.look]);
+
   const onOff = (value: boolean) => t(value ? 'on' : 'off');
   const fullscreen = settings.graphics.screenMode !== 'windowed';
   const game = games.find(entry => entry.id === gameId);
@@ -132,9 +141,13 @@ export function SettingsScreen({ ref, settings, cards, device, onChange, onClose
     if (mixed) ownCheats.current = settings.cheats;
     set({ cheats: nextCheats(mixed ? 'mixed' : cheating > 0 ? 'on' : 'off', ownCheats.current, step) });
   };
-  const cheatsForGame = () => set({ cheats: { ...settings.cheats, games: { ...settings.cheats.games, [gameId]: !cheatsAllowed(settings, gameId) } } });
+  const cheatsForGame = (id: string) => set({ cheats: { ...settings.cheats, games: { ...settings.cheats.games, [id]: !cheatsAllowed(settings, id) } } });
+  const cheatName = (id: string) => { const key = `cheat_${id}`; return isTextKey(key) ? t(key) : id; };
 
-  const found = [...games].filter(entry => roms[entry.id]);
+  const found = games.filter(entry => roms[entry.id]);
+  const configured = found.filter(entry => !unprepared.includes(entry.id));
+  // Os que já têm arquivo e só precisam do preparo vêm antes dos que nem arquivo têm.
+  const waiting = [...found.filter(entry => unprepared.includes(entry.id)), ...games.filter(entry => !roms[entry.id])];
   const gameItem = (entry: (typeof games)[number]): MenuItem => ({
     id: entry.id, image: gameArt(entry.id).logo, label: entry.title,
     value: roms[entry.id] ? `${unprepared.includes(entry.id) ? t('needsSetup') : `✔ ${t('ready')}`} · ${cards?.[entry.id] ? t('withSave', { trainer: cards[entry.id].trainer }) : t('withoutSave')}` : t('chooseFile'),
@@ -142,24 +155,31 @@ export function SettingsScreen({ ref, settings, cards, device, onChange, onClose
   });
   const pages: Record<Exclude<Page, 'main'>, () => MenuItem[]> = {
     games: () => [
-      ...found.map(gameItem),
-      { id: 'roms-folder', group: true, icon: 'load', label: t('openRomsFolder'), disabled: !bridge, confirm: () => void bridge?.openRomsFolder() },
+      { id: 'roms-folder', icon: 'load', label: t('openRomsFolder'), disabled: !bridge, confirm: () => void bridge?.openRomsFolder() },
       { id: 'roms-dir', icon: 'settings', label: t('romsDir'), value: settings.paths.romsDir || t('none'), disabled: !bridge, confirm: () => void pickFolder('romsDir') },
       ...(settings.paths.romsDir ? [{ id: 'roms-dir-clear', label: t('romsDirClear'), confirm: () => { setPaths({ romsDir: '' }); setSelected('roms-dir'); } }] : []),
       { id: 'saves-dir', icon: 'save', label: t('savesDir'), value: customSaves ? settings.paths.savesDir : t('savesPlaceholder'), disabled: !bridge, confirm: () => void pickFolder('savesDir') },
       ...(customSaves ? [{ id: 'saves-dir-clear', label: t('savesDirClear'), confirm: () => { setPaths({ savesDir: 'saves' }); setSelected('saves-dir'); } }] : []),
-      { id: 'cheats-all', icon: 'cheats', label: t('cheatsAll'), value: mixed ? t('cheatsMixed', { count: cheating }) : onOff(cheating > 0), change: cheatsForAll },
-      ...games.filter(entry => !roms[entry.id]).map((entry, index) => ({ ...gameItem(entry), group: index === 0 })),
+      { id: 'cheats-page', icon: 'cheats', label: t('cheats'), value: `${mixed ? t('cheatsMixed', { count: cheating }) : onOff(cheating > 0)} ›`, confirm: () => enter('cheats') },
+      ...[waiting, configured].flatMap(list => list.map((entry, index) => ({ ...gameItem(entry), group: index === 0 }))),
     ],
+    cheats: () => [
+      { id: 'cheats-all', icon: 'cheats', label: t('cheatsAll'), value: mixed ? t('cheatsMixed', { count: cheating }) : onOff(cheating > 0), change: cheatsForAll },
+      { id: 'cheat-guide', icon: 'dex', label: t('cheatGuide'), value: `${CHEAT_GUIDE.length} ›`, confirm: () => open('cheatGuide') },
+      ...[found, games.filter(entry => !roms[entry.id])].flatMap(list => list.map((entry, index): MenuItem => ({
+        id: entry.id, group: index === 0, image: gameArt(entry.id).logo, label: entry.title, value: onOff(cheatsAllowed(settings, entry.id)), change: () => cheatsForGame(entry.id),
+      }))),
+    ],
+    cheatGuide: () => CHEAT_GUIDE.map((cheat): MenuItem => ({ id: cheat.id, label: cheatName(cheat.id), value: cheat.games.length === games.length ? t('cheatEveryGame') : t('cheatGames', { count: cheat.games.length }) })),
     game: () => [
       { id: 'rom', label: t('chooseRom'), value: roms[gameId] ? fileName(roms[gameId]) : t('noRom'), disabled: !bridge, confirm: () => void pickRom() },
       ...(settings.paths.roms[gameId] ? [{ id: 'remove', label: t('removeRom'), confirm: removeRom }] : []),
       { id: 'import', label: t('importSave'), value: cards?.[gameId] ? t('withSave', { trainer: cards[gameId].trainer }) : t('withoutSave'), disabled: !bridge, confirm: () => void importSave() },
-      { id: 'cheats', label: t('cheatsGame'), value: onOff(cheatsAllowed(settings, gameId)), change: cheatsForGame },
+      { id: 'cheats', label: t('cheatsGame'), value: onOff(cheatsAllowed(settings, gameId)), change: () => cheatsForGame(gameId) },
     ],
     screen: () => [
       { id: 'quick-resume', label: t('quickResume'), value: onOff(settings.quickResume), change: () => onChange({ ...settings, quickResume: !settings.quickResume }) },
-      { id: 'game-look', label: t('gameLook'), value: t(settings.gameLook ? 'gameLookOn' : 'gameLookOff'), change: () => onChange({ ...settings, gameLook: !settings.gameLook }) },
+      { id: 'look', label: t('look'), value: `${lookName(settings.look)} ›`, confirm: () => open('look', settings.look) },
       { id: 'ui-scale', label: t('uiScale'), value: `${settings.uiSize}%`, change: step => onChange({ ...settings, uiSize: nextScale(settings.uiSize, step) }) },
       { id: 'pad-layout', label: t('padLayout'), value: t(settings.padLayout === 'nintendo' ? 'padNintendo' : 'padStandard'), change: () => onChange({ ...settings, padLayout: settings.padLayout === 'nintendo' ? 'standard' : 'nintendo' }) },
       { id: 'mode', label: t('fullscreen'), value: onOff(fullscreen), change: () => setGraphics({ screenMode: fullscreen ? 'windowed' : 'fullscreen' }) },
@@ -168,6 +188,9 @@ export function SettingsScreen({ ref, settings, cards, device, onChange, onClose
         change: step => setGraphics({ resolution: RESOLUTIONS[(RESOLUTIONS.indexOf(settings.graphics.resolution) + step + RESOLUTIONS.length) % RESOLUTIONS.length] }),
       },
     ],
+    look: () => LOOKS.map((look): MenuItem => ({
+      id: look, group: look === LOOKS[2], label: lookName(look), value: look === settings.look ? '✔' : undefined, confirm: () => set({ look }),
+    })),
     sound: () => [
       { id: 'effects', label: t('effects'), value: onOff(settings.audio.effects), change: () => setAudio({ effects: !settings.audio.effects }) },
       { id: 'music', label: t('music'), value: onOff(settings.audio.music), change: () => setAudio({ music: !settings.audio.music }) },
@@ -201,13 +224,14 @@ export function SettingsScreen({ ref, settings, cards, device, onChange, onClose
   };
   const sections: Section<SectionId>[] = [
     { id: 'games', icon: 'games', label: t('myGames'), hint: found.length ? t('gamesFound', { count: found.filter(entry => !unprepared.includes(entry.id)).length }) : t('chooseFile') },
+    { id: 'cheats', icon: 'cheats', label: t('cheats'), hint: mixed ? t('cheatsMixed', { count: cheating }) : onOff(cheating > 0) },
     { id: 'screen', icon: 'screen', label: t('screen'), hint: t('screenHint') },
     { id: 'sound', icon: 'sound', label: t('sound'), hint: t('soundHint') },
     { id: 'language', icon: 'language', label: t('language'), hint: LANGUAGES[settings.language] },
     { id: 'engines', icon: 'engine', label: t('engines'), hint: t('enginesHint') },
     { id: 'credits', icon: 'credits', label: t('credits'), hint: t('creditsHint') },
   ];
-  const shown = page === 'game' ? 'game' : section;
+  const shown = page === 'game' || page === 'cheatGuide' || page === 'look' ? page : section;
   const items = shown === 'credits' ? [] : pages[shown]();
   // Guarda o item, não a posição: a lista muda de ordem quando um jogo é encontrado.
   const index = Math.max(0, items.findIndex(item => item.id === selected));
@@ -245,10 +269,16 @@ export function SettingsScreen({ ref, settings, cards, device, onChange, onClose
     },
   }));
 
-  const notes: Partial<Record<SectionId | 'game', string>> = {
-    games: t(selected === 'cheats-all' ? 'cheatsAllNote' : found.length ? 'settingsGame' : 'romsNote'),
+  const about = items[index]?.id ?? '';
+  const inGame = games.find(entry => entry.id === about);
+  const guided = CHEAT_GUIDE.find(cheat => cheat.id === about);
+  const notes: Partial<Record<SectionId | 'game' | 'cheatGuide' | 'look', string>> = {
+    games: t(found.length ? 'settingsGame' : 'romsNote'),
+    cheats: inGame ? t('cheatsInGame', { list: cheatsIn(inGame.id).map(cheatName).join(', ') }) : t('cheatsAllNote'),
+    cheatGuide: guided && `${cheatText(guided.id, settings.language)}${guided.games.length === games.length ? '' : ` ${t('cheatWhere', { games: titles(guided.games) })}`}`,
     game: t(selected === 'cheats' ? 'cheatsGameNote' : 'gameNote'),
-    screen: page === 'screen' && selected === 'game-look' ? t('gameLookNote') : page === 'screen' && selected === 'pad-layout' ? t(settings.padLayout === 'nintendo' ? 'padNintendoNote' : 'padStandardNote') : undefined,
+    look: t(tried === 'dynamic' ? 'lookDynamicNote' : tried === 'classic' ? 'lookClassicNote' : 'lookFixedNote', { games: tried === 'dynamic' || tried === 'classic' ? '' : titles(SKINS[tried]) }),
+    screen: page === 'screen' && selected === 'look' ? t('lookNote') : page === 'screen' && selected === 'pad-layout' ? t(settings.padLayout === 'nintendo' ? 'padNintendoNote' : 'padStandardNote') : undefined,
     sound: t('musicNote', { count: tracks }),
     engines: t(bridge ? 'enginesNote' : 'desktopAvailable'),
   };
@@ -258,7 +288,7 @@ export function SettingsScreen({ ref, settings, cards, device, onChange, onClose
     { keys: keyNames(device, [1], ['Esc']), label: t(page === 'main' ? 'close' : 'back'), onClick: back },
   ];
   return (
-    <section className="menu" {...themed()} data-testid="settings" data-page={page}>
+    <section className="menu" {...themed(undefined, tried)} data-testid="settings" data-page={page}>
       <div className="menu-side">
         <h2 className="side-title">{t('settings')}</h2>
         <SectionCards sections={sections} open={section} focused={page === 'main'} onOpen={enter} />
@@ -266,7 +296,7 @@ export function SettingsScreen({ ref, settings, cards, device, onChange, onClose
       <div className="menu-content">
         {shown === 'credits' ? <Panel title={t('credits')}><CreditsList /></Panel> : (
           <MenuList
-            title={page === 'game' ? game?.title ?? '' : sections.find(item => item.id === section)?.label ?? ''}
+            title={page === 'game' ? game?.title ?? '' : page === 'look' ? t('look') : page === 'cheatGuide' ? t('cheatGuide') : sections.find(item => item.id === section)?.label ?? ''}
             aside={page === 'game' ? game?.platform : undefined}
             note={notes[shown]}
             status={status}

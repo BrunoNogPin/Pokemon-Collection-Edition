@@ -25,7 +25,7 @@ export const THEMES: Record<string, readonly [panel: string, pick: string, curso
 };
 
 /** Famílias de telas (skins.css): o desenho dos painéis de cada geração. */
-const SKINS: Record<string, readonly string[]> = {
+export const SKINS = {
   gb: ['red', 'green', 'blue'],
   gbc: ['yellow', 'gold', 'silver', 'crystal'],
   gba: ['ruby', 'sapphire', 'emerald', 'firered', 'leafgreen'],
@@ -39,16 +39,34 @@ const SKINS: Record<string, readonly string[]> = {
   arceus: ['legends-arceus'],
   gen9: ['scarlet', 'violet'],
   za: ['legends-za'],
-};
-const DARK = new Set(['ds5', 'gen9', 'za']);
-export const skinOf = (gameId = 'launcher') => Object.keys(SKINS).find(skin => SKINS[skin].includes(gameId)) ?? 'home';
+} as const satisfies Record<string, readonly string[]>;
+export type Skin = keyof typeof SKINS;
+const isSkin = (value: unknown): value is Skin => typeof value === 'string' && Object.hasOwn(SKINS, value);
+/** Tema escolhido: o que muda com o jogo, o clássico do launcher ou o desenho de uma geração, com as cores de cada jogo. */
+export type Look = 'dynamic' | 'classic' | Skin;
+export const LOOKS: readonly Look[] = ['dynamic', 'classic', ...Object.keys(SKINS) as Skin[]];
+export const isLook = (value: unknown): value is Look => value === 'dynamic' || value === 'classic' || isSkin(value);
+
+const DARK = new Set<string>(['ds5', 'gen9', 'za']);
+export const skinOf = (gameId = 'launcher') => (Object.keys(SKINS) as Skin[]).find(skin => (SKINS[skin] as readonly string[]).includes(gameId)) ?? 'home';
+
+let current: Look = 'dynamic';
 
 /** Cores e desenho de um jogo, para o elemento que envolve a tela dele; sem jogo, os do launcher. */
-export function themed(gameId = 'launcher') {
+export function themed(gameId = 'launcher', look = current) {
   const [panel, pick, cursor] = THEMES[gameId] ?? THEMES.launcher;
-  const skin = skinOf(gameId);
+  const skin = isSkin(look) ? look : skinOf(gameId);
   return { style: { '--panel': panel, '--pick': pick, '--cursor': cursor } as CSSProperties, 'data-skin': skin, 'data-tone': DARK.has(skin) ? 'dark' : 'light' };
 }
 
-/** Liga ou desliga o estilo dos jogos na página toda. */
-export const applyLook = (gameLook = true) => { document.documentElement.dataset.look = gameLook ? 'games' : 'classic'; };
+/** Tema da página toda; vale para o que for desenhado depois. */
+export function applyLook(look: Look = 'dynamic') {
+  current = look;
+  document.documentElement.dataset.look = look === 'classic' ? 'classic' : 'games';
+}
+
+/** Nomes dos temas fixos, iguais em todos os idiomas. */
+export const SKIN_NAMES: Record<Skin, string> = {
+  gb: 'Game Boy', gbc: 'Game Boy Color', gba: 'Game Boy Advance', ds4: 'Sinnoh · Johto', ds5: 'Unova', ctr6: 'Kalos · Hoenn (3DS)', gen7: 'Alola',
+  letsgo: 'Let’s Go', gen8: 'Galar', bdsp: 'Brilliant Diamond · Shining Pearl', arceus: 'Legends: Arceus', gen9: 'Paldea', za: 'Legends: Z-A',
+};

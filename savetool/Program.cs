@@ -1,36 +1,48 @@
 // Lê saves (card, campeões, caixas), move e adapta Pokémon, cuida das caixas do launcher e monta a Pokédex.
-// Um pedido JSON na entrada, uma resposta JSON na saída.
+// Um pedido JSON na entrada, uma resposta JSON na saída; com --serve, um por linha.
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using PKHeX.Core;
 
 Console.InputEncoding = Console.OutputEncoding = new UTF8Encoding(false);
-object response;
-try
+if (args is ["--serve"])
 {
-    var request = JsonSerializer.Deserialize(Console.In.ReadToEnd(), Json.Default.Request)!;
-    if (Array.IndexOf(["en", "ja", "es"], request.Language) >= 0) GameInfo.CurrentLanguage = request.Language!;
-    GameInfo.Strings = GameInfo.GetStrings(GameInfo.CurrentLanguage);
-    // Primeiro o caminho dos jogos oficiais; o que eles não permitem passa pelo Adapter.
-    EntityConverter.AllowIncompatibleConversion = EntityCompatibilitySetting.DisallowIncompatible;
-    response = request.Command switch
+    // Um pedido por linha, até o launcher fechar: abrir o programa a cada pedido custa mais do que atendê-lo.
+    while (Console.In.ReadLine() is { } line) { Console.Out.Write(Answer(line) + "\n"); Console.Out.Flush(); }
+    return;
+}
+Console.Out.Write(Answer(Console.In.ReadToEnd()));
+
+static string Answer(string text)
+{
+    object response;
+    try
     {
-        "read" => (request.Files ?? []).Select(file => Reader.Read(file, request.Boxes)).ToArray(),
-        "move" => Mover.Move(request.From ?? [], request.To!, request.Confirmed),
-        "dex" => Dex.Overview(request.Files ?? [], request.Bank),
-        "guide" => Dex.Guide(request.Versions ?? [], request.Species),
-        "companion" => Companion.Read(request.Files![0], request.Game ?? "", request.Memory, request.Rom, request.All),
-        "give" => Items.Give(request.Files![0], request.Game ?? "", request.Memory, request.Rom, request.Items ?? [], request.Patch),
-        _ => new Failure("BAD_REQUEST"),
-    };
+        var request = JsonSerializer.Deserialize(text, Json.Default.Request)!;
+        // A biblioteca não tem os nomes em português: valem os em inglês, que são os que os jogos mostram.
+        GameInfo.CurrentLanguage = Array.IndexOf(["ja", "es"], request.Language) >= 0 ? request.Language! : "en";
+        GameInfo.Strings = GameInfo.GetStrings(GameInfo.CurrentLanguage);
+        // Primeiro o caminho dos jogos oficiais; o que eles não permitem passa pelo Adapter.
+        EntityConverter.AllowIncompatibleConversion = EntityCompatibilitySetting.DisallowIncompatible;
+        response = request.Command switch
+        {
+            "read" => (request.Files ?? []).Select(file => Reader.Read(file, request.Boxes)).ToArray(),
+            "move" => Mover.Move(request.From ?? [], request.To!, request.Confirmed),
+            "dex" => Dex.Overview(request.Files ?? [], request.Bank),
+            "guide" => Dex.Guide(request.Versions ?? [], request.Species),
+            "companion" => Companion.Read(request.Files![0], request.Game ?? "", request.Memory, request.Rom, request.All),
+            "give" => Items.Give(request.Files![0], request.Game ?? "", request.Memory, request.Rom, request.Items ?? [], request.Patch),
+            _ => new Failure("BAD_REQUEST"),
+        };
+    }
+    catch (Exception error)
+    {
+        Console.Error.WriteLine(error);
+        response = new Failure("UNEXPECTED");
+    }
+    return JsonSerializer.Serialize(response, response.GetType(), Json.Default);
 }
-catch (Exception error)
-{
-    Console.Error.WriteLine(error);
-    response = new Failure("UNEXPECTED");
-}
-Console.Out.Write(JsonSerializer.Serialize(response, response.GetType(), Json.Default));
 
 /** Box -1 é a equipe; Index -1, no destino, é a primeira vaga. */
 record Slot(string File, int Box, int Index, ushort Species = 0);

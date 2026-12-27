@@ -2,7 +2,9 @@ import { useEffect, useImperativeHandle, useMemo, useRef, useState, type Ref } f
 import type { BagItem, CompanionData, GiveResult, WantedItem } from '../domain/bridge';
 import { isTextKey, useI18n } from '../domain/i18n';
 import { tabStep, type Command, type Device } from '../domain/input';
+import { Amount } from '../components/Amount';
 import { Ask, type AskHandle } from '../components/Ask';
+import { Picker, pickerHints, type PickerHandle } from '../components/Picker';
 import { isLong, pageStep, shownSize } from '../domain/bank';
 import { MonCard } from '../components/MonCard';
 import { MonSheet, otherCard, type SheetCard } from '../components/MonSheet';
@@ -49,21 +51,28 @@ export function Bag({ ref, data, device, onBack, onGive, reopens, changes, onCha
   const [index, setIndex] = useState(0);
   const [status, setStatus] = useState('');
   const [asking, setAsking] = useState(false);
+  /** Incluindo um item: a lista dos que faltam no bolso. */
+  const [adding, setAdding] = useState(false);
+  /** Item cuja quantidade está sendo escolhida. */
+  const [setting, setSetting] = useState<BagItem | null>(null);
   const ask = useRef<AskHandle>(null);
+  const picker = useRef<PickerHandle>(null);
   const waiting = useRef(new Map<string, WantedItem>());
   const timer = useRef(0);
   const pockets = data?.bag ?? [];
   const pocket = pockets[pocketAt];
   const cheating = pockets.some(({ items }) => items.some(item => item.id > 0));
   const editable = cheating && (reopens || data?.live === true);
-  // Os que a pessoa tem vêm na ordem do jogo; os que faltam, por nome.
-  const items = useMemo(() => {
-    const all = pocket?.items ?? [];
-    return [...all.filter(item => item.count > 0), ...(editable ? all.filter(item => item.count === 0).sort((a, b) => a.name.localeCompare(b.name, language)) : [])];
-  }, [pocket, editable, language]);
-  const countOf = (item: BagItem) => (item.id ? changes.get(changeKey(pocket!.type, item.id)) : undefined) ?? item.count;
+  const changed = (item: BagItem) => (item.id ? changes.get(changeKey(pocket!.type, item.id)) : undefined);
+  const countOf = (item: BagItem) => changed(item) ?? item.count;
+  // Os que a pessoa tem, e no fim os incluídos agora.
+  const all = pocket?.items ?? [];
+  const items = [...all.filter(item => item.count > 0), ...all.filter(item => item.count === 0 && changed(item) !== undefined)];
+  const missing = useMemo(() => (pocket?.items ?? []).filter(item => item.count === 0 && item.id > 0).sort((a, b) => a.name.localeCompare(b.name, language)), [pocket, language]);
+  /** Com cheats, a primeira casa é a de incluir. */
+  const first = editable && missing.length > 0 ? 1 : 0;
   const list = useList<HTMLUListElement>(index, setIndex);
-  const open = (next: number) => { setPocket(wrap(next, pockets.length)); setIndex(0); };
+  const open = (next: number) => { setPocket(wrap(next, pockets.length)); setIndex(0); setAdding(false); };
 
   const give = useRef(onGive);
   give.current = onGive;
@@ -81,9 +90,8 @@ export function Bag({ ref, data, device, onBack, onGive, reopens, changes, onCha
   // Fechou o menu com algo por mandar: vai agora. No 3DS e no Switch, só com a confirmação.
   useEffect(() => () => { if (!reopens) void flush(); }, [reopens]);
 
-  const change = (item: BagItem | undefined, next: (count: number) => number) => {
-    if (!editable || !item?.id || !pocket) return;
-    const count = Math.min(item.max, Math.max(0, next(countOf(item))));
+  const change = (item: BagItem, count: number) => {
+    if (!pocket) return;
     if (count === countOf(item)) return;
     const key = changeKey(pocket.type, item.id);
     setStatus('');
@@ -92,26 +100,36 @@ export function Bag({ ref, data, device, onBack, onGive, reopens, changes, onCha
     window.clearTimeout(timer.current);
     if (!reopens) timer.current = window.setTimeout(() => void flush(), GIVE_AFTER_MS);
   };
+  const set = (item: BagItem | undefined) => { if (editable && item?.id) setSetting(item); };
+  const settle = (count: number) => {
+    if (!setting) return;
+    change(setting, count);
+    setSetting(null);
+    if (!adding) return;
+    setAdding(false);
+    const known = items.findIndex(item => item.id === setting.id);
+    setIndex(count === 0 && known < 0 ? 0 : first + (known < 0 ? items.length : known));
+  };
   const leave = () => { if (reopens && waiting.current.size > 0) setAsking(true); else onBack(); };
   const discard = () => { waiting.current.clear(); onChanges(() => new Map()); setAsking(false); onBack(); };
   useImperativeHandle(ref, () => ({
     command(command) {
-      if (asking) { ask.current?.command(command); return; }
+      if (asking || setting) { ask.current?.command(command); return; }
+      if (adding) { picker.current?.command(command); return; }
       const step = ({ left: -1, right: 1, up: -COLUMNS.bag, down: COLUMNS.bag } as Partial<Record<Command, number>>)[command];
       if (command === 'back') leave();
-      else if (command === 'confirm') change(items[index], count => count + 1);
-      else if (command === 'dex') change(items[index], count => count - 1);
-      else if (command === 'restart') change(items[index], () => Infinity);
+      else if (command === 'confirm') { if (index < first) setAdding(true); else set(items[index - first]); }
+      else if (command === 'restart' && first) setAdding(true);
       else if (tabStep(command)) open(pocketAt + tabStep(command));
-      else if (step && index + step >= 0 && index + step < items.length) setIndex(index + step);
+      else if (step && index + step >= 0 && index + step < items.length + first) setIndex(index + step);
     },
   }));
-  const chosen = items[index];
-  const changing: Hint[] = editable && chosen?.id ? [
-    { keys: keyNames(device, [0], ['Enter']), label: t('itemMore'), onClick: () => change(chosen, count => count + 1) },
-    { keys: keyNames(device, [2], ['P']), label: t('itemLess'), onClick: () => change(chosen, count => count - 1) },
-    { keys: keyNames(device, [3], ['R']), label: `${t('itemMax')} (${chosen.max})`, onClick: () => change(chosen, () => Infinity) },
-  ] : [];
+  const chosen = items[index - first];
+  const changing: Hint[] = [
+    ...(editable && chosen?.id ? [{ keys: keyNames(device, [0], ['Enter']), label: t('itemAmount'), onClick: () => set(chosen) }] : []),
+    ...(first ? [{ keys: keyNames(device, [3], ['R']), label: t('itemAdd'), onClick: () => setAdding(true) }] : []),
+  ];
+  const close: Hint = { keys: keyNames(device, [1], ['Esc']), label: t('back'), onClick: adding ? () => setAdding(false) : leave };
   return (
     <section className="menu" data-testid="bag" data-page="bag">
       <div className="menu-side">
@@ -130,15 +148,27 @@ export function Bag({ ref, data, device, onBack, onGive, reopens, changes, onCha
           active={String(pocketAt)} keys={keyNames(device, [4, 5], ['Q', 'E'])} onTab={id => open(Number(id))} onStep={step => open(pocketAt + step)}
         />
         {data && (
-          <Panel title={t('compBag')} aside={items.length > 0 && t('bagCount', { count: items.filter(item => countOf(item) > 0).length })} className="is-tall">
-            {pockets.length === 0 ? <p>{t('compEmptyBag')}</p> : (
+          <Panel title={t(adding ? 'itemAdd' : 'compBag')} aside={!adding && items.length > 0 && t('bagCount', { count: items.filter(item => countOf(item) > 0).length })} className="is-tall">
+            {pockets.length === 0 ? <p>{t('compEmptyBag')}</p> : adding ? (
+              <Picker
+                ref={picker} device={device} paused={setting !== null} onBack={() => setAdding(false)}
+                items={missing.map(item => ({ id: item.id, label: item.name, icon: <ItemIcon name={item.name} />, note: countOf(item) ? `×${countOf(item)}` : undefined }))}
+                onPick={id => set(missing.find(item => item.id === id))}
+              />
+            ) : (
               <ul ref={list} className="rows bag-items">
-                {items.map((item, position) => {
+                {first > 0 && (
+                  <li>
+                    <button type="button" tabIndex={-1} className={`row bag-add ${index === 0 ? 'is-active' : ''}`} onClick={() => setAdding(true)}><b>+</b><span>{t('itemAdd')}</span></button>
+                  </li>
+                )}
+                {items.map((item, at) => {
+                  const position = at + first;
                   const count = countOf(item);
                   const active = position === index;
                   return (
                     <li key={item.id || `${item.name}-${position}`}>
-                      <button type="button" tabIndex={-1} className={`row ${active ? 'is-active' : ''}`} data-dim={count === 0} onClick={() => setIndex(position)}>
+                      <button type="button" tabIndex={-1} className={`row ${active ? 'is-active' : ''}`} data-dim={count === 0} onClick={() => (active ? set(item) : setIndex(position))}>
                         <ItemIcon name={item.name} /><span>{item.name}</span><strong>{`×${count}`}</strong>
                       </button>
                     </li>
@@ -150,7 +180,8 @@ export function Bag({ ref, data, device, onBack, onGive, reopens, changes, onCha
         )}
         {status ? <p className="notice" role="alert">{status}</p> : cheating && <p className="notice">{t(!editable ? 'bagNotLive' : reopens ? 'bagReopenNote' : 'bagCheatNote')}</p>}
       </div>
-      <HintBar device={device} hints={[...changing, { keys: keyNames(device, [4, 5], ['Q', 'E']), label: t('navPocket') }, { keys: keyNames(device, [1], ['Esc']), label: t('back'), onClick: leave }]} />
+      <HintBar device={device} hints={adding ? [...pickerHints(t, device, false), close] : [...changing, { keys: keyNames(device, [4, 5], ['Q', 'E']), label: t('navPocket') }, close]} />
+      {setting && <Amount ref={ask} device={device} title={setting.name} value={countOf(setting) || 1} max={setting.max} onDone={settle} onBack={() => setSetting(null)} />}
       {asking && <Ask ref={ask} question={t('bagAsk')} note={t('bagAskNote')} yes={t('bagReopen')} no={t('bagDiscard')} onYes={() => { setAsking(false); void flush(); }} onNo={discard} />}
     </section>
   );

@@ -1,4 +1,5 @@
 /** Configurações do launcher, guardadas em JSON com versão. */
+import { isLook, type Look } from './theme';
 
 const LANGUAGE_CODES = ['pt-BR', 'en', 'es', 'ja'] as const;
 export type Language = (typeof LANGUAGE_CODES)[number];
@@ -49,7 +50,7 @@ export interface AppSettings {
   quickResume: boolean;
   padLayout: PadLayout;
   /** Telas no estilo de cada jogo; desligado, o visual único do launcher. */
-  gameLook: boolean;
+  look: Look;
   /** Permissão para usar cheats: a de cada jogo ou, sem escolha própria, a geral. */
   cheats: { all: boolean; games: Record<string, boolean> };
   /** Tamanho dos textos e botões do launcher, em %. Até a versão 0.3 ficava em uiScale, em que o 100 de agora era 80. */
@@ -96,7 +97,7 @@ export function defaultSettings(): AppSettings {
     letterbox: { fill: '#0b1b1a', enabled: true },
     quickResume: true,
     padLayout: 'standard',
-    gameLook: true,
+    look: 'dynamic',
     cheats: { all: false, games: {} },
     uiSize: 100,
     audio: { effects: true, music: true, volume: 50 },
@@ -113,7 +114,8 @@ export function parseSettings(raw: unknown): AppSettings {
   const out: AppSettings = structuredClone(fallback);
   out.language = LANGUAGE_CODES.find(code => code === record.language) ?? fallback.language;
   if (typeof record.quickResume === 'boolean') out.quickResume = record.quickResume;
-  if (typeof record.gameLook === 'boolean') out.gameLook = record.gameLook;
+  if (isLook(record.look)) out.look = record.look;
+  else if (record.gameLook === false) out.look = 'classic'; // até a 0.7.1 era só ligar ou desligar
   if (record.padLayout === 'nintendo') out.padLayout = 'nintendo';
   const c = record.cheats as Record<string, unknown> | undefined;
   if (c && typeof c === 'object') {

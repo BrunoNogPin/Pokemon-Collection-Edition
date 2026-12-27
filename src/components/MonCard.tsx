@@ -29,7 +29,7 @@ export function MonCard({ mon, active, onClick, children }: { mon: PokemonInfo; 
     <button type="button" tabIndex={-1} className={`card ${active ? 'is-active' : ''}`} onClick={onClick}>
       <span><strong>{mon.nickname}{mon.shiny && ' ✨'}</strong>{children ?? <Health mon={mon} />}</span>
       <PokemonIcon pokemon={mon} />
-      <small>{t('level')} {mon.level} <Gender value={mon.gender} /></small>
+      <small>{t('level')} {mon.level}<i><Gender value={mon.gender} /></i></small>
     </button>
   );
 }

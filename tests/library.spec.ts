@@ -135,7 +135,7 @@ test('controle: Start entra no launcher e navega nas Configurações', async ({ 
   await expect(page.getByTestId('hints')).toHaveAttribute('data-device', 'xbox');
   await tap(9);
   await expect(page.getByTestId('settings')).toBeVisible();
-  for (let step = 0; step < 3; step++) await tap(13); // Idioma
+  for (let step = 0; step < 4; step++) await tap(13); // Idioma
   await tap(0);
   await expect(page.getByTestId('settings')).toHaveAttribute('data-page', 'language');
   await tap(13); // English

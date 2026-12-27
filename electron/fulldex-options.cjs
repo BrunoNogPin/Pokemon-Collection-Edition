@@ -126,12 +126,13 @@ function writeOptions(game, changes) {
   if (shared.length > 0) fs.writeFileSync(files[1], mergeConfig(read(files[1]), Object.fromEntries(shared)));
 }
 
-/** Trapaças do jogo: { id, line (como o FullDex a guarda), buttons (os que ativam, se for preciso apertar algo) }. */
-function cheatList({ engine, gameId, rom }) {
+/** Trapaças do jogo: { id, line (como o FullDex a guarda), buttons (os que ativam, se for preciso apertar algo) }. code: o da ROM de DS. */
+function cheatsOf(engine, gameId, code) {
   if (engine === 'gba') return ['emerald', 'firered', 'leafgreen'].includes(gameId) ? Object.entries(GBA_CHEATS).map(([id, line]) => ({ id, line, buttons: id === 'walls' ? 'B' : null })) : [];
   if (engine !== 'ds') return [];
-  return (DS_CHEATS[readGameCode(rom)] ?? []).map(([name, note]) => ({ id: DS_CHEAT_IDS[name], line: `fulldex:${name}`, buttons: note.replace(/^Buttons?: |\.$/g, '') || null })).filter(cheat => cheat.id);
+  return (DS_CHEATS[code] ?? []).map(([name, note]) => ({ id: DS_CHEAT_IDS[name], line: `fulldex:${name}`, buttons: note.replace(/^Buttons?: |\.$/g, '') || null })).filter(cheat => cheat.id);
 }
+const cheatList = ({ engine, gameId, rom }) => cheatsOf(engine, gameId, engine === 'ds' ? readGameCode(rom) : '');
 const cheatFile = ({ engine, gameId, rom, saves }) => path.join(saves, 'cheats', `${engine === 'gba' ? gameId : readGameCode(rom)}-on.txt`);
 
 function readCheats(game) {
@@ -169,4 +170,4 @@ function readVolume({ engine, saves, folder }) {
   return volume;
 }
 
-module.exports = { readOptions, writeOptions, readCheats, writeCheats, readVolume, writeVolume };
+module.exports = { cheatsOf, readOptions, writeOptions, readCheats, writeCheats, readVolume, writeVolume };

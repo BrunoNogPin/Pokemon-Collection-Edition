@@ -47,7 +47,8 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .card > span { min-width: 0; }
 .card > span > strong { display: block; overflow: hidden; text-overflow: ellipsis; font-size: 1.85rem; font-weight: 600; white-space: nowrap; }
 .card > .pokemon-icon { width: 7.7rem; height: 7rem; }
-.card > small { align-self: start; padding-top: 1rem; font-size: 1.45rem; text-align: right; white-space: nowrap; }
+.card > small { align-self: start; min-width: 6.6rem; padding-top: 1rem; font-size: 1.45rem; text-align: right; white-space: nowrap; }
+.card > small > i { display: inline-block; width: 1.7rem; font-style: normal; }
 .card-note { display: flex; align-items: center; gap: 0.6rem; margin-top: 0.55rem; font-size: 1.35rem; opacity: 0.85; }
 .card-section { grid-template-columns: 4.3rem 1fr; }
 .card-section svg { width: 3.1rem; height: 3.1rem; }
@@ -194,7 +195,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .bank-ask p { margin: 0.9rem 0; }
 .bank-note { font-size: 1.3rem; opacity: 0.8; }
 .bank-answers { display: flex; justify-content: center; gap: 1rem; }
-.bank-answers button { padding: 0.8rem 2.4rem; border: 0; border-radius: 0.55rem; background: color-mix(in srgb, currentColor 12%, transparent); }
+.bank-answers button { white-space: nowrap; padding: 0.8rem 2.4rem; border: 0; border-radius: 0.55rem; background: color-mix(in srgb, currentColor 12%, transparent); }
 .bank-answers button.is-active { background: var(--pick); color: var(--ink); }
 
 /* Mochila com cheats: o que falta aparece apagado, e as quantidades mudam pelos botões do rodapé. */
@@ -203,3 +204,19 @@ button { font: inherit; color: inherit; cursor: pointer; }
 
 /* Quem pediu menos movimento ao Windows não vê as animações. */
 @media (prefers-reduced-motion: reduce) { .slot .pokemon-icon, .bank *, .dex * { animation: none !important; transition: none !important; } }
+
+/* Procura em listas longas e escolha de quantidade. */
+.picker { display: flex; flex-direction: column; min-height: 0; gap: 0.8rem; }
+.picker-search { display: flex; align-items: center; justify-content: space-between; min-height: 3.6rem; margin: 0; padding: 0.3rem 1.2rem; border: 0.15rem solid color-mix(in srgb, currentColor 30%, transparent); border-radius: 99rem; font-size: 1.6rem; }
+.picker-search b { display: flex; align-items: center; gap: 0.8rem; font-weight: 600; }
+.picker-search i { font-style: normal; font-size: 1.1rem; opacity: 0.65; }
+.rows[data-columns="2"] { display: grid; grid-template-columns: 1fr 1fr; align-content: start; gap: 0.2rem 3rem; }
+.row[data-dim="true"] { opacity: 0.6; }
+.bag-add > b { width: 4.4rem; font-size: 3rem; line-height: 1; text-align: center; }
+.amount { display: flex; justify-content: center; gap: 0.8rem; margin: 1.2rem 0; }
+.amount span { display: grid; justify-items: center; border-radius: 0.6rem; }
+.amount b { min-width: 4.4rem; padding: 0.4rem 0; border: 0.2rem solid transparent; border-radius: 0.6rem; font-size: 4rem; line-height: 1.1; text-align: center; font-variant-numeric: tabular-nums; }
+.amount span[data-active="true"] b { border-color: currentColor; }
+.amount button { padding: 0.3rem 1rem; border: 0; background: none; font-size: 1.4rem; opacity: 0.35; }
+.amount span[data-active="true"] button { opacity: 1; }
+.bank-answers kbd { margin-right: 0.7rem; padding: 0.1em 0.5em; border: 0.1rem solid currentColor; border-radius: 0.4em; font: inherit; font-size: 0.8em; opacity: 0.75; }

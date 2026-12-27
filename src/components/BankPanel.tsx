@@ -400,7 +400,6 @@ export function BankPanel({ ref, settings, cards, gameId, onBack, onSavesChanged
         onClick={event => clickSlot(point, event)}
       >
         {pokemon && <><PokemonIcon pokemon={pokemon} /><small>{pokemon.level}</small></>}
-        {active && held && !pointer && <Hand group={held} />}
       </button>
     );
   };
@@ -465,7 +464,7 @@ export function BankPanel({ ref, settings, cards, gameId, onBack, onSavesChanged
           : selected ? t('bankSelected', { count: String(selected.entries.length) }) : t('bankSafe'))}
       </p>
       {menu && <BankMenu menu={menu} onClose={() => setMenu(null)} onHover={index => setMenu({ ...menu, index })} />}
-      {held && pointer && <div className="bank-ghost" style={{ left: pointer.x, top: pointer.y }}><Hand group={held} /></div>}
+      {held && (pointer ? <div className="bank-ghost" style={{ left: pointer.x, top: pointer.y }}><Hand group={held} /></div> : <Carried group={held} slot={slotId(cursor)} />)}
       {asking && (
         <div className="bank-ask" role="dialog" aria-label={question ?? ''}>
           <div>
@@ -495,6 +494,22 @@ function Hand({ group }: { group: Group }) {
       {group.entries.length > 1 && <b>{group.entries.length}</b>}
     </span>
   );
+}
+
+/** Na mão, sem o mouse: flutua sobre a casa escolhida, por cima de tudo. Dentro da caixa ele seria cortado na borda dela. */
+function Carried({ group, slot }: { group: Group; slot: string }) {
+  const ghost = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    let frame = 0;
+    const follow = () => {
+      const at = document.querySelector(`[data-slot="${slot}"]`)?.getBoundingClientRect();
+      if (at && ghost.current) Object.assign(ghost.current.style, { left: `${at.left + at.width / 2}px`, top: `${at.top + at.height * 0.12}px` });
+      frame = window.requestAnimationFrame(follow);
+    };
+    follow();
+    return () => window.cancelAnimationFrame(frame);
+  }, [slot]);
+  return <div ref={ghost} className="bank-ghost"><Hand group={group} /></div>;
 }
 
 function BankMenu({ menu, onClose, onHover }: { menu: Menu; onClose: () => void; onHover: (index: number) => void }) {

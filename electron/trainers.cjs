@@ -28,13 +28,48 @@ const VERSIONS = [
 // Um pedido de cada vez: dois não podem gravar o mesmo arquivo ao mesmo tempo.
 let queue = Promise.resolve();
 function runTool(request) {
-  const result = queue.then(() => spawnTool(request));
+  const result = queue.then(() => askWorker(request));
   queue = result;
   return result;
 }
 
+const program = path.join(programFolder, 'tools', 'savetool', 'savetool.exe');
+
+// O leitor fica aberto entre os pedidos: abri-lo custa mais do que a leitura. Fecha sozinho junto com o launcher.
+let worker = null;
+function openWorker() {
+  const child = spawn(program, ['--serve'], { stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true });
+  const state = { child, answer: null, hold: held => { for (const part of [child, child.stdin, child.stdout, child.stderr]) (held ? part.ref : part.unref).call(part); } };
+  let pending = [];
+  const finish = value => { const { answer } = state; state.answer = null; pending = []; state.hold(false); answer?.(value); };
+  child.stdout.on('data', chunk => {
+    pending.push(chunk);
+    if (chunk.at(-1) !== 10) return; // a resposta é uma linha só
+    try { finish(JSON.parse(Buffer.concat(pending).toString('utf8'))); } catch { finish(null); }
+  });
+  child.stderr.on('data', chunk => console.error('[savetool]', chunk.toString()));
+  child.stdin.on('error', () => {});
+  const ended = error => { if (error instanceof Error) console.error('[savetool]', error); if (worker === state) worker = null; finish(null); };
+  child.once('error', ended);
+  child.once('close', ended);
+  state.hold(false); // parado, não segura quem o abriu
+  return state;
+}
+
+function askWorker(request) {
+  if (!fs.existsSync(program)) return Promise.resolve(null);
+  worker ??= openWorker();
+  const state = worker;
+  return new Promise(resolve => {
+    const timer = setTimeout(() => { state.child.kill(); }, TIMEOUT_MS);
+    state.answer = value => { clearTimeout(timer); resolve(value); };
+    state.hold(true);
+    state.child.stdin.write(`${JSON.stringify(request)}\n`);
+  });
+}
+
+/** Um programa só para este pedido: as fichas da Pokédex não esperam a fila. */
 function spawnTool(request) {
-  const program = path.join(programFolder, 'tools', 'savetool', 'savetool.exe');
   if (!fs.existsSync(program)) return Promise.resolve(null);
   return new Promise(resolve => {
     const child = spawn(program, [], { stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true, timeout: TIMEOUT_MS });
@@ -69,11 +104,31 @@ async function readCards(root, request) {
   return Object.fromEntries(games.map(([id], index) => [id, cards?.[index]]).filter(([, card]) => card?.ok));
 }
 
-async function readBoxes(root, request) {
-  const file = locate(root, request?.paths, request?.gameId);
+// Caixas já lidas: valem enquanto o arquivo não muda.
+const boxCache = new Map();
+const stamp = file => { const stat = fs.statSync(file, { throwIfNoEntry: false }); return stat ? `${stat.mtimeMs} ${stat.size}` : ''; };
+const boxKey = (file, language) => `${language}|${file}`;
+const remember = (file, language, card) => boxCache.set(boxKey(file, language), { stamp: stamp(file), card: Promise.resolve(card) });
+
+async function readBoxes(root, request, file = locate(root, request?.paths, request?.gameId)) {
   if (!file || (request.gameId !== LAUNCHER_BOXES && !fs.existsSync(file))) return null;
-  const [card] = await runTool({ command: 'read', language: request.language, files: [file], boxes: true }) ?? [];
-  return card?.ok ? card : null;
+  const key = boxKey(file, request.language);
+  const now = stamp(file);
+  const known = boxCache.get(key);
+  if (known?.stamp === now) return known.card;
+  const card = runTool({ command: 'read', language: request.language, files: [file], boxes: true }).then(result => {
+    if (result?.[0]?.ok) return result[0];
+    if (boxCache.get(key)?.card === card) boxCache.delete(key);
+    return null;
+  });
+  boxCache.set(key, { stamp: now, card });
+  return card;
+}
+
+/** Deixa lidas as caixas de todos os jogos com save, uma de cada vez, para o Bank abrir cheio. */
+async function warmBoxes(root, request, ids) {
+  const roms = availableRoms(root, request?.paths);
+  for (const gameId of [LAUNCHER_BOXES, ...ids]) await readBoxes(root, { ...request, gameId }, locate(root, request?.paths, gameId, roms));
 }
 
 // Várias trocas seguidas guardam uma cópia só: a de antes da primeira (ou uma nova a cada alguns minutos).
@@ -108,9 +163,14 @@ async function movePokemon(root, request) {
   // Um estado salvo antes da troca a desfaria: vai para os backups.
   for (const file of files.filter(name => name.endsWith('.sav'))) for (const state of [file.replace(/\.sav$/, '.state'), `${file}.state`]) archiveSave(state, true);
   const { cards, bank, ...rest } = result;
-  const boxes = Object.fromEntries((cards ?? []).map(card => [card.file === source ? from.gameId : to.gameId, card]));
-  if (bank) boxes[LAUNCHER_BOXES] = bank;
-  return { ...rest, boxes };
+  return { ...rest, boxes: updated({ cards, bank }, language, file => (file === source ? from.gameId : to.gameId), bankFile(root, paths)) };
+}
+
+/** Caixas que voltaram de uma mudança, por gameId; ficam guardadas para a próxima leitura. */
+function updated({ cards, bank }, language, gameOf, launcherFile) {
+  for (const card of cards ?? []) remember(card.file, language, card);
+  if (bank) remember(launcherFile, language, bank);
+  return { ...Object.fromEntries((cards ?? []).map(card => [gameOf(card.file), card])), ...(bank ? { [LAUNCHER_BOXES]: bank } : {}) };
 }
 
 /** Registro do launcher e capturas de cada save, por gameId. */
@@ -195,4 +255,4 @@ async function importSave(root, request, source) {
   return { ok: true, replaced: previous?.ok === true };
 }
 
-module.exports = { readCards, readBoxes, readDex, readGuide, keepGuideIn, warmGuide, readCompanion, wantedItems, giveItems, movePokemon, importSave };
+module.exports = { readCards, readBoxes, warmBoxes, readDex, readGuide, keepGuideIn, warmGuide, readCompanion, wantedItems, giveItems, movePokemon, importSave };

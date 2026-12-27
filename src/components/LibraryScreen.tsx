@@ -65,7 +65,7 @@ function hintKeys(device: Device, view: LibraryView, versions: boolean, inRegion
     [['←', '→', '↑', '↓'], 'hintMove'],
     ...(view === 'bank'
       ? [
-        [stick('↔', 'A', 'D'), 'hintGame'], [stick('↕', 'W', 'S'), 'hintBox'],
+        [stick('↕', 'W', 'S'), 'hintGame'], [stick('↔', 'A', 'D'), 'hintBox'],
         [name([3], 'Z'), 'hintPickUp'], [name([2], 'X'), 'hintMark'], [name([0], 'C'), 'hintOptions'], ...(device === 'keyboard' ? [[['V'], 'hintSend']] : []),
       ] as [string[], TextKey][]
       : [[name([0], 'Enter'), 'hintFilters'], [name([6, 7], 'A', 'D'), 'hintDexGame'], [name([8], 'X'), 'hintFlavor']] as [string[], TextKey][]),

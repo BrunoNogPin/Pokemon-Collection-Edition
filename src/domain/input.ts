@@ -1,8 +1,8 @@
 import type { PadLayout } from './settings';
 
 export type Command = 'left' | 'right' | 'up' | 'down' | 'confirm' | 'back' | 'menu' | 'fullscreen' | 'view' | 'viewBack' | 'credits' | 'restart' | 'dex' | 'select' | 'boxPrevious' | 'boxNext' | 'previousGame' | 'nextGame' | 'options' | 'send';
-/** No Bank, WASD troca de jogo e de caixa, e ZXCV cuida dos Pokémon. */
-const BANK_KEYS: Record<string, Command> = { a: 'previousGame', d: 'nextGame', w: 'boxPrevious', s: 'boxNext', z: 'restart', x: 'select', c: 'options', v: 'send' };
+/** No Bank, WASD faz o do analógico direito (W e S trocam o jogo; A e D, a caixa), e ZXCV cuida dos Pokémon. */
+const BANK_KEYS: Record<string, Command> = { w: 'previousGame', s: 'nextGame', a: 'boxPrevious', d: 'boxNext', z: 'restart', x: 'select', c: 'options', v: 'send' };
 export function keyboardCommand(key: string, bank = false): Command | undefined {
   if (bank && BANK_KEYS[key.toLowerCase()]) return BANK_KEYS[key.toLowerCase()];
   const keys: Record<string, Command> = {
@@ -44,16 +44,15 @@ const TILT = 0.55;
 const STICK_WAIT_MS = 420;
 const STICK_REPEAT_MS = 280; // mais devagar que as setas: cada passo troca a caixa inteira
 
-/** Analógico direito no Bank: para os lados troca o jogo; para cima e para baixo, a caixa. */
+/** Analógico direito no Bank: para cima e para baixo troca o jogo; para os lados, a caixa. */
 export class BankStick {
   private previous: Command | undefined;
   private next = 0;
-  /** boxes: false quando a caixa rola em vez de trocar (Let's Go). */
-  update(pads: readonly PadSnapshot[], now: number, boxes = true): Command | undefined {
+  update(pads: readonly PadSnapshot[], now: number): Command | undefined {
     const [x, y] = pads.map(pad => [pad.axes[2] ?? 0, pad.axes[3] ?? 0]).find(axes => axes.some(value => Math.abs(value) > TILT)) ?? [0, 0];
     const sideways = Math.abs(x) > Math.abs(y);
     const command: Command | undefined = Math.max(Math.abs(x), Math.abs(y)) <= TILT ? undefined
-      : sideways ? (x < 0 ? 'previousGame' : 'nextGame') : boxes ? (y < 0 ? 'boxPrevious' : 'boxNext') : undefined;
+      : sideways ? (x < 0 ? 'boxPrevious' : 'boxNext') : y < 0 ? 'previousGame' : 'nextGame';
     if (command === this.previous && (!command || now < this.next)) return undefined;
     this.next = now + (command === this.previous ? STICK_REPEAT_MS : STICK_WAIT_MS);
     this.previous = command;

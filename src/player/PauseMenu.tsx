@@ -99,6 +99,8 @@ export function PauseMenu({
   const config = given ?? defaultConfig();
   const [page, setPage] = useState<Page>('main');
   const [index, setIndex] = useState(0);
+  /** Nas Configurações: a seleção está nas categorias, e não nas opções da que está aberta. */
+  const [picking, setPicking] = useState(false);
   const [editing, setEditing] = useState<'keyboard' | 'gamepad'>(device === 'keyboard' ? 'keyboard' : 'gamepad');
   const [capturing, setCapturing] = useState<string | null>(null);
   // Botões do controle já vistos soltos: só um aperto novo conta na captura.
@@ -127,6 +129,7 @@ export function PauseMenu({
   const open = (next: Page, at = 0) => { setPage(next); setIndex(at); };
   const back = () => {
     if (page === 'main') { onClose(); return; }
+    if (section >= 0 && !picking) { setPicking(true); return; }
     open('main', Math.max(0, pages.main().findIndex(item => item.id === (OPENED_BY[page] ?? page))));
   };
   const isSwitch = engine?.id === 'switch';
@@ -162,7 +165,7 @@ export function PauseMenu({
         { id: 'fast', icon: 'fast', label: t('fastForward'), value: t(fast ? 'on' : 'off'), confirm: onFast },
         ...cheatsItem(),
       ] satisfies MenuItem[]),
-      { id: 'settings', group: true, icon: 'settings', label: t('settings'), confirm: () => open(sections[0].id) },
+      { id: 'settings', group: true, icon: 'settings', label: t('settings'), confirm: () => { setPicking(true); open(sections[0].id); } },
       { id: 'restart', icon: 'restart', label: t('restartGame'), disabled: !canResume, confirm: () => open('restart') },
       { id: 'quit', icon: 'quit', label: t('quitGame'), confirm: () => (canResume ? open('quit') : onQuit()) },
     ],
@@ -240,6 +243,7 @@ export function PauseMenu({
   ];
   const section = sections.findIndex(item => item.id === page);
   const openSection = (step: number) => open(sections[(section + step + sections.length) % sections.length].id);
+  const choosing = section >= 0 && picking;
   const own = page === 'dex' || page === 'bag' || page === 'boxes';
   const items = own ? [] : pages[page]();
   const team = tab === 'party' ? companion?.party ?? [] : wild;
@@ -260,6 +264,13 @@ export function PauseMenu({
       if (step && inSheet) { setCard(otherCard(card)); return; }
       if (step && page === 'main') { if (located) openTab(tab === 'party' ? 'here' : 'party'); return; }
       if (step && section >= 0) { openSection(step); return; }
+      if (choosing) {
+        const next = moveIndex(command, section, sections.length);
+        if (next !== undefined) open(sections[next].id);
+        else if (command === 'confirm' || command === 'right') setPicking(false);
+        else if (command === 'back' || command === 'left') back();
+        return;
+      }
       if (page === 'main' && mon !== null) {
         const next = moveIndex(command, mon, team.length);
         if (next !== undefined) setMon(next);
@@ -272,6 +283,7 @@ export function PauseMenu({
       const item = items[index];
       const next = moveIndex(command, index, items.length);
       if (next !== undefined) setIndex(next);
+      else if (command === 'left' && section >= 0 && !item?.change) setPicking(true);
       else if (command === 'left') item?.change?.(-1);
       else if (command === 'right') item?.change?.(1);
       if (command === 'confirm' && item) activate(item);
@@ -323,14 +335,15 @@ export function PauseMenu({
   const tabKeys = keyNames(device, [4, 5], ['Q', 'E']);
   const select: Hint = { keys: keyNames(device, [0], ['Enter']), label: t('navSelect') };
   const close: Hint = { keys: keyNames(device, [1], ['Esc']), label: t(page === 'main' ? detailed ? 'back' : 'navResume' : 'back'), onClick: () => (detailed ? setDetailed(false) : back()) };
-  const hints: Hint[] = section >= 0 ? [{ keys: tabKeys, label: t('navPage') }, { keys: ['←', '→'], label: t('navChange') }, select, close]
+  const hints: Hint[] = choosing ? [{ keys: ['↑', '↓'], label: t('navPage') }, select, close]
+    : section >= 0 ? [{ keys: tabKeys, label: t('navPage') }, { keys: ['←', '→'], label: t('navChange') }, select, close]
     : page !== 'main' ? [select, close]
       : mon === null ? [...(located ? [{ keys: tabKeys, label: t('navTeam') }] : []), ...(team.length > 0 ? [{ keys: ['←'], label: t('navMons') }] : []), select, close]
         : [...(inSheet || located ? [{ keys: tabKeys, label: inSheet ? `${t('sheetSummary')} / ${t('sheetBattle')}` : t('navTeam') }] : []), ...(inSheet && team.length > 1 ? [{ keys: ['↑', '↓'], label: t('navOther') }] : []), { keys: ['→'], label: t('navMenu') }, ...(detailed ? [] : [{ keys: select.keys, label: t('navDetails') }]), close];
   return (
     <section className="menu" data-testid="pause-menu" data-page={page} data-sheet={inSheet} data-narrow={page === 'main' || page === 'restart' || page === 'quit'}>
       {section >= 0
-        ? <div className="menu-side"><h2 className="side-title">{t('settings')}</h2><SectionCards sections={sections} open={sections[section].id} focused={false} onOpen={id => { if (!capturing) open(id); }} /></div>
+        ? <div className="menu-side"><h2 className="side-title">{t('settings')}</h2><SectionCards sections={sections} open={sections[section].id} focused={choosing} onOpen={id => { if (!capturing) { setPicking(false); open(id); } }} /></div>
         : (
           <TeamSide
             located={located} tab={tab} data={companion} wild={wild} index={mon} keys={inSheet ? null : tabKeys} onTab={openTab}
@@ -349,8 +362,8 @@ export function PauseMenu({
               note={page === 'quit' ? t(quickResume ? 'quitResume' : 'quitWarning') : page === 'restart' ? t('quitWarning') : undefined}
               status={status()}
               items={items}
-              index={page === 'main' && mon !== null ? null : index}
-              onIndex={position => { if (!capturing) { setIndex(position); setMon(null); } }}
+              index={choosing || (page === 'main' && mon !== null) ? null : index}
+              onIndex={position => { if (!capturing) { setIndex(position); setMon(null); setPicking(false); } }}
               onActivate={item => { if (!capturing) activate(item); }}
             />
           )}

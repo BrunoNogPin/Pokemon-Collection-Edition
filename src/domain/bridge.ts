@@ -1,3 +1,4 @@
+import type { Look } from './theme';
 import type { AppSettings, Language, PadLayout } from './settings';
 
 export interface EngineInfo {
@@ -127,7 +128,7 @@ export interface LauncherBridge {
   /** unprepared: jogos em que falta instalar o motor ou o preparo único. */
   library: (paths: AppSettings['paths']) => Promise<{ engines: EngineInfo[]; roms: Record<string, string>; unprepared?: string[] }>;
   installEngine: (engineId: string) => Promise<Result>;
-  launchGame: (request: { gameId: string; paths: AppSettings['paths']; language: Language; padLayout: PadLayout; uiSize: number; gameLook: boolean; fullscreen: boolean; quickResume: boolean; cheats: boolean; fresh: boolean }) => Promise<Result>;
+  launchGame: (request: { gameId: string; paths: AppSettings['paths']; language: Language; padLayout: PadLayout; uiSize: number; look: Look; fullscreen: boolean; quickResume: boolean; cheats: boolean; fresh: boolean }) => Promise<Result>;
   /** Jogos que voltariam de onde pararam. */
   resumable: (paths: AppSettings['paths']) => Promise<string[]>;
   /** Monta um jogo de 3DS (só na primeira vez); false se já há outro sendo montado. */

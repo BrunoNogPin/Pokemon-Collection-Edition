@@ -87,7 +87,7 @@ export const PlayAction = forwardRef<PlayHandle, { game: Game; logo?: string; ma
           language: settings.language,
           padLayout: settings.padLayout,
           uiSize: settings.uiSize,
-          gameLook: settings.gameLook,
+          look: settings.look,
           fullscreen: settings.graphics.screenMode !== 'windowed',
           quickResume: settings.quickResume,
           cheats: cheatsAllowed(settings, gameId),
