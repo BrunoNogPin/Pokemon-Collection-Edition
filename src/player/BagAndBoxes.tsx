@@ -256,7 +256,7 @@ export function Boxes({ ref, data, device, onBack }: ViewProps) {
         )}
       </div>
       <div className="menu-content">{chosen && <MonSheet mon={chosen} card={card} keys={keyNames(device, [0], ['Enter'])} onCard={setCard} />}</div>
-      <HintBar device={device} hints={[{ keys: keyNames(device, [4, 5], ['Q', 'E']), label: t(long ? 'hintPage' : 'hintBox') }, ...(chosen ? [{ keys: keyNames(device, [0], ['Enter']), label: `${t('sheetSummary')} / ${t('sheetBattle')}` }] : []), { keys: keyNames(device, [1], ['Esc']), label: t('back'), onClick: onBack }]} />
+      <HintBar device={device} hints={[...(boxes.length > 1 || long ? [{ keys: keyNames(device, [4, 5], ['Q', 'E']), label: t(long ? 'hintPage' : 'hintBox') }] : []), ...(chosen ? [{ keys: keyNames(device, [0], ['Enter']), label: `${t('sheetSummary')} / ${t('sheetBattle')}` }] : []), { keys: keyNames(device, [1], ['Esc']), label: t('back'), onClick: onBack }]} />
     </section>
   );
 }

@@ -66,7 +66,7 @@ function Head({ mon }: { mon: PokemonInfo }) {
     <header className="sheet-head">
       <PokemonIcon pokemon={mon} />
       <div>
-        <h3>{mon.nickname}{mon.shiny && ' ✨'} <small>{t('level')} {mon.level}</small> <Gender value={mon.gender} /></h3>
+        <h3>{mon.nickname}{mon.shiny && ' ✨'} <span className="together"><small>{t('level')} {mon.level}</small> <Gender value={mon.gender} /></span></h3>
         <p>{!mon.egg && <><small>Nº {String(mon.species).padStart(3, '0')}</small> {mon.name}</>}</p>
         {mon.types && <p className="sheet-types">{mon.types.map(type => <TypeBadge key={type} type={type} />)}</p>}
       </div>

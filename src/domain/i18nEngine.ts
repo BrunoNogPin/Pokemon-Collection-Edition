@@ -55,7 +55,7 @@ const TABLE = {
   lvl_reflect_search: ['Simples', 'Simple', 'Simple', 'シンプル'],
   lvl_reflect_picture: ['Imagem espelhada', 'Mirrored picture', 'Imagen reflejada', '画像の反転'],
   lvl_reflect_scene: ['Cena completa (pesado)', 'Full scene (heavy)', 'Escena completa (pesado)', 'シーン全体（重い）'],
-  lvl_ai: ['Redesenhar com IA (pesado)', 'Redraw with AI (heavy)', 'Redibujar con IA (pesado)', 'AIで描き直す（重い）'],
+  lvl_ai: ['IA (pesado)', 'AI (heavy)', 'IA (pesado)', 'AIで描き直す（重い）'],
   lvl_one_screen: ['Uma tela só', 'One screen', 'Una sola pantalla', '1画面'],
   lvl_side_by_side: ['Lado a lado', 'Side by side', 'Lado a lado', '横並び'],
   lvl_top_only: ['Só a de cima', 'Top only', 'Solo la de arriba', '上画面のみ'],

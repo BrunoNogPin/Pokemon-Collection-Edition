@@ -42,7 +42,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .row[data-group="true"] { margin-top: 0.75rem; }
 .row:is([aria-disabled="true"], [data-dim="true"]) > * { opacity: 0.45; }
 
-.cards { display: flex; flex-direction: column; gap: 0.6rem; min-height: 0; margin-left: -2.4rem; padding-left: 2.4rem; overflow: hidden auto; scrollbar-width: none; }
+.cards { display: flex; flex-direction: column; gap: 0.6rem; min-height: 0; margin: -0.5rem -0.5rem -0.5rem -2.4rem; padding: 0.5rem 0.5rem 0.5rem 2.4rem; overflow: hidden auto; scrollbar-width: none; } /* a folga deixa a moldura dos temas inteira */
 .card { flex: none; display: grid; grid-template-columns: 1fr 7.7rem auto; align-items: center; gap: 0 0.4rem; height: 7.45rem; padding: 0 0.95rem; border-radius: 0.65rem; background: color-mix(in srgb, var(--panel) 88%, transparent); }
 .card > span { min-width: 0; }
 .card > span > strong { display: block; overflow: hidden; text-overflow: ellipsis; font-size: 1.85rem; font-weight: 600; white-space: nowrap; }
@@ -139,6 +139,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .sheet dl div { display: flex; justify-content: space-between; gap: 1rem; padding: 0.7rem 0; border-bottom: 0.08rem solid color-mix(in srgb, currentColor 18%, transparent); }
 .sheet dt { opacity: 0.7; }
 .sheet dd { text-align: right; }
+.together, .sheet p > :is(.is-up, .is-down) { white-space: nowrap; }
 .is-up { color: #ff8f86; }
 .is-down { color: #8fc0ff; }
 .sheet-exp { margin: 1rem 0 0.4rem; }

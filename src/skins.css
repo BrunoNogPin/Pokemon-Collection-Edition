@@ -31,6 +31,8 @@
 :root[data-look="games"] [data-skin][data-tone="light"] .gender[data-gender="1"] { color: #a80f36; }
 :root[data-look="games"] [data-skin][data-tone="light"] :is(.panel, .card, .bank-ask) .key { background: var(--deep); color: #fff; }
 :root[data-look="games"] [data-skin][data-tone="light"] .is-active .key { background: var(--ink); color: #fff; }
+/* A categoria aberta, enquanto a seleção está nas opções dela. */
+:root[data-look="games"] [data-skin] .card-section.is-open:not(.is-active) { background: linear-gradient(color-mix(in srgb, var(--pick) 45%, transparent) 0 0), var(--surface); color: var(--text); }
 /* Cor das barras: a do jogo, escura o bastante para aparecer no painel claro. */
 :root[data-look="games"] [data-skin][data-tone="light"] .dex-stats i { background: color-mix(in srgb, var(--pick) 68%, var(--panel)); }
 :root[data-look="games"] [data-skin][data-tone="light"] .sheet-stats i > i { background: color-mix(in srgb, var(--panel) 45%, #cfd6d6); }

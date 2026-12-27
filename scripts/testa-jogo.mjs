@@ -78,7 +78,8 @@ const tap = (keys, pause = 0) => powershell(`${IN_FRONT}if(${inApp}){foreach($k 
 const escape = () => tap([27]);
 /** Foto da tela inteira, só se o jogo desta cópia (ou o menu por cima dele) estiver na frente. */
 const photo = (name, menu = false) => { const file = path.join(work, `${gameId}-${name}.png`); console.log(`foto  ${powershell(`${IN_FRONT}if(${menu ? `$p.Id -eq ${mainPid}` : inApp}){Add-Type -A System.Windows.Forms,System.Drawing;$b=[Windows.Forms.Screen]::PrimaryScreen.Bounds;$m=New-Object Drawing.Bitmap $b.Width,$b.Height;[Drawing.Graphics]::FromImage($m).CopyFromScreen(0,0,0,0,$m.Size);$m.Save('${file.replaceAll("'", "''")}');'${file.replaceAll("'", "''")}'}else{'sem foco: '+$p.ProcessName+' '+$i}`)}`); };
-const running = () => Number(powershell(`@(Get-Process|?{${inApp.replaceAll('$p.', '$_.')}}).Count`));
+/** O leitor de saves fica aberto até o launcher fechar: não é o jogo. */
+const running = () => Number(powershell(`@(Get-Process|?{${inApp.replaceAll('$p.', '$_.')} -and $_.ProcessName -ne 'savetool'}).Count`));
 
 const { _electron } = require('playwright');
 const electron = await _electron.launch({ executablePath: require('electron'), args: [app, `--user-data-dir=${path.join(work, `perfil-${Date.now()}`)}`], cwd: app });
@@ -172,6 +173,7 @@ async function testSwitch(menu) {
   const log = path.join(recomp.dataFolder(app, gameId), 'logs', 'launcher.log');
   const reloads = () => (fs.readFileSync(log, 'latin1').match(/\[settings\] loaded/g) ?? []).length;
   check('jogo releu as configurações', await until(() => reloads() > 1, 2000), `${reloads()} leituras`);
+  await press(menu, 1); // das opções às categorias
   await press(menu, 1);
   await click('resume');
   check('volta ao jogo', await until(async () => !await overlayShown(), 3000) && await until(gameInFront, 3000));
@@ -320,6 +322,7 @@ try {
         check('tecla do menu recusada', await until(async () => /já é usado/.test(await menu.locator('.menu').innerText()), 2000) && await menu.locator('[data-item="l"] b').innerText() === 'T');
         await view('botoes');
       }
+      await press(menu, 1); // das opções às categorias
       await press(menu, 1);
       await click('resume');
       check('jogo reabre com a mudança', await until(async () => !await menuShown(), 22_000) && await until(gameInFront, 5000) && running() === 1);
