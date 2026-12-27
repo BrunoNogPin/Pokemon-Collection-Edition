@@ -164,9 +164,10 @@ async function testSwitch(menu) {
   await press(menu, 5);
   await testFullscreen(menu);
   await testAway(menu);
-  const before = optionNow('sharpening');
-  await click('sharpening');
-  check('mudança gravada', await until(() => optionNow('sharpening') !== before, 2000), `${before} → ${optionNow('sharpening')}`);
+  const option = readOptions({ engine: switchGame.engine, settings }).some(({ id }) => id === 'sharpening') ? 'sharpening' : 'shadow_filter'; // o Let's Go não tem nitidez
+  const before = optionNow(option);
+  await click(option);
+  check('mudança gravada', await until(() => optionNow(option) !== before, 2000), `${before} → ${optionNow(option)}`);
   const log = path.join(recomp.dataFolder(app, gameId), 'logs', 'launcher.log');
   const reloads = () => (fs.readFileSync(log, 'latin1').match(/\[settings\] loaded/g) ?? []).length;
   check('jogo releu as configurações', await until(() => reloads() > 1, 2000), `${reloads()} leituras`);
@@ -185,7 +186,7 @@ async function testSwitch(menu) {
   check('tela de espera cobre a área de trabalho ao reiniciar', await overlayShown() || gameInFront());
   check('jogo reinicia sem mostrar o launcher', !await launcherShown());
   check('jogo volta à frente depois de reiniciar', await until(async () => !await overlayShown() && gameInFront(), START_MS));
-  check('mudança continua depois de reiniciar', optionNow('sharpening') !== before);
+  check('mudança continua depois de reiniciar', optionNow(option) !== before);
   await page.waitForTimeout(3000);
   escape();
   check('menu abre depois de reiniciar', await until(overlayShown, 5000));

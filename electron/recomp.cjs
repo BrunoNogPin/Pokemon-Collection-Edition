@@ -44,7 +44,8 @@ const settingsFile = (root, gameId) => path.join(dataFolder(root, gameId), 'lare
 const liveSave = (root, gameId) => path.join(dataFolder(root, gameId), GAMES[gameId].save);
 const cacheFolder = (root, gameId) => path.join(dataFolder(root, gameId), 'cache');
 const markerFile = (root, gameId) => path.join(dataFolder(root, gameId), '.launcher-ready');
-const engineEnv = (root, gameId) => ({ LARECOMP_DATA_ROOT: dataFolder(root, gameId), LARECOMP_NO_UPDATE_CHECK: '1', ...(GAMES[gameId].engine === 'letsgo' ? {} : { LAUNCHER_FRAMES: ownFile(settingsFile(root, gameId)) }) });
+/** O Let's Go tem gerador de quadros próprio, e só ele precisa da borda do direcional alargada pela ponte. */
+const engineEnv = (root, gameId) => ({ LARECOMP_DATA_ROOT: dataFolder(root, gameId), LARECOMP_NO_UPDATE_CHECK: '1', ...(GAMES[gameId].engine === 'letsgo' ? { LAUNCHER_RUN_EDGE: '1' } : { LAUNCHER_FRAMES: ownFile(settingsFile(root, gameId)) }) });
 // Às vezes o endereço de memória que o jogo pede está ocupado. Estes programas se reabririam num processo solto, fora do
 // alcance do launcher; com as tentativas esgotadas eles só avisam e saem, e quem abre de novo é o launcher.
 const OWN_RETRY = new Set(['letsgo', 'plarecomp', 'swsh']);

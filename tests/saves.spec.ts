@@ -263,3 +263,44 @@ test('mapa: viaja, visita um lugar, lembra dele e abre o jogo certo', async ({ p
   await page.keyboard.press('Enter');
   await expect(page.getByTestId('details')).toContainText('Pokémon FireRed');
 });
+
+test('caixa corrida do Let’s Go: rola inteira, e a seleção acompanha o analógico direito', async ({ page }) => {
+  await page.addInitScript(() => {
+    const mons = Array.from({ length: 240 }, (_, index) => ({ index, species: index % 151 + 1, name: `P${index}`, nickname: `P${index}`, level: 30, shiny: false, egg: false, item: null, trainer: 'Zé' }));
+    const save = { generation: 7, trainer: 'Zé', trainerId: '000001', playTime: '1:00', money: 1, badges: null, caught: 1, seen: 1, party: mons.slice(0, 1), stored: 240, currentBox: 0, boxes: [{ name: 'Pokémon Box', size: 1000, mons }] };
+    const empty = { boxes: [{ name: '1', size: 30, mons: [] }] };
+    const pad = { index: 0, id: 'Xbox 360 Controller', connected: true, axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false })) };
+    Object.defineProperty(navigator, 'getGamepads', { configurable: true, value: () => [pad] });
+    const target = window as unknown as { pad: typeof pad; launcher: Record<string, unknown> };
+    target.pad = pad;
+    target.launcher.trainers = async () => ({ 'lets-go-eevee': save });
+    target.launcher.boxes = async ({ gameId }: { gameId: string }) => (gameId === 'launcher' ? empty : save);
+  });
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Press Start' }).click();
+  await page.getByRole('tab', { name: 'Bank' }).click();
+  const left = page.getByTestId('bank-0');
+  const grid = left.locator('.bank-grid');
+  const active = async () => Number((await grid.locator('.is-active').getAttribute('aria-label'))!.slice(1).split(' ')[0]);
+  await expect(left).toContainText('240/1000');
+  await expect(grid.locator('.slot')).toHaveCount(246);
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('e');
+  await page.keyboard.press('e');
+  await expect.poll(active).toBe(61);
+  await expect(grid.locator('.is-active')).toBeInViewport({ ratio: 1 });
+
+  // Segurando o analógico: a seleção desce na mesma coluna, sempre à vista, cada vez mais depressa.
+  const tilt = (value: number) => page.evaluate(y => { (window as unknown as { pad: { axes: number[] } }).pad.axes[3] = y; }, value);
+  await tilt(0.8);
+  await expect.poll(active).toBeGreaterThan(100);
+  await tilt(0);
+  const stopped = await active();
+  expect(stopped % 6).toBe(1);
+  await expect(grid.locator('.is-active')).toBeInViewport({ ratio: 1 });
+  // Nas pontas, chega à primeira linha.
+  await tilt(-1);
+  await expect.poll(active).toBe(1);
+  await tilt(0);
+  await page.screenshot({ path: 'test-results/caixa-corrida.png' });
+});

@@ -59,8 +59,8 @@ export interface TrainerCard {
   /** Alola em diante não tem insígnias legíveis. */
   badges: number | null;
   caught: number; seen: number; party: PokemonInfo[]; stored: number; currentBox: number;
-  /** Última entrada do Hall da Fama; equipe vazia quando o save só informa a vitória. */
-  champion?: { wins: number | null; team: PokemonInfo[]; story?: boolean } | null;
+  /** Última entrada do Hall da Fama; equipe vazia quando o save só informa a vitória. note: de onde a equipe veio quando o save não a guarda inteira. */
+  champion?: { wins: number | null; team: PokemonInfo[]; story?: boolean; note?: 'today' | 'ribbon' | null } | null;
 }
 /** No lugar do id de um jogo: as caixas do próprio launcher. */
 export const LAUNCHER_BOXES = 'launcher';

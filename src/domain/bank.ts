@@ -3,11 +3,21 @@ import type { PokemonBox } from './bridge';
 export const PARTY = -1;
 export const PARTY_SIZE = 6;
 export const COLUMNS = 6;
+/** Quanto LB e RB andam na caixa corrida: cinco linhas, o que cabe na tela. */
+export const PAGE = 30;
 export type Side = 0 | 1;
 /** Linha escolhida: jogo, caixa, uma casa da caixa ou da equipe. */
 export type Row = 'game' | 'box' | 'grid' | 'party';
 export interface Cursor { side: Side; row: Row; index: number }
 export const otherSide = (side: Side): Side => (side === 0 ? 1 : 0);
+
+/** Let's Go: uma caixa só, com tudo, que rola como no jogo. */
+export const isLong = (box: PokemonBox) => box.size > 2 * PAGE;
+/** Casas à mostra. Na caixa corrida, até o último Pokémon e mais uma linha livre para largar outros. */
+export const shownSize = (box: PokemonBox) => (isLong(box)
+  ? Math.min(box.size, Math.max(PAGE, (Math.floor(Math.max(-1, ...box.mons.map(mon => mon.index)) / COLUMNS) + 2) * COLUMNS)) : box.size);
+/** A casa uma página adiante ou atrás, sem passar das pontas. */
+export const pageStep = (box: PokemonBox, index: number, step: number) => Math.min(shownSize(box) - 1, Math.max(0, index + step * PAGE));
 
 /** Anda pelas duas caixas e pelas equipes. sizes: casas de cada caixa; parties: se o lado tem equipe. */
 export function stepCursor(cursor: Cursor, command: 'left' | 'right' | 'up' | 'down', sizes: readonly [number, number], parties: readonly [boolean, boolean]): Cursor {

@@ -137,13 +137,18 @@ Programas de código aberto (MIT) que montam o jogo no PC a partir da cópia da 
   quadros (59,6 de 60 passos por segundo, medidos). O launcher troca essa escolha uma única vez (`smoother`). Andando pela cidade: 56 em média, com quedas
   a 41. A resolução dinâmica não muda nada ali: o limite é o processador. Let's Go, Sword, Shield e Arceus começam em 30, porque nos próprios programas
   o modo de 60 é experimental; dá para trocar no menu.
+- **Andar aos trancos no Let's Go:** o jogo só corre com o direcional a 98,9% do curso, e a 60 fps qualquer tremor do dedo alternava correr e andar, com uma
+  freada a cada troca. A ponte (`LAUNCHER_RUN_EDGE`) faz valer como fim de curso a partir de 80%, e só volta a andar abaixo de 70%.
 - **Quadros extras:** o Let's Go tem gerador próprio; nos outros quem gera é a ponte (`shim/framegen.h` e `framegen.comp`), entre cada dois quadros prontos. Só
   liga quando a tela mostra o dobro dos quadros do jogo. O contador do motor conta só os quadros do jogo; `frame_fps=1` mostra os dois. Fica em `launcher.ini`, ao lado do `larecomp.ini`. Custa meio quadro de atraso nos botões, e em
   giros rápidos de câmera as letras fixas da tela tremem de leve. No 3DS, a opção é do FullDex (30 para 60 quadros).
 - **Diagnóstico:** `engines/recomp-data/<jogo>/logs/launcher.log`. O ZA Recomp não dá suporte a launchers de terceiros: antes de relatar um erro lá,
   repetir abrindo o `lasrecomp.exe` direto.
 - **Avaliados e deixados de fora:** `raulzrrs/letsgo-recomp`, `voerasdotcom/swsh-recomp`, `itskimo/LodeStar-Recomp`, `gabrielsem16-bot/PokeZ-ARecomp`
-  (cópia parada) e Tera Recomp (exige chaves e firmware). Brilliant Diamond e Shining Pearl não têm recompilado para Windows.
+  (cópia parada) e Tera Recomp (exige chaves e firmware).
+- **Brilliant Diamond e Shining Pearl (em estudo, 26/12/2026):** nenhum motor que já temos serve, porque cada um é feito para os endereços do próprio jogo.
+  Existe um dedicado, `Veemyu/strahlender-xnu` (MIT, Windows, prefere a 1.3.0). O instalador dele pede `.xci` e chaves, mas a montagem só precisa de `exefs`
+  e `romfs`, que o nosso `.nup` já traz abertos. Falta montar e testar. Problemas conhecidos lá: queda no Grand Underground e travadas ao trocar de cena.
 
 ## Menu de pausa único
 
@@ -184,7 +189,11 @@ abre do início. "Abrir do início" fica abaixo de Continuar. Vale para GB, GBC,
 - **Segurança:** saves copiados para `saves/backups/launcher/` antes da primeira troca e a cada 5 minutos; nenhum Pokémon pode sumir ou se repetir; o
   resultado é relido antes de gravar; o destino é gravado primeiro (uma queda duplica, nunca apaga); nada muda com um jogo aberto.
 - **Pokédex:** soma os saves e as caixas, e abre também a de cada jogo na ordem regional (`regionalDex.json`, dados da PokeAPI, BSD-3).
-- **Campeão:** card dourado com a equipe do Hall da Fama. Sun a Ultra Moon só guardam as espécies; Black/White mostram "História concluída".
+- **Campeão:** card dourado com a equipe do Hall da Fama. Black/White mostram "História concluída". Sun a Ultra Moon só guardam as espécies: o nível é o de hoje,
+  e a tela avisa. No Switch nenhum guarda a equipe: Sword, Shield, Brilliant Diamond, Shining Pearl, Scarlet e Violet mostram quem tem a fita de Campeão;
+  Let's Go, só a vitória. Legends: Arceus e Z-A não têm Liga: "História concluída", pelo que só abre depois dos créditos (as Forças da Natureza e a
+  Royale infinita), então quem acabou de terminar pode ainda não ver o selo.
+- **Caixa do Let's Go:** uma só, corrida, como no jogo (`Reader.Boxes` junta as 40 de 25; `Mover.Split` e `Join` desfazem a conta). LB/RB pulam 5 linhas.
 - **Let's Go:** a equipe são casas das caixas, e o Bank recusa mexer nela (`PARTY_SHARED`). **Insígnias** no Switch: só Sword e Shield.
 - Ícones dos Pokémon: os 1025, comuns e brilhantes, no estilo do Pokémon HOME e do Scarlet/Violet, em `Assets/_standard/icones-home` (decisão do autor em 26/12/2026; antes eram pixel art). Mais 350 formas (regionais, Unown, Vivillon, Rotom, bonés do Pikachu, megas…), listadas em `src/domain/formIcons.json`: o leitor de saves informa a forma (`Reader.Form`) e `iconName` escolhe o arquivo; sem desenho, vale o da espécie. Faltam na fonte: tipos do Silvally, padrões de Scatterbug e Spewpa, versão rara de Sinistea e Polteageist, Dudunsparce de três segmentos. A Pokédex mostra só a forma comum. Itens seguem em pixel art: `pokesprite-images` (MIT) e, o que ele não tem, `Assets/_standard/icones-itens`, por `scripts/pixel-icons.mjs`. Item sem figura mostra um saquinho. As frutas Hyper da DLC do Legends: Z-A têm mesmo as cores opostas às das comuns (a Hyper Sitrus é azul): não "corrigir".
 
@@ -192,6 +201,7 @@ abre do início. "Abrir do início" fica abaixo de Continuar. Vale para GB, GBC,
 
 - **Cores por jogo** em `src/domain/theme.ts` (um teste confere se os textos são legíveis). **Peças comuns** em `src/ui.css`, `ui.tsx`, `MenuView.tsx`, `MonCard.tsx`.
 - **Tamanhos** em `rem`, que acompanha a tela vezes o tamanho escolhido (60% a 160%; o 100% de hoje é o antigo 80%). `src/domain/fit.ts` marca as janelas apertadas.
+- **Analógico direito** (`src/domain/scroll.ts`): rola a lista ganhando velocidade, e a seleção vai junto, na mesma altura da tela. Lista nova: `useList`.
 - **Som ao navegar** sintetizado em `src/domain/audio.ts`. A música toca só na seleção de jogos, com arquivos da pessoa em `music/`.
 - O idioma do launcher não muda o do jogo (vem da ROM). O japonês não foi revisado por falante nativo.
 
@@ -221,19 +231,21 @@ arquivo acima de 50 MB e alteração sem commit. As duas pontes em `electron/shi
 | X, Y, Omega Ruby, Alpha Sapphire e os demais de GB a DS | Sem ROM para testar |
 | Scarlet 4.0.0 | Preparado e aberto, com quadros extras e contador conferidos na tela de título (60 → 120 fps). O autor jogou |
 | Legends: Arceus | Preparo inteiro sem erro, em 32 min com o PC ocupado (1.1.1). O código gerado equivale ao do tradutor original nos três módulos conferidos. Ainda não aberto |
-| Violet, Let's Go, Sword, Shield | Nunca abertos com cópia real: ponte, opções e quadros extras conferidos só pelo código dos programas |
+| Let's Go, Eevee! | O autor jogou. Abertura, menu, caixa corrida, configurações, reinício e fechamento conferidos. Corrida sem trancos medida com um direcional simulado que treme; falta o autor confirmar no controle dele |
+| Violet, Let's Go, Pikachu!, Sword, Shield | Nunca abertos com cópia real: ponte, opções e quadros extras conferidos só pelo código dos programas |
 
 Segundo os autores dos programas, Shield nunca foi testado, ninguém terminou Sword e o PL:A Recomp para Windows só foi testado no Wine.
 
 ## O que falta
 
-1. Switch: abrir o Arceus, depois os outros quatro, conferindo menu e configurações.
-2. Testar o menu de pausa com o controle físico, principalmente o X como START no Emerald e no FireRed.
-3. Testar em batalha as trapaças ainda sem teste, e as da 2ª geração.
-4. Barra de progresso na abertura dos jogos de Switch, para quem só tem HD (proposta, sem aprovação do autor).
-5. Com o card na tela, não há atalho para trocar o save (só em Configurações → Meus jogos).
-6. A linha do tempo tem anos repetidos (dois "2004").
-7. Revisar datas, sinopses e créditos do catálogo (marcados como não verificados).
+1. Brilliant Diamond: montar com o Strahlender a partir do `.nup` e, se rodar bem, integrar ao launcher (ver "Avaliados", em Switch).
+2. Switch: abrir o Arceus, depois os outros, conferindo menu e configurações.
+3. Testar o menu de pausa com o controle físico, principalmente o X como START no Emerald e no FireRed.
+4. Testar em batalha as trapaças ainda sem teste, e as da 2ª geração.
+5. Barra de progresso na abertura dos jogos de Switch, para quem só tem HD (proposta, sem aprovação do autor).
+6. Com o card na tela, não há atalho para trocar o save (só em Configurações → Meus jogos).
+7. A linha do tempo tem anos repetidos (dois "2004").
+8. Revisar datas, sinopses e créditos do catálogo (marcados como não verificados).
 
 **Pedidos do `Ideia.txt` ainda abertos**
 

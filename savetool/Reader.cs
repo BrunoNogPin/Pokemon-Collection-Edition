@@ -36,12 +36,10 @@ static partial class Reader
             var save = Open(file);
             if (save is null) return new Failure("NO_SAVE", file);
             var party = Enumerable.Range(0, save.PartyCount).Select(i => Describe(save.GetPartySlotAtIndex(i), i, boxes)).OfType<Mon>().ToArray();
-            var stored = Enumerable.Range(0, save.BoxCount).Select(box => new BoxInfo(
-                BoxName(save, box), save.BoxSlotCount,
-                save.GetBoxData(box).Select((pk, i) => Describe(pk, i, boxes)).OfType<Mon>().ToArray())).ToArray();
+            var stored = Boxes(save, boxes);
             return new Card(file, save.Generation, save.Version.ToString(), save.OT, save.DisplayTID.ToString(save.Generation >= 7 ? "D6" : "D5"),
                 $"{save.PlayedHours}:{save.PlayedMinutes:00}", save.Money, Badges(save), save.CaughtCount, save.SeenCount,
-                party, stored.Sum(box => box.Mons.Length), save.CurrentBox, Champions(save), boxes ? stored : null);
+                party, stored.Sum(box => box.Mons.Length), save is SAV7b ? 0 : save.CurrentBox, Champions(save), boxes ? stored : null);
         }
         catch (Exception error)
         {
@@ -49,6 +47,12 @@ static partial class Reader
             return new Failure("NO_SAVE", file);
         }
     }
+
+    /** Caixas do save. As do Let's Go saem como uma só, corrida, como o jogo a mostra; o Mover desfaz a conta. */
+    public static BoxInfo[] Boxes(SaveFile save, bool details) => save is SAV7b
+        ? [new BoxInfo("Pokémon Box", save.BoxCount * save.BoxSlotCount, save.BoxData.Select((pk, i) => Describe(pk, i, details)).OfType<Mon>().ToArray())]
+        : Enumerable.Range(0, save.BoxCount).Select(box => new BoxInfo(BoxName(save, box), save.BoxSlotCount,
+            save.GetBoxData(box).Select((pk, i) => Describe(pk, i, details)).OfType<Mon>().ToArray())).ToArray();
 
     public static Mon? Describe(PKM pk, int index, bool details = false)
     {
@@ -194,11 +198,37 @@ static partial class Reader
                 case SAV6 { SecondsToFame: > 0 } s: return Kalos(s) ?? new Champion(null, []);
                 case SAV7 s:
                 {
-                    // Alola só guarda as espécies; o nível 0 não aparece na tela.
+                    // Alola só guarda as espécies: nível e aparência são os de hoje, se o Pokémon ainda estiver no save.
                     var team = Enumerable.Range(6, 6).Select(i => s.EventWork.Fame.GetEntry(i)).Where(species => species > 0).ToArray();
-                    return team.Length == 0 && s.SecondsToFame == 0 ? null
-                        : new Champion(null, team.Select((species, i) => Winner(i, species, GameInfo.Strings.Species[species], 0)).ToArray());
+                    if (team.Length == 0 && s.SecondsToFame == 0) return null;
+                    var owned = Owned(s).OrderByDescending(pk => pk is IRibbonSetCommon7 { RibbonChampionAlola: true }).ThenByDescending(pk => pk.CurrentLevel).ToList();
+                    return new Champion(null, team.Select((species, i) =>
+                    {
+                        if (owned.Find(pk => pk.Species == species) is not { } today) return Winner(i, species, GameInfo.Strings.Species[species], 0);
+                        owned.Remove(today);
+                        return Describe(today, i)!;
+                    }).ToArray(), Note: "today");
                 }
+                // Os jogos de Switch não guardam a equipe; quem venceu a Liga carrega a fita de Campeão da região.
+                case SAV7b s: return s.EventWork.GetFlag(EventVarType.System, 0) ? new Champion(null, []) : null; // FSYS_GAME_CLEAR
+                case SAV8SWSH s: return s.Records.GetRecord(14) is > 0 and var fame // hall_of_fame
+                    ? Ribboned(s, fame, pk => pk is IRibbonSetCommon8 { RibbonChampionGalar: true }) : null;
+                case SAV8BS s:
+                {
+                    var entries = s.Records.GetRecord(1); // DENDOU_CNT
+                    if (entries == 0 && !s.FlagWork.GetSystemFlag(5)) return null; // SYS_FLAG_GAME_CLEAR
+                    // A 4ª geração dava a mesma fita: só conta quem é destes jogos.
+                    return Ribboned(s, entries > 0 ? entries : null, pk => pk.Version is GameVersion.BD or GameVersion.SP && pk is IRibbonSetCommon4 { RibbonChampionSinnoh: true });
+                }
+                case SAV9SV s:
+                {
+                    var champion = Ribboned(s, null, pk => pk is IRibbonSetCommon9 { RibbonChampionPaldea: true });
+                    // O final de Paldea só abre depois da Liga.
+                    return champion.Team.Length > 0 || On(s, PaldeaCleared) ? champion : null;
+                }
+                // Hisui e Lumiose não têm Liga: vale a história terminada, pelo que só aparece depois dos créditos.
+                case SAV8LA s: return Forces.Any(key => On(s, key)) ? new Champion(null, [], Story: true) : null;
+                case SAV9ZA s: return s.Accessor.TryGetBlock(InfiniteRoyalePoints, out var points) && points.GetValue() is uint and > 0 ? new Champion(null, [], Story: true) : null;
                 default: return null;
             }
         }
@@ -208,6 +238,21 @@ static partial class Reader
             return null;
         }
     }
+
+    // Blocos dos saves de Switch, com o nome que têm na PKHeX.
+    const uint PaldeaCleared = 0x92CE2CF6; // KGameClearPaldea
+    const uint InfiniteRoyalePoints = 0x1D7EE369; // KTicketPointsZARoyaleInfinite
+    // KEnableSpawner e KDisableSpawner de Tornadus, Thundurus, Landorus e Enamorus
+    static readonly uint[] Forces = [0x07D8EC38, 0x136D3D88, 0xE079071B, 0x3AA64045, 0xC8AA3D69, 0x79E259CD, 0xD613F320, 0xE50F4B4E];
+
+    static bool On(ISCBlockArray save, uint key) => save.Accessor.TryGetBlock(key, out var block) && block.Type == SCTypeCode.Bool2;
+
+    /** Equipe e caixas, sem ovos nem espaços vazios. */
+    static IEnumerable<PKM> Owned(SaveFile save) => save.PartyData.Concat(Enumerable.Range(0, save.BoxCount).SelectMany(save.GetBoxData))
+        .Where(pk => pk.Species > 0 && !pk.IsEgg).DistinctBy(pk => (pk.EncryptionConstant, pk.PID, pk.Species));
+
+    static Champion Ribboned(SaveFile save, int? wins, Func<PKM, bool> champion) =>
+        new(wins, Owned(save).Where(pk => pk.OriginalTrainerName == save.OT && champion(pk)).Take(6).Select((pk, i) => Describe(pk, i)!).ToArray(), Note: "ribbon");
 
     /** Diamond a SoulSilver: bloco próprio, com uma cópia em cada metade do save; vale a gravada por último. */
     static Champion? Sinnoh(SAV4 save)

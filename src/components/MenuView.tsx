@@ -1,7 +1,8 @@
-import { useEffect, useRef } from 'react';
+import { useRef } from 'react';
 import type { Command } from '../domain/input';
 import { Icon, type IconName } from './Icon';
 import { Panel } from './ui';
+import { useList } from './useList';
 
 export interface MenuItem {
   id: string;
@@ -45,9 +46,8 @@ interface MenuListProps {
 
 /** Painel com uma lista de opções. */
 export function MenuList({ title, aside, note, status, items, index, onIndex, onActivate }: MenuListProps) {
-  const list = useRef<HTMLUListElement>(null);
+  const list = useList<HTMLUListElement>(`${title} ${index}`, onIndex);
   const moved = usePointerMoved();
-  useEffect(() => { list.current?.querySelector('.is-active')?.scrollIntoView({ block: 'nearest' }); }, [index, title]);
   return (
     <>
       <Panel title={title} aside={aside}>

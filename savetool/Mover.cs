@@ -27,6 +27,11 @@ static class Mover
         public bool InParty(int box, int index) => Save is SAV7b save && box != Reader.Party && save.Blocks.Storage.IsParty(box * save.BoxSlotCount + index);
         public bool SharedParty => Save is SAV7b;
 
+        /** O Reader mostra as caixas do Let's Go como uma só: daqui para a casa de verdade, e de volta. */
+        public Slot Split(Slot slot) => Save is SAV7b && slot.Box >= 0 && slot.Index >= 0
+            ? slot with { Box = slot.Index / Save.BoxSlotCount, Index = slot.Index % Save.BoxSlotCount } : slot;
+        public Placed Join(Placed placed) => Save is SAV7b && placed.Box >= 0 ? placed with { Box = 0, Index = placed.Box * Save.BoxSlotCount + placed.Index } : placed;
+
         public bool Locked(int box, int index) => Save is not null && box != Reader.Party && Save.IsBoxSlotLocked(box, index);
 
         public void Remove(int box, int index)
@@ -135,6 +140,8 @@ static class Mover
             // Save com soma errada: melhor não mexer.
             if (side.Save is { } save && !Healthy(save)) return new Failure("SAVE_DAMAGED");
         }
+        from = from.Select(source.Split).ToArray();
+        to = target.Split(to);
         var toParty = to.Box == Reader.Party;
         if (toParty && target.Save is null) return new Failure("BAD_REQUEST");
         if (toParty && target.SharedParty || from.Any(slot => source.SharedParty && slot.Box == Reader.Party || source.InParty(slot.Box, slot.Index))
@@ -219,7 +226,7 @@ static class Mover
         if (!target.Verify(targetBytes, checks)) return new Failure("UNEXPECTED", "destino");
         var sourceBytes = same ? null : source.Export();
         if (sourceBytes is not null && !source.Verify(sourceBytes, [])) return new Failure("UNEXPECTED", "origem");
-        if (!confirmed && (adapted || warnings.Count > 0)) return new Moved(placed.ToArray(), swapped, adapted, warnings.ToArray(), true);
+        if (!confirmed && (adapted || warnings.Count > 0)) return new Moved(placed.Select(target.Join).ToArray(), swapped, adapted, warnings.ToArray(), true);
 
         File.WriteAllBytes(target.File + ".tmp", targetBytes);
         if (sourceBytes is not null) File.WriteAllBytes(source.File + ".tmp", sourceBytes);
@@ -227,7 +234,7 @@ static class Mover
         File.Move(target.File + ".tmp", target.File, true);
         if (sourceBytes is not null) File.Move(source.File + ".tmp", source.File, true);
         var views = new[] { source.File, target.File }.Distinct().Select(file => Reader.Read(file, true)).ToArray();
-        return new Moved(placed.ToArray(), swapped, adapted, warnings.ToArray(), false, views.OfType<Card>().ToArray(), views.OfType<BankView>().FirstOrDefault());
+        return new Moved(placed.Select(target.Join).ToArray(), swapped, adapted, warnings.ToArray(), false, views.OfType<Card>().ToArray(), views.OfType<BankView>().FirstOrDefault());
     }
 
     static bool ReturnToBag(SaveFile save, ushort item)

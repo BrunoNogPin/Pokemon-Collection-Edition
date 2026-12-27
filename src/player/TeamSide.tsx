@@ -1,8 +1,8 @@
-import { useEffect, useRef } from 'react';
 import { MonCard } from '../components/MonCard';
 import { SpeciesIcon } from '../components/PokemonIcon';
 import { TypeBadge } from '../components/TypeBadge';
 import { Tabs } from '../components/ui';
+import { useList } from '../components/useList';
 import type { CompanionData, DexEntry } from '../domain/bridge';
 import { placeKey } from '../domain/dex';
 import { isTextKey, useI18n, type TextKey } from '../domain/i18n';
@@ -51,8 +51,7 @@ interface TeamSideProps {
 /** Lado esquerdo do menu de pausa: a equipe ou os Pokémon da área. */
 export function TeamSide({ located, tab, data, wild, empty, index, keys, onTab, onPick }: TeamSideProps) {
   const { language, t } = useI18n();
-  const list = useRef<HTMLUListElement>(null);
-  useEffect(() => { list.current?.querySelector('.is-active')?.scrollIntoView({ block: 'nearest' }); }, [index, tab]);
+  const list = useList<HTMLUListElement>(`${tab} ${index}`, onPick);
   const other = () => onTab(tab === 'party' ? 'here' : 'party');
   const message: TextKey | null = data === undefined ? 'bankMoving' : data === null ? 'compNoSave' : tab === 'here' && wild.length === 0 ? empty : null;
   const place = data?.location ?? (data && data.badges !== null ? `${t('badges')}: ${data.badges}` : data?.trainer);

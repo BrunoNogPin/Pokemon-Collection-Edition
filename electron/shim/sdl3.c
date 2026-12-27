@@ -5,8 +5,10 @@
 //   - "reload" faz o programa reler o larecomp.ini, para as mudanças do menu valerem na hora;
 //   - LAUNCHER_FRAMES=<arquivo>: quadros extras, desenhados pela ponte (framegen.h);
 //   - LAUNCHER_RAM_MB=<n>: a memória que o programa enxerga. No preparo, ele abre menos compiladores do que o PC aguenta;
+//   - LAUNCHER_RUN_EDGE (Let's Go): o direcional quase no fim do curso já vale como no fim (SDL_GetGamepadAxis);
 //   - a tela inicial do próprio programa nunca aparece: voltar a ela fecha o jogo e devolve a pessoa ao launcher.
 #include "common.h"
+#include <math.h>
 
 enum { QUIT = 0x100, KEYDOWN = 0x300, KEYUP = 0x301, TEXT = 0x303, MOUSE_FIRST = 0x400, MOUSE_LAST = 0x403, PADAXIS = 0x650, PADDOWN = 0x651, PADUP = 0x652 };
 enum { SCAN_ESCAPE = 41, SCAN_F1 = 58, SCAN_F9 = 66, SCAN_F10 = 67, SCAN_F12 = 69 };
@@ -31,6 +33,7 @@ typedef union {
 static uint8_t (*real_wait)(Event *, int32_t);
 static uint8_t (*real_poll)(Event *);
 static uint8_t (*real_button)(void *, int);
+static int16_t (*real_axis)(void *, int);
 static void *(*real_window)(const char *, int, int, uint64_t);
 static void *(*real_stream)(uint32_t, const void *, void *, void *);
 static void (*real_destroy)(void *);
@@ -207,6 +210,23 @@ __declspec(dllexport) uint8_t SDL_GetGamepadButton(void *pad, int button) {
     return real_button(pad, button);
 }
 
+// ---------- Let's Go: correr sem tropeçar ----------
+// Esse jogo só corre com o direcional a 99% do curso, o que o Joy-Con dá ao encostar na borda. Num controle comum a leitura
+// treme em volta disso, e cada troca entre correr e andar freia o personagem. Aqui a borda começa antes, e largar a corrida
+// pede uma folga: assim um tremor não troca o passo.
+#define RUN_FROM 0.80
+#define RUN_UNTIL 0.70
+static int runs_at_edge;
+
+__declspec(dllexport) int16_t SDL_GetGamepadAxis(void *pad, int axis) {
+    static int running;
+    int16_t value = real_axis(pad, axis);
+    if (!runs_at_edge || axis < 0 || axis > 1) return value; // 0 e 1: o direcional esquerdo
+    double x = real_axis(pad, 0), y = real_axis(pad, 1), length = sqrt(x * x + y * y);
+    running = length >= (running ? RUN_UNTIL : RUN_FROM) * 32767;
+    return running ? (int16_t)lround(value / length * 32767) : value;
+}
+
 __declspec(dllexport) int SDL_GetSystemRAM(void) {
     char value[16];
     DWORD size = GetEnvironmentVariableA("LAUNCHER_RAM_MB", value, sizeof value);
@@ -303,6 +323,7 @@ BOOL WINAPI DllMain(HINSTANCE self, DWORD reason, LPVOID reserved) {
     REAL(real_wait, "SDL_WaitEventTimeout");
     REAL(real_poll, "SDL_PollEvent");
     REAL(real_button, "SDL_GetGamepadButton");
+    REAL(real_axis, "SDL_GetGamepadAxis");
     REAL(real_window, "SDL_CreateWindow");
     REAL(real_show, "SDL_ShowWindow");
     REAL(release_keys, "SDL_ResetKeyboard");
@@ -320,6 +341,7 @@ BOOL WINAPI DllMain(HINSTANCE self, DWORD reason, LPVOID reserved) {
     reboot_requested = (void *)GetProcAddress(program, "rt_reboot_requested");
     link_launcher();
     join_launcher();
+    runs_at_edge = GetEnvironmentVariableA("LAUNCHER_RUN_EDGE", NULL, 0) > 0;
     if (linked()) fg_install();
-    return real_wait && real_poll && real_button && real_window && real_show && real_stream && real_destroy && pause_stream && resume_stream && key_from_scancode && release_keys && real_ram;
+    return real_wait && real_poll && real_button && real_axis && real_window && real_show && real_stream && real_destroy && pause_stream && resume_stream && key_from_scancode && release_keys && real_ram;
 }

@@ -100,6 +100,7 @@ A **Pokédex** soma tudo o que você já capturou em todos os jogos, e conta ond
 | Configurações | F1 | Start |
 | Abrir do início | R | Y |
 | Usar um save que já tenho | S | View (Select) |
+| Rolar listas depressa | Roda do mouse | Analógico direito |
 | Tela cheia | F11 | — |
 | Menu de pausa, dentro do jogo | Esc | Start |
 

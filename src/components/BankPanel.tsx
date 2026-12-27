@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type Ref } from 'react';
 import { LAUNCHER_BOXES, type MoveRequest, type MoveWarning, type PokemonBox, type PokemonInfo, type SavedBoxes, type TrainerCard } from '../domain/bridge';
-import { occupiedBetween, otherSide, PARTY, PARTY_SIZE, stepCursor, type Cursor, type Side } from '../domain/bank';
+import { COLUMNS, isLong, occupiedBetween, otherSide, pageStep, PARTY, PARTY_SIZE, shownSize, stepCursor, type Cursor, type Side } from '../domain/bank';
+import { reveal } from '../domain/scroll';
 import { catalog, wrap } from '../domain/catalog';
 import { moveWarning, saveMessage } from '../domain/saveMessages';
 import { useI18n } from '../domain/i18n';
@@ -8,6 +9,7 @@ import type { Command } from '../domain/input';
 import type { AppSettings } from '../domain/settings';
 import { PokemonIcon } from './PokemonIcon';
 import { MonColumn } from './MonSheet';
+import { useFollow } from './useList';
 import { themeStyle } from '../domain/theme';
 
 export interface PanelHandle { command: (command: Command) => void }
@@ -23,6 +25,7 @@ interface BankProps {
 }
 
 const DRAG_DISTANCE = 6;
+const MOST_AT_ONCE = 210; // limite do savetool
 const FLIP_MS = 650; // segurando em cima de uma seta, a caixa vira
 interface Panel { gameId: string; box: number }
 interface Entry { box: number; pokemon: PokemonInfo }
@@ -49,7 +52,12 @@ export function BankPanel({ ref, settings, cards, gameId, onBack, onSavesChanged
   const [saves, setSaves] = useState<Record<string, SavedBoxes>>({});
   const [cursor, setCursor] = useState<Cursor>({ side: 0, row: 'grid', index: 0 });
   // Em janela baixa as caixas rolam: o escolhido fica sempre à vista.
-  useEffect(() => { document.querySelector(`[data-slot="${slotId(cursor)}"]`)?.scrollIntoView({ block: 'nearest' }); }, [cursor]);
+  useEffect(() => reveal(document.querySelector(`[data-slot="${slotId(cursor)}"]`)), [cursor]);
+  const root = useRef<HTMLElement>(null);
+  useFollow(root, (_, item) => { if (!menu && !asking && !busy && item.dataset.slot) setCursor(parseSlot(item.dataset.slot)); });
+  /** Última casa escolhida em cada lado: a caixa corrida volta para ela. */
+  const last = useRef([0, 0]);
+  if (cursor.row === 'grid') last.current[cursor.side] = cursor.index;
   const [selected, setSelected] = useState<Group | null>(null);
   const [held, setHeld] = useState<Group | null>(null);
   const [pointer, setPointer] = useState<{ x: number; y: number } | null>(null);
@@ -142,7 +150,9 @@ export function BankPanel({ ref, settings, cards, gameId, onBack, onSavesChanged
   };
   const partyOf = (panel: Panel) => (panel.gameId === LAUNCHER_BOXES ? null : saves[panel.gameId]?.party ?? []);
   const view = panels.map(boxOf) as [PokemonBox, PokemonBox];
-  const sizes = [view[0].size, view[1].size] as const;
+  const sizes = [shownSize(view[0]), shownSize(view[1])] as const;
+  // Trocou de jogo ou a caixa corrida encolheu: a seleção não pode ficar além da última casa.
+  if (cursor.row === 'grid' && cursor.index >= sizes[cursor.side]) setCursor({ ...cursor, index: sizes[cursor.side] - 1 });
   const parties = [partyOf(panels[0]) !== null, partyOf(panels[1]) !== null] as const;
   const placeName = (id: string) => (id === LAUNCHER_BOXES ? t('launcherBoxes') : games.find(game => game.id === id)?.title ?? '');
   const at = ({ side, row, index }: Cursor): Entry | undefined => {
@@ -165,6 +175,11 @@ export function BankPanel({ ref, settings, cards, gameId, onBack, onSavesChanged
     if (next !== panels[side].gameId) setPanel(side, { gameId: next, box: next === LAUNCHER_BOXES ? 0 : cards[next]?.currentBox ?? 0 });
   };
   const changeBox = (side: Side, step: number) => {
+    if (isLong(view[side])) {
+      if (cursor.side === side && cursor.row === 'grid') setCursor({ ...cursor, index: pageStep(view[side], cursor.index, step) });
+      else { const grid = root.current?.querySelectorAll('.bank-grid')[side]; grid?.scrollBy({ top: step * grid.clientHeight }); }
+      return;
+    }
     const count = saves[panels[side].gameId]?.boxes.length ?? 0;
     if (count > 0) setPanel(side, { box: wrap(panels[side].box + step, count) });
   };
@@ -259,7 +274,7 @@ export function BankPanel({ ref, settings, cards, gameId, onBack, onSavesChanged
     const cancel: MenuItem = { id: 'cancel', label: t('cancel'), run: close(() => {}) };
     if (point.row === 'box') {
       const all: MenuItem = { id: 'all', label: t('bankSelectBox'), run: close(() => selectRange(point.side, 0, view[point.side].size)) };
-      setMenu({ title: view[point.side].name, index: 0, anchor, items: [...(view[point.side].mons.length > 0 ? [all] : []), ...(selected ? [clear] : []), cancel] });
+      setMenu({ title: view[point.side].name, index: 0, anchor, items: [...(view[point.side].mons.length > 0 && view[point.side].mons.length <= MOST_AT_ONCE ? [all] : []), ...(selected ? [clear] : []), cancel] });
       return;
     }
     const entry = at(point);
@@ -316,7 +331,11 @@ export function BankPanel({ ref, settings, cards, gameId, onBack, onSavesChanged
       case 'left': case 'right': case 'up': case 'down':
         setStatus('');
         if (!slot && (value === 'left' || value === 'right')) (cursor.row === 'game' ? changeGame : changeBox)(cursor.side, value === 'left' ? -1 : 1);
-        else setCursor(stepCursor(cursor, value, sizes, parties));
+        else {
+          const next = stepCursor(cursor, value, sizes, parties);
+          const back = next.side !== cursor.side && next.row === 'grid' && isLong(view[next.side]);
+          setCursor(back ? { ...next, index: Math.min(sizes[next.side] - 1, last.current[next.side] - last.current[next.side] % COLUMNS + next.index % COLUMNS) } : next);
+        }
     }
   };
 
@@ -366,6 +385,7 @@ export function BankPanel({ ref, settings, cards, gameId, onBack, onSavesChanged
 
   const side = (side: Side) => {
     const party = partyOf(panels[side]);
+    const mons = new Map(view[side].mons.map(mon => [mon.index, mon]));
     return (
       <div className={`panel bank-side ${cursor.side === side ? 'is-current' : ''}`} style={themeStyle(panels[side].gameId)} data-testid={`bank-${side}`}>
         {(['game', 'box'] as const).map(row => {
@@ -384,8 +404,8 @@ export function BankPanel({ ref, settings, cards, gameId, onBack, onSavesChanged
             </div>
           );
         })}
-        <div className="bank-grid">
-          {Array.from({ length: view[side].size }, (_, index) => cell({ side, row: 'grid', index }, view[side].mons.find(entry => entry.index === index)))}
+        <div className="bank-grid" data-long={isLong(view[side]) || undefined}>
+          {Array.from({ length: sizes[side] }, (_, index) => cell({ side, row: 'grid', index }, mons.get(index)))}
         </div>
         <div className="bank-party" data-testid={`party-${side}`}>
           {party ? (
@@ -405,7 +425,7 @@ export function BankPanel({ ref, settings, cards, gameId, onBack, onSavesChanged
 
   return (
     // O clique não deixa o foco do navegador no botão: sobraria uma segunda moldura ao passar para o teclado.
-    <section className={`bank ${held ? 'is-holding' : ''}`} data-testid="bank" aria-label={t('bankTitle')} onMouseDown={event => event.preventDefault()}>
+    <section ref={root} className={`bank ${held ? 'is-holding' : ''}`} data-testid="bank" aria-label={t('bankTitle')} onMouseDown={event => event.preventDefault()}>
       <PanelKeys ref={ref} onCommand={command} />
       <div className="bank-sides">
         {side(0)}

@@ -3,10 +3,12 @@ import type { BagItem, CompanionData, GiveResult, WantedItem } from '../domain/b
 import { isTextKey, useI18n } from '../domain/i18n';
 import { tabStep, type Command, type Device } from '../domain/input';
 import { Ask, type AskHandle } from '../components/Ask';
+import { isLong, pageStep, shownSize } from '../domain/bank';
 import { MonCard } from '../components/MonCard';
 import { MonSheet, otherCard, type SheetCard } from '../components/MonSheet';
 import { PokemonIcon } from '../components/PokemonIcon';
 import { HintBar, ItemIcon, keyNames, Panel, Tabs, type Hint } from '../components/ui';
+import { useList } from '../components/useList';
 import { SavedNote } from './TeamSide';
 
 interface ViewProps {
@@ -18,12 +20,6 @@ interface ViewProps {
 
 const COLUMNS = { bag: 2, boxes: 6 };
 const wrap = (index: number, count: number) => (count ? (index + count) % count : 0);
-
-function useVisible(changed: unknown) {
-  const list = useRef<HTMLUListElement>(null);
-  useEffect(() => { list.current?.querySelector('.is-active')?.scrollIntoView({ block: 'nearest' }); }, [changed]);
-  return list;
-}
 
 /** Sem dados: ainda lendo, ou nada salvo dentro do jogo. */
 function Missing({ data }: { data: CompanionData | null | undefined }) {
@@ -66,7 +62,7 @@ export function Bag({ ref, data, device, onBack, onGive, reopens, changes, onCha
     return [...all.filter(item => item.count > 0), ...(editable ? all.filter(item => item.count === 0).sort((a, b) => a.name.localeCompare(b.name, language)) : [])];
   }, [pocket, editable, language]);
   const countOf = (item: BagItem) => (item.id ? changes.get(changeKey(pocket!.type, item.id)) : undefined) ?? item.count;
-  const list = useVisible(index);
+  const list = useList<HTMLUListElement>(index, setIndex);
   const open = (next: number) => { setPocket(wrap(next, pockets.length)); setIndex(0); };
 
   const give = useRef(onGive);
@@ -170,20 +166,28 @@ export function Boxes({ ref, data, device, onBack }: ViewProps) {
   const boxes = data?.boxes ?? [];
   const party = data?.party ?? [];
   const box = boxes[boxAt];
-  const list = useVisible(index);
-  const open = (next: number) => { setBox(wrap(next, boxes.length)); setIndex(0); setSide('grid'); };
-  const goTo = (next: 'grid' | 'party', at = 0) => { setSide(next); setIndex(at); };
-  const chosen = side === 'party' ? party[index] : box?.mons.find(mon => mon.index === index);
+  const long = box !== undefined && isLong(box);
+  const size = box ? shownSize(box) : 0;
+  const mons = useMemo(() => new Map(box?.mons.map(mon => [mon.index, mon])), [box]);
+  /** Casa de onde a seleção saiu para a equipe. */
+  const left = useRef(0);
+  const goTo = (next: 'grid' | 'party', at = 0) => { if (side === 'grid') left.current = index; setSide(next); setIndex(at); };
+  const list = useList<HTMLUListElement>(`${side} ${index}`, position => goTo('grid', position));
+  const turn = (step: number) => {
+    if (box && long) goTo('grid', pageStep(box, side === 'grid' ? index : left.current, step));
+    else { setBox(wrap(boxAt + step, boxes.length)); setIndex(0); setSide('grid'); }
+  };
+  const chosen = side === 'party' ? party[index] : mons.get(index);
   useImperativeHandle(ref, () => ({
     command(command) {
       const columns = side === 'grid' ? COLUMNS.boxes : 1;
-      const count = side === 'grid' ? box?.size ?? 0 : party.length;
+      const count = side === 'grid' ? size : party.length;
       const column = index % columns;
       if (command === 'back') onBack();
       else if (command === 'confirm') setCard(otherCard(card));
-      else if (tabStep(command)) open(boxAt + tabStep(command));
+      else if (tabStep(command)) turn(tabStep(command));
       else if (command === 'left') { if (side === 'grid' && column > 0) setIndex(index - 1); else if (side === 'grid' && party.length) goTo('party', Math.min(party.length - 1, Math.floor(index / columns))); }
-      else if (command === 'right') { if (side === 'party') { if (box) goTo('grid', Math.min(index * COLUMNS.boxes, box.size - COLUMNS.boxes)); } else if (column < columns - 1 && index + 1 < count) setIndex(index + 1); }
+      else if (command === 'right') { if (side === 'party') { if (box) goTo('grid', long ? left.current : Math.min(index * COLUMNS.boxes, size - COLUMNS.boxes)); } else if (column < columns - 1 && index + 1 < count) setIndex(index + 1); }
       else if (command === 'up' && index - columns >= 0) setIndex(index - columns);
       else if (command === 'down' && index + columns < count) setIndex(index + columns);
     },
@@ -202,11 +206,11 @@ export function Boxes({ ref, data, device, onBack }: ViewProps) {
         {data && boxes.length === 0 && <p className="card-empty">{t('compEmptyBoxes')}</p>}
         {box && (
           <>
-            <Tabs tabs={[{ id: 'box', label: box.name }]} active="box" keys={keyNames(device, [4, 5], ['Q', 'E'])} onTab={() => {}} onStep={step => open(boxAt + step)} />
-            <Panel title={t('compBoxes')} aside={`${t('boxCount', { count: box.mons.length, size: box.size })} · ${boxAt + 1}/${boxes.length}`}>
-              <ul ref={list} className="box-grid">
-                {Array.from({ length: box.size }, (_, position) => {
-                  const mon = box.mons.find(entry => entry.index === position);
+            <Tabs tabs={[{ id: 'box', label: box.name }]} active="box" keys={keyNames(device, [4, 5], ['Q', 'E'])} onTab={() => {}} onStep={turn} />
+            <Panel title={t('compBoxes')} aside={`${t('boxCount', { count: box.mons.length, size: box.size })}${long ? '' : ` · ${boxAt + 1}/${boxes.length}`}`}>
+              <ul ref={list} className="box-grid" data-long={long || undefined}>
+                {Array.from({ length: size }, (_, position) => {
+                  const mon = mons.get(position);
                   return (
                     <li key={position}>
                       <button type="button" tabIndex={-1} className={`slot ${side === 'grid' && position === index ? 'is-active' : ''}`} aria-label={mon ? `${mon.name} ${mon.level}` : t('emptySlot')} onClick={() => goTo('grid', position)}>
@@ -221,7 +225,7 @@ export function Boxes({ ref, data, device, onBack }: ViewProps) {
         )}
       </div>
       <div className="menu-content">{chosen && <MonSheet mon={chosen} card={card} keys={keyNames(device, [0], ['Enter'])} onCard={setCard} />}</div>
-      <HintBar device={device} hints={[{ keys: keyNames(device, [4, 5], ['Q', 'E']), label: t('hintBox') }, ...(chosen ? [{ keys: keyNames(device, [0], ['Enter']), label: `${t('sheetSummary')} / ${t('sheetBattle')}` }] : []), { keys: keyNames(device, [1], ['Esc']), label: t('back'), onClick: onBack }]} />
+      <HintBar device={device} hints={[{ keys: keyNames(device, [4, 5], ['Q', 'E']), label: t(long ? 'hintPage' : 'hintBox') }, ...(chosen ? [{ keys: keyNames(device, [0], ['Enter']), label: `${t('sheetSummary')} / ${t('sheetBattle')}` }] : []), { keys: keyNames(device, [1], ['Esc']), label: t('back'), onClick: onBack }]} />
     </section>
   );
 }

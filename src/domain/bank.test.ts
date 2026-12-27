@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { stepCursor, type Cursor } from './bank';
+import { pageStep, shownSize, stepCursor, type Cursor } from './bank';
+import type { PokemonInfo } from './bridge';
 
 const sizes = [30, 30] as const;
 const parties = [true, false] as const;
@@ -18,6 +19,11 @@ describe('navegação do Bank', () => {
     expect(go({ side: 0, row: 'grid', index: 11 }, 'right')).toEqual({ side: 1, row: 'grid', index: 6 });
     expect(go({ side: 1, row: 'grid', index: 6 }, 'left')).toEqual({ side: 0, row: 'grid', index: 11 });
     expect(go({ side: 0, row: 'party', index: 5 }, 'right')).toEqual({ side: 1, row: 'grid', index: 24 });
+  });
+  it('a caixa corrida mostra até o último e uma linha livre, e anda por páginas', () => {
+    const box = (...at: number[]) => ({ name: '', size: 1000, mons: at.map(index => ({ index }) as PokemonInfo) });
+    expect([shownSize(box()), shownSize(box(0, 299)), shownSize(box(998)), shownSize({ ...box(3), size: 30 })]).toEqual([30, 306, 1000, 30]);
+    expect([pageStep(box(299), 10, 1), pageStep(box(299), 290, 1), pageStep(box(299), 10, -1)]).toEqual([40, 305, 0]);
   });
   it('sobe até a caixa e o jogo', () => {
     expect(go({ side: 0, row: 'grid', index: 2 }, 'up', 'up', 'up')).toEqual({ side: 0, row: 'game', index: 0 });

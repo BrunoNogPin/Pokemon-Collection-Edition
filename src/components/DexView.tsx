@@ -1,9 +1,10 @@
-import { useEffect, useImperativeHandle, useMemo, useRef, useState, type ReactNode, type Ref } from 'react';
+import { memo, useEffect, useImperativeHandle, useMemo, useState, type ReactNode, type Ref } from 'react';
 import type { DexEntry, DexEvolution } from '../domain/bridge';
 import { filterDex, initial, NO_FILTERS, ORDERS, placeKey, STATUSES, type DexArea, type DexFilters, type DexSpecies } from '../domain/dex';
 import { isTextKey, useI18n, type TextKey } from '../domain/i18n';
 import { type Command, type Device } from '../domain/input';
 import { keyNames } from './ui';
+import { useList } from './useList';
 import { SpeciesIcon } from './PokemonIcon';
 import { TypeBadge, typeNames } from './TypeBadge';
 
@@ -46,8 +47,8 @@ export function DexView({ ref, title, list, areas = NO_AREAS, scopes, scope, onS
   /** Filtro em foco no alto da tela; -1 é a grade. */
   const [focus, setFocus] = useState(-1);
   const [open, setOpen] = useState<{ filter: string; index: number } | null>(null);
-  const grid = useRef<HTMLUListElement>(null);
-  const options = useRef<HTMLDivElement>(null);
+  const grid = useList<HTMLUListElement>(`${index} ${JSON.stringify(filters)}`, setIndex);
+  const options = useList<HTMLDivElement>(open, next => setOpen(current => current && { ...current, index: next }));
 
   const area = areas.find(item => item.id === areaId) ?? areas[0];
   const numbered = useMemo((): Numbered[] => {
@@ -62,8 +63,6 @@ export function DexView({ ref, title, list, areas = NO_AREAS, scopes, scope, onS
 
   const species = chosen?.species;
   useEffect(() => { if (species) onSelect(species); }, [species, onSelect]);
-  useEffect(() => { grid.current?.querySelector('.is-active')?.scrollIntoView({ block: 'nearest' }); }, [index, filters]);
-  useEffect(() => { options.current?.querySelector('.is-active')?.scrollIntoView({ block: 'nearest' }); }, [open]);
 
   const change = (patch: Partial<DexFilters>) => { setFilters(current => ({ ...current, ...patch })); setIndex(0); };
   const letters = useMemo(() => [...new Set(numbered.map(item => initial(item.name)))].sort((a, b) => a.localeCompare(b)), [numbered]);
@@ -154,17 +153,7 @@ export function DexView({ ref, title, list, areas = NO_AREAS, scopes, scope, onS
       </div>
       {note && <p className="dex-note">{note}</p>}
         <ul ref={grid} className="dex-grid" onClick={() => { setOpen(null); setFocus(-1); }}>
-          {shown.map((item, position) => (
-            <li key={item.species}>
-              <button
-                type="button" tabIndex={-1} data-state={item.state} className={`slot ${item === chosen ? 'is-active' : ''}`}
-                title={item.name} aria-label={`${item.number} ${item.name}`} onClick={() => setIndex(position)}
-              >
-                <SpeciesIcon species={item.species} name={item.name} />
-                <small>{item.number}</small>
-              </button>
-            </li>
-          ))}
+          {shown.map((item, position) => <DexCell key={item.species} item={item} position={position} active={item === chosen} onPick={setIndex} />)}
           {shown.length === 0 && <li className="dex-empty">{t('dexEmpty')}</li>}
         </ul>
       </div>
@@ -181,6 +170,21 @@ export function DexView({ ref, title, list, areas = NO_AREAS, scopes, scope, onS
     </section>
   );
 }
+
+/** Guardada entre desenhos: são mais de mil, e a cada passo só duas mudam. */
+const DexCell = memo(function DexCell({ item, position, active, onPick }: { item: Numbered; position: number; active: boolean; onPick: (index: number) => void }) {
+  return (
+    <li>
+      <button
+        type="button" tabIndex={-1} data-state={item.state} className={`slot ${active ? 'is-active' : ''}`}
+        title={item.name} aria-label={`${item.number} ${item.name}`} onClick={() => onPick(position)}
+      >
+        <SpeciesIcon species={item.species} name={item.name} />
+        <small>{item.number}</small>
+      </button>
+    </li>
+  );
+});
 
 function EntryFacts({ entry }: { entry: DexEntry }) {
   const { t } = useI18n();

@@ -10,6 +10,7 @@ import { loadPlaces, savePlaces } from '../domain/storage';
 import { ART, camera, coast, HALVES, landBox, onRight, regionOf, REGION_IDS, REGIONS, travel, type RegionId } from '../domain/world';
 import type { PanelHandle } from './BankPanel';
 import { Icon } from './Icon';
+import { useList } from './useList';
 import { MapWalkers } from './MapWalkers';
 import { SpeciesIcon } from './PokemonIcon';
 
@@ -48,7 +49,6 @@ export function MapPanel({ ref, settings, cards, selection, place: { region, zoo
   const [spotIndex, setSpotIndex] = useState(-1);
   const [visited, setVisited] = useState(loadPlaces);
   const [size, setSize] = useState({ width: window.innerWidth, height: window.innerHeight });
-  const list = useRef<HTMLDivElement>(null);
   const { spots, theme } = REGIONS[region];
   const spot = zoomed ? spots[spotIndex] : undefined;
   const groups = groupsOf[region];
@@ -60,7 +60,7 @@ export function MapPanel({ ref, settings, cards, selection, place: { region, zoo
     window.addEventListener('resize', resized);
     return () => window.removeEventListener('resize', resized);
   }, []);
-  useEffect(() => { list.current?.querySelector('.is-active')?.scrollIntoView({ block: 'nearest' }); }, [row, region]);
+  const list = useList<HTMLDivElement>(`${region} ${row}`, setRow);
 
   // Som ao viajar, ao trocar de jogo e ao visitar um lugar (não toca ao abrir).
   const { effects, volume } = settings.audio;

@@ -18,9 +18,7 @@ static class Companion
             var pk = save.GetPartySlotAtIndex(index);
             return Reader.Describe(pk, index, true) is { } mon ? mon with { Hp = pk.Stat_HPCurrent, MaxHp = pk.Stat_HPMax, Status = Condition(pk.Status_Condition) } : null;
         }).OfType<Mon>().ToArray();
-        var boxes = Enumerable.Range(0, save.BoxCount).Select(box => new BoxInfo(
-            Reader.BoxName(save, box), save.BoxSlotCount,
-            save.GetBoxData(box).Select((pk, i) => Reader.Describe(pk, i, true)).OfType<Mon>().ToArray())).Where(box => box.Mons.Length > 0).ToArray();
+        var boxes = Reader.Boxes(save, true).Where(box => box.Mons.Length > 0).ToArray();
         ushort[] Species(Func<ushort, bool> has) => Enumerable.Range(1, save.MaxSpeciesID).Select(id => (ushort)id).Where(has).ToArray();
         return new CompanionView(live, live && place is not null, save.OT, save.Money, Reader.Badges(save), string.IsNullOrWhiteSpace(location) || location.StartsWith('(') ? null : location,
             party, Items.Pouches(save, version, all), boxes, Species(save.GetCaught), Species(save.GetSeen));

@@ -50,8 +50,11 @@ record Sheet(int[] Stats, int? Up, int? Down, uint Exp, uint ExpLevel, uint ExpN
     string? MetDate, string? MetPlace, int MetLevel, bool Hatched, int? Trait, string? TraitText,
     int Format, int[] Ivs, int IvMax, int[] Evs, string EvKind, string? Game, int Language, int? Friendship, int? HiddenPower, int? Tera, int Ribbons, bool Event, bool Alpha);
 record BoxInfo(string Name, int Size, Mon[] Mons);
-/** Story: a história foi concluída, mas a Liga ainda não (Unova termina antes dela). */
-record Champion(int? Wins, Mon[] Team, bool Story = false);
+/**
+ * Story: a história foi concluída, sem a Liga (Unova termina antes dela; Hisui e Lumiose não têm uma).
+ * Note: de onde veio a equipe quando o save não a guarda inteira: "today" é o nível de hoje, "ribbon" é quem tem a fita de Campeão.
+ */
+record Champion(int? Wins, Mon[] Team, bool Story = false, string? Note = null);
 record Card(string File, int Generation, string Version, string Trainer, string TrainerId, string PlayTime, uint Money,
     int? Badges, int Caught, int Seen, Mon[] Party, int Stored, int CurrentBox, Champion? Champion, BoxInfo[]? Boxes) { public bool Ok => true; }
 record BankView(BoxInfo[] Boxes, int Stored) { public bool Ok => true; }
