@@ -214,7 +214,7 @@ abre do início. "Abrir do início" fica abaixo de Continuar. Vale para GB, GBC,
 
 - **Fichas da Pokédex:** `electron/guide.cjs` guarda as de cada jogo com save (na memória e em `%APPDATA%/pokemon-collection-launcher/pokedex`), refeitas só
   quando o leitor de saves muda. Categorias e descrições em `src/data/dex/` (`scripts/build-dex-texts.mjs`, dados da PokeAPI); as 715 categorias em português
-  e as 9.521 descrições em português foram traduzidas aqui (`pt.json`), porque os jogos não têm versão em português: as descrições, em 27/12/2026, por um tradutor automático
+  e as 9.340 descrições em português foram traduzidas aqui (`pt.json`), porque os jogos não têm versão em português: as descrições, em 27/12/2026, por um tradutor automático
   rodando só neste computador, sem revisão uma a uma. Fraquezas em `src/domain/typeChart.ts`.
 - **Controles do Bank:** teclas em `BANK_KEYS` e analógico direito em `BankStick` (`src/domain/input.ts`). Na caixa corrida do Let's Go, para cima e para baixo rola.
 

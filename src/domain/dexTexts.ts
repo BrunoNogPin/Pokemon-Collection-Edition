@@ -8,11 +8,7 @@ export interface Flavor { games: string; text: string }
 
 // Como texto, para o TypeScript não analisar arquivos de mais de 1 MB. Só o idioma em uso é carregado.
 const FILES: Record<Language, () => Promise<DexTexts>> = {
-  'pt-BR': async () => {
-    const [texts, names] = await Promise.all([FILES.en(), import('../data/dex/genus-pt.json?raw')]);
-    const portuguese: Record<string, string> = JSON.parse(names.default);
-    return { ...texts, genus: Object.fromEntries(Object.entries(texts.genus).map(([species, name]) => [species, portuguese[name] ?? name])) };
-  },
+  'pt-BR': async () => JSON.parse((await import('../data/dex/pt.json?raw')).default),
   en: async () => JSON.parse((await import('../data/dex/en.json?raw')).default),
   es: async () => JSON.parse((await import('../data/dex/es.json?raw')).default),
   ja: async () => JSON.parse((await import('../data/dex/ja.json?raw')).default),

@@ -1,6 +1,6 @@
 // Monta src/data/dex/<idioma>.json: categoria e descrições de cada Pokémon, por jogo. Fonte: dados abertos da PokeAPI (BSD-3).
 //   node scripts/build-dex-texts.mjs [pasta com os .csv]     sem a pasta, baixa os arquivos
-// O português usa as descrições em inglês: os jogos não têm versão em português. As categorias dele estão em src/data/dex/genus-pt.json.
+// O português (pt.json) não vem daqui: os jogos não têm versão no idioma, e ele foi traduzido do en.json. Texto novo em inglês pede tradução nova; um teste acusa.
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
