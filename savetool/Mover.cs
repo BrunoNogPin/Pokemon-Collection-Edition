@@ -77,6 +77,7 @@ static class Mover
                 var filled = Enumerable.Range(0, shared.BoxCount * size).Where(at => Get(at / size, at % size) is not null).ToList();
                 for (var i = 0; i < placed.Count; i++)
                 {
+                    if (placed[i].Box == Reader.Party) continue;
                     var at = filled.IndexOf(placed[i].Box * size + placed[i].Index);
                     placed[i] = placed[i] with { Box = at / size, Index = at % size };
                 }

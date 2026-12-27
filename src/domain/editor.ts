@@ -38,6 +38,9 @@ export function quickChanges(marks: readonly Quick[], training: Training): MonCh
   return ORDER.filter(id => marks.includes(id)).map(id => changes[id]);
 }
 
+/** Contas do próprio jogo até a 2ª geração: o IV de vida sai dos outros, e os dois especiais são um só. */
+export const fixedStat = (format: number, index: number, side: 0 | 1) => (format < 3 && side === 0 && index === 0) || (format === 2 && index === 4);
+
 /** Quanto as setas mudam o treino de cada vez, em cada tipo de jogo. */
 export const trainingStep = (max: number) => (max > 1000 ? 4096 : max === 200 ? 10 : max > 200 ? 4 : 1);
 

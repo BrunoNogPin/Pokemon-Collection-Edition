@@ -19,7 +19,8 @@ static class Editor
     {
         if (side.Save is { } save) return save;
         if (pk is null && trainer is not null && Reader.Open(trainer) is { } own) return own;
-        var version = pk is null ? Enum.Parse<GameVersion>(game!) : pk.Version.Context == pk.Context ? pk.Version : pk.Context.GetSingleGameVersion();
+        // Até a 2ª geração o Pokémon não guarda de que jogo é.
+        var version = pk is null ? Enum.Parse<GameVersion>(game!) : pk.Format > 2 && pk.Version.Context == pk.Context ? pk.Version : pk.Context.GetSingleGameVersion();
         return BlankSaveFile.Get(version);
     }
 
@@ -42,7 +43,7 @@ static class Editor
         // Um Pokémon novo ainda não tem história: o encontro acompanha o que a pessoa escolhe, se houver um com tudo isso.
         if (at.Species == 0 && new LegalityAnalysis(pk!) is { Valid: false } odd && !Problems(odd).Contains(nameof(CheckIdentifier.CurrentMove))) pk = Repair(save, pk!, whole: true) ?? pk;
         // Só a vida e os números calculados dependem do resto: refeitos sempre que algo muda.
-        if (changes.Length > 0 && pk is not null) { pk.ResetPartyStats(); pk.RefreshChecksum(); }
+        if (changes.Length > 0 && pk is not null) Settle(pk);
         return View(pk!, save, at.Index);
     }
 
@@ -112,7 +113,7 @@ static class Editor
         if (Read(draft) is not { Species: > 0, IsEgg: false } pk) return new Failure("BAD_REQUEST");
         var party = at.Box == Reader.Party;
         if (side.Locked(at.Box, at.Index)) return new Failure("LOCKED", pk.Nickname);
-        if (old is not null && Mover.HoldsMail(old) && old.HeldItem != pk.HeldItem) return new Failure("HOLDS_MAIL", old.Nickname);
+        if (old?.HeldItem != pk.HeldItem && (Mover.HoldsMail(pk) || old is not null && Mover.HoldsMail(old))) return new Failure("HOLDS_MAIL", pk.Nickname);
         if (old is null && party) return new Failure(side.SharedParty ? "PARTY_SHARED" : "BAD_REQUEST");
         if (side.Save is { } save && (pk.GetType() != save.PKMType || pk.Species > save.MaxSpeciesID)) return new Failure("BAD_REQUEST");
 
@@ -147,10 +148,10 @@ static class Editor
         {
             case "repair": return Repair(save, pk);
             case "form": SetForm(pk, (byte)value); break;
-            case "nickname": pk.SetNickname((change.Text ?? "").Trim() is var name && name.Length > pk.MaxStringLengthNickname ? name[..pk.MaxStringLengthNickname] : name); break;
+            case "nickname": Name(change.Text, pk.MaxStringLengthNickname, name => pk.SetNickname(name), () => pk.Nickname); break;
             case "trainer" when !string.IsNullOrWhiteSpace(change.Text):
-                pk.OriginalTrainerName = change.Text.Trim() is var owner && owner.Length > pk.MaxStringLengthTrainer ? owner[..pk.MaxStringLengthTrainer] : owner; break;
-            case "level": pk.CurrentLevel = (byte)Math.Clamp(value, 1, 100); break;
+                Name(change.Text, pk.MaxStringLengthTrainer, name => pk.OriginalTrainerName = name, () => pk.OriginalTrainerName); break;
+            case "level": pk.CurrentLevel = (byte)Math.Clamp(value, 1, 100); Grow(pk); break;
             case "metLevel": pk.MetLevel = (byte)Math.Clamp(value, 0, 100); break;
             case "friendship": pk.CurrentFriendship = (byte)Math.Clamp(value, 0, 255); break;
             case "nature": Identify(pk, nature: (Nature)Math.Clamp(value, 0, 24)); break;
@@ -173,6 +174,17 @@ static class Editor
         }
         return pk;
     }
+
+    /** Escreve um nome. O jogo corta na primeira letra que não tem (o "ã" de João, nos antigos): nesse caso, vai sem os acentos. */
+    static void Name(string? text, int max, Action<string> write, Func<string> written)
+    {
+        var name = (text ?? "").Trim();
+        if (name.Length > max) name = name[..max];
+        write(name);
+        if (name == "" || written().Equals(name, StringComparison.OrdinalIgnoreCase)) return;
+        write(string.Concat(name.Select(letter => Accents.IndexOf(letter) is >= 0 and var at ? Plain[at] : letter)));
+    }
+    const string Accents = "áàâãäéèêëíìîïóòôõöúùûüçñÁÀÂÃÄÉÈÊËÍÌÎÏÓÒÔÕÖÚÙÛÜÇÑ", Plain = "aaaaaeeeeiiiiooooouuuucnAAAAAEEEEIIIIOOOOOUUUUCN";
 
     /** Vida, Ataque, Defesa, Atq. Esp., Def. Esp. e Velocidade: a ordem da ficha. Na 1ª geração, os dois especiais são um só. */
     static void SetIvs(PKM pk, Func<int, int?> wanted)
@@ -334,8 +346,8 @@ static class Editor
             if (level > pk.CurrentLevel) pk.CurrentLevel = level;
             LevelMoves(pk, save);
             if (like is not null) Inherit(pk, like);
-            pk.ResetPartyStats();
-            pk.RefreshChecksum();
+            Grow(pk);
+            Settle(pk);
             if (new LegalityAnalysis(pk).Valid) return pk;
             spare ??= pk;
         }
@@ -359,12 +371,46 @@ static class Editor
                 if (ivs && !Ivs(made).SequenceEqual(Ivs(old))) continue;
                 if (moves) PutMoves(made, Enumerable.Range(0, 4).Select(old.GetMove).ToArray()); else LevelMoves(made, save);
                 if (made.IsShiny != old.IsShiny) made.SetIsShiny(old.IsShiny);
-                made.ResetPartyStats();
-                made.RefreshChecksum();
-                if (new LegalityAnalysis(made).Valid) return made;
+                Grow(made);
+                Settle(made);
+                if (!new LegalityAnalysis(made).Valid) continue;
+                if (!moves) KeepMoves(made, old);
+                return made;
             }
         }
         return null;
+    }
+
+    /** Devolve, um a um, os golpes de antes que cabem no encontro novo, no lugar dos que não eram dele. */
+    static void KeepMoves(PKM made, PKM old)
+    {
+        var before = Enumerable.Range(0, 4).Select(old.GetMove).Where(move => move != 0).ToArray();
+        foreach (var move in before)
+        {
+            var now = Enumerable.Range(0, 4).Select(made.GetMove).ToArray();
+            var place = Array.FindIndex(now, id => id == 0 || !before.Contains(id));
+            if (place < 0 || now.Contains(move)) continue;
+            Try(made, copy => { SetMove(copy, place, move); copy.RefreshChecksum(); });
+        }
+    }
+
+    /** Let's Go: cada nível dá um pouco de treino, e menos que isso o jogo estranharia. */
+    static void Grow(PKM pk)
+    {
+        if (pk is not PB7 partner) return;
+        var least = new byte[6];
+        AwakeningUtil.SetExpectedMinimumAVs(partner, least);
+        int[] now = Reader.Trained(pk);
+        SetTraining(pk, at => Math.Max(now[at], least[at]));
+    }
+
+    /** Refaz o que o jogo calcula a partir do resto. */
+    static void Settle(PKM pk)
+    {
+        if (pk is IScaledSizeValue body) { body.ResetHeight(); body.ResetWeight(); }
+        pk.ResetPartyStats();
+        if (pk is PB7 partner) partner.ResetCP();
+        pk.RefreshChecksum();
     }
 
     /** Apelido, treino, amizade, item e, quando não estraga o encontro, os atributos, a natureza e o brilho. */
@@ -436,16 +482,17 @@ static class Editor
             if (encounter is not IEncounterConvertible source) return null;
             var pk = source.ConvertToPKM(owner, criteria);
             if (pk.IsEgg) pk.ForceHatchPKM(owner);
+            if (Mover.HoldsMail(pk)) pk.HeldItem = 0;
             if (pk.GetType() != save.PKMType && EntityConverter.ConvertToType(pk, save.PKMType, out _) is { } moved) pk = moved;
             if (pk.GetType() != save.PKMType) return null;
             // De outro dono: está com quem joga, como depois de uma troca. Nas caixas do launcher, com ninguém.
-            if (owner != save && save.State.Exportable) (pk as IHandlerUpdate)?.UpdateHandler(save);
+            if (owner != save && save.State.Exportable) Pass(pk, save);
             if (pk.Species == species && pk.Form == form) return pk;
             // Encontrado antes de evoluir: evolui, no menor nível em que isso é possível.
-            var slot = AbilitySlot(pk);
+            var (slot, named) = (AbilitySlot(pk), pk.IsNicknamed);
             pk.Species = species;
             pk.Form = form;
-            if (!pk.IsNicknamed) pk.ClearNickname();
+            if (!named) pk.ClearNickname(); // o nome da espécie nova, e não o de antes de evoluir
             if (pk.Format > 2) pk.RefreshAbility(slot);
             if (pk.Format > 5) pk.Gender = pk.GetSaneGender();
             int low = pk.CurrentLevel, high = 100;
@@ -454,9 +501,8 @@ static class Editor
             if (!Fits(high))
             {
                 // Há quem só evolua trocado: passa por outro treinador e volta.
-                if (pk is not IHandlerUpdate traded) return null;
-                traded.UpdateHandler(new SimpleTrainerInfo(save.Version) { OT = "Ash", TID16 = 1, SID16 = 1, Language = save.Language });
-                traded.UpdateHandler(owner == save || !save.State.Exportable ? owner : save);
+                if (!Pass(pk, new SimpleTrainerInfo(save.Version) { OT = "Ash", TID16 = 1, SID16 = 1, Language = save.Language })) return null;
+                Pass(pk, owner == save || !save.State.Exportable ? owner : save);
                 if (Fits(low)) return pk;
                 if (!Fits(high)) return null;
             }
@@ -465,6 +511,17 @@ static class Editor
             return pk;
         }
         catch (Exception error) { Console.Error.WriteLine($"encontro: {error.Message}"); return null; }
+    }
+
+    /** Entrega o Pokémon a um treinador, como numa troca. O do Brilliant Diamond sabe fazer, mas a biblioteca não o declara. */
+    static bool Pass(PKM pk, ITrainerInfo trainer)
+    {
+        switch (pk)
+        {
+            case IHandlerUpdate traded: traded.UpdateHandler(trainer); return true;
+            case PB8 sinnoh: sinnoh.UpdateHandler(trainer); return true;
+            default: return false;
+        }
     }
 
     /** Ninguém o encontra nesse jogo: é feito mesmo assim, e a tela avisa. */
@@ -499,9 +556,12 @@ static class Editor
     static Choice[] Items(SaveFile save)
     {
         var names = GameInfo.Strings.GetItemStrings(save.Context, save.Version);
-        var held = save.HeldItems.ToArray().Distinct().Where(id => id > 0 && id < names.Length && !string.IsNullOrWhiteSpace(names[id]) && !names[id].StartsWith('?') && names[id] != "???");
+        var held = save.HeldItems.ToArray().Distinct().Where(id => id > 0 && id < names.Length && !string.IsNullOrWhiteSpace(names[id]) && !names[id].StartsWith('?') && names[id] != "???" && !Mail(save, id));
         return [new Choice(0, ""), .. held.Select(id => new Choice(id, names[id])).OrderBy(item => item.Name, StringComparer.CurrentCultureIgnoreCase)];
     }
+
+    /** O texto de uma carta fica à parte no save: um Pokémon não pode ganhar uma por aqui. */
+    static bool Mail(SaveFile save, int id) { var pk = save.BlankPKM.Clone(); (pk.Species, pk.HeldItem) = (1, id); return Mover.HoldsMail(pk); }
 
     static Choice[] Balls(PKM pk, SaveFile save)
     {

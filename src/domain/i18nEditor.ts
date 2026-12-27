@@ -67,7 +67,9 @@ const TABLE = {
   movePick: ['Golpe {number}', 'Move {number}', 'Movimiento {number}', 'わざ{number}'],
   moveOdd: ['ele não aprende', 'it can’t learn it', 'no lo aprende', '覚えない'],
   ballOdd: ['não combina', 'doesn’t match', 'no encaja', '合わない'],
-  repair: ['Acertar o que o jogo estranharia', 'Fix what the game would find odd', 'Corregir lo que el juego vería raro', 'おかしな点を直す'],
+  repair: ['Acertar o que está fora do normal', 'Fix what is unusual', 'Corregir lo que no es normal', '普通でない点を直す'],
+  repairLost: ['Saíram golpes que ele não aprende: {moves}.', 'Moves it can’t learn were removed: {moves}.', 'Se quitaron movimientos que no aprende: {moves}.', '覚えないわざを外しました: {moves}。'],
+  madeForGame: ['Feito para {game}', 'Made for {game}', 'Hecho para {game}', '{game} 用'],
   repairNote: ['Refaz a origem dele e mantém o que você escolheu. Se não der para manter tudo, os golpes ou os IVs podem mudar.', 'Redoes its origin and keeps what you chose. If not everything fits, the moves or IVs may change.', 'Rehace su origen y mantiene lo que elegiste. Si no cabe todo, los movimientos o los IV pueden cambiar.', '出会いを作り直し、選んだ内容を残します。残せないときは、わざや個体値が変わることがあります。'],
   repairDone: ['Pronto: agora a combinação é possível no jogo.', 'Done: the combination is now possible in the game.', 'Listo: la combinación ya es posible en el juego.', '完了。ゲームでありえる組み合わせになりました。'],
   edit_NO_REPAIR: ['Não achei uma origem possível com tudo isso. Dá para guardar assim mesmo, ou tirar o brilho, a bola ou a forma e tentar de novo.', 'No possible origin fits all of this. You can save it anyway, or drop the shiny color, ball or form and try again.', 'No encontré un origen posible con todo esto. Puedes guardarlo igualmente, o quitar el color, la ball o la forma e intentarlo de nuevo.', 'すべてに合う出会いが見つかりません。このまま保存するか、色違い・ボール・すがたを変えてもう一度試してください。'],
@@ -77,7 +79,7 @@ const TABLE = {
 
   legalYes: ['Combinação possível no jogo', 'Possible in the game', 'Combinación posible en el juego', 'ゲームでありえる組み合わせです'],
   legalAsIs: ['Nada mudado ainda: ele está como no save.', 'Nothing changed yet: it is as in the save.', 'Sin cambios todavía: está como en la partida.', 'まだ変更はありません。セーブのままです。'],
-  legalNo: ['O jogo pode estranhar: {parts}. Dá para guardar assim mesmo.', 'The game may find this odd: {parts}. You can save it anyway.', 'Al juego puede parecerle raro: {parts}. Puedes guardarlo igualmente.', 'ゲームで不自然になりそうな点: {parts}。このまま保存もできます。'],
+  legalNo: ['Fora do normal no jogo: {parts}. Dá para guardar assim mesmo ou acertar, na página Mais.', 'Unusual for the game: {parts}. You can save it anyway, or fix it on the More page.', 'Poco normal en el juego: {parts}. Puedes guardarlo igualmente o corregirlo en la página Más.', 'ゲームでは普通ない点: {parts}。このまま保存するか、「その他」で直せます。'],
   odd_moves: ['os golpes', 'the moves', 'los movimientos', 'わざ'],
   odd_shiny: ['o brilho', 'the shiny color', 'el color', '色違い'],
   odd_mix: ['a mistura de natureza, sexo e brilho', 'the mix of nature, gender and color', 'la mezcla de naturaleza, sexo y color', 'せいかく・せいべつ・色の組み合わせ'],
@@ -93,7 +95,7 @@ const TABLE = {
   odd_origin: ['de onde ele veio', 'where it came from', 'de dónde viene', '出会った場所'],
   odd_other: ['um detalhe interno', 'an internal detail', 'un detalle interno', '内部の情報'],
 
-  undo: ['Desfazer', 'Undo', 'Deshacer', '元に戻す'],
+  undo: ['Desfazer tudo', 'Undo all', 'Deshacer todo', 'すべて元に戻す'],
   keep: ['Guardar', 'Save', 'Guardar', '保存'],
   leaveEdit: ['Sair sem guardar?', 'Leave without saving?', '¿Salir sin guardar?', '保存せずに終わりますか？'],
   leaveEditNote: ['As mudanças em {pokemon} serão perdidas.', 'The changes to {pokemon} will be lost.', 'Se perderán los cambios de {pokemon}.', '{pokemon} の変更は失われます。'],

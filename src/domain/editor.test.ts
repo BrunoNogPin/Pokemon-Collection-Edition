@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { EditedPokemon } from './bridge';
-import { LETTERS, problemGroups, quickChanges, quickDone, quickFor, splitsTraining, turnLetter } from './editor';
+import { fixedStat, LETTERS, problemGroups, quickChanges, quickDone, quickFor, splitsTraining, turnLetter } from './editor';
 import { isTextKey } from './i18n';
 
 const edited = (patch: Partial<EditedPokemon> = {}, level = 50): EditedPokemon => ({
@@ -23,6 +23,13 @@ describe('editor de Pokémon', () => {
     expect(quickDone('level', edited({}, 100))).toBe(true);
     expect(quickDone('talent', edited())).toBe(false);
     expect(quickDone('training', edited())).toBe(false);
+  });
+
+  it('nos jogos de Game Boy, o que o jogo calcula não se muda', () => {
+    expect(fixedStat(1, 0, 0)).toBe(true);
+    expect(fixedStat(1, 4, 0)).toBe(false); // a Velocidade é a quinta
+    expect(fixedStat(2, 4, 1)).toBe(true);
+    expect(fixedStat(3, 0, 0)).toBe(false);
   });
 
   it('todo problema tem um nome que a pessoa entende', () => {

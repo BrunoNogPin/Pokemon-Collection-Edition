@@ -497,6 +497,7 @@ export function BankPanel({ ref, settings, cards, gameId, device, onHints, onBac
               onPreview={setDraft} onHints={onHints} onClose={stopEditing}
               onKept={(result, pokemon) => {
                 changed.current = true;
+                setSelected(null); // a marca lembra a espécie de antes
                 if (result.boxes) setSaves(current => ({ ...current, ...result.boxes }));
                 const [placed] = result.placed ?? [];
                 if (placed) {
@@ -569,12 +570,12 @@ function BankMenu({ menu, onClose, onHover }: { menu: Menu; onClose: () => void;
   // Ao lado da casa escolhida, sem sair da tela.
   useLayoutEffect(() => {
     const anchor = document.querySelector(`[data-slot="${menu.anchor}"]`)?.getBoundingClientRect();
-    const size = box.current?.getBoundingClientRect();
-    if (!anchor || !size) return;
+    if (!anchor || !box.current) return;
+    const { offsetWidth: width, offsetHeight: height } = box.current; // a medida na tela encolhe durante a animação
     // Acima da legenda, que fica no rodapé.
-    const bottom = document.querySelector('.library-footer')?.getBoundingClientRect().top ?? window.innerHeight;
-    const left = anchor.right + 8 + size.width < window.innerWidth ? anchor.right + 8 : anchor.left - 8 - size.width;
-    setPlace({ left: Math.max(8, left), top: Math.max(8, Math.min(anchor.top, bottom - size.height - 8)) });
+    const bottom = document.querySelector('.library > .hints')?.getBoundingClientRect().top ?? window.innerHeight;
+    const left = anchor.right + 8 + width < window.innerWidth ? anchor.right + 8 : anchor.left - 8 - width;
+    setPlace({ left: Math.max(8, left), top: Math.max(8, Math.min(anchor.top, bottom - height - 8)) });
   }, [menu.anchor, menu.items.length]);
   return (
     <div className="bank-menu-cover" onClick={onClose} onContextMenu={event => { event.preventDefault(); onClose(); }}>

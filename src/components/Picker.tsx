@@ -78,7 +78,7 @@ export function Picker({ ref, device, items, kinds, start, paused = false, colum
         <ul ref={list} className="rows" data-columns={columns}>
           {shown.map((item, position) => (
             <li key={item.id}>
-              <button type="button" tabIndex={-1} className={`row ${position === at ? 'is-active' : ''}`} data-dim={item.dim} onClick={() => (position === at ? onPick(item.id) : setIndex(position))}>
+              <button type="button" tabIndex={-1} className={`row ${position === at ? 'is-active' : ''}`} data-dim={item.dim} onClick={() => { setIndex(position); onPick(item.id); }}>
                 {item.icon}<span>{item.label}</span>{item.note && <strong>{item.note}</strong>}
               </button>
             </li>

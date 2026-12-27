@@ -1,4 +1,7 @@
 @import '@fontsource/jersey-15';
+
+/* Na letra de pixel, o 6 parece 8: os números vêm da letra comum. */
+@font-face { font-family: Numbers; src: local('Bahnschrift'), local('Segoe UI'); unicode-range: U+30-39; font-weight: 300 700; }
 /* Estilo dos jogos: cada família de jogos desenha os painéis, a seleção e as letras à maneira das telas dela.
    As cores continuam sendo as de cada jogo (domain/theme.ts). Desligado em Configurações → Tela, vale só ui.css.
    --surface e --text: painel e letra. --head: títulos. --frame: contorno. --halo: sombra do número nas casas. */
@@ -65,7 +68,7 @@
 :root[data-look="games"] [data-skin="gba"] .panel > header:not(.sheet-head) { margin: -0.4rem -0.6rem 0.8rem; padding: 0.55rem 0.9rem; border: 0; border-radius: 0.5rem; background: color-mix(in srgb, var(--panel) 72%, var(--pick)); color: #fff; }
 
 /* Letra de pixel, só nos três primeiros aparelhos; o japonês usa a do sistema. */
-:root[data-look="games"] [data-skin]:is([data-skin="gb"], [data-skin="gbc"], [data-skin="gba"]) { font-family: "Jersey 15", Bahnschrift, "Segoe UI", system-ui, sans-serif; font-weight: 400; font-size-adjust: 0.56; font-synthesis: none; }
+:root[data-look="games"] [data-skin]:is([data-skin="gb"], [data-skin="gbc"], [data-skin="gba"]) { font-family: Numbers, "Jersey 15", Bahnschrift, "Segoe UI", system-ui, sans-serif; font-weight: 400; font-size-adjust: 0.56; font-synthesis: none; }
 
 /* ---------- Nintendo DS (Sinnoh e Johto): placas metálicas com friso ---------- */
 :root[data-look="games"] [data-skin="ds4"] {
@@ -135,3 +138,7 @@
 
 /* O menu de pausa fica dentro da tela do jogo e segue a letra dela. */
 :root[data-look="games"] [data-skin] .menu { font-family: inherit; }
+
+/* A letra de pixel é mais larga: menor onde o espaço é contado. */
+:root[data-look="games"] [data-skin]:is([data-skin="gb"], [data-skin="gbc"], [data-skin="gba"]) .hints > * { padding-inline: 0.75rem; font-size: 1.35rem; }
+:root[data-look="games"] [data-skin]:is([data-skin="gb"], [data-skin="gbc"], [data-skin="gba"]) .bank-mon .move small { font-size: 1.05rem; }

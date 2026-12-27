@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState, type ReactNode, type Ref } from 'react';
 import { LAUNCHER_BOXES, type EditedPokemon, type EditRequest, type MonChange, type MonChoice, type SaveResult } from '../domain/bridge';
-import { clamp, PAGES, problemGroups, quickChanges, quickDone, quickFor, splitsTraining, TRAININGS, trainingStep, type EditorPage, type Quick, type Training } from '../domain/editor';
+import { clamp, fixedStat, PAGES, problemGroups, quickChanges, quickDone, quickFor, splitsTraining, TRAININGS, trainingStep, type EditorPage, type Quick, type Training } from '../domain/editor';
 import { isTextKey, useI18n, type TextKey } from '../domain/i18n';
 import { tabStep, type Command, type Device } from '../domain/input';
 import { wrap } from '../domain/catalog';
@@ -74,8 +74,8 @@ export function MonEditor({ ref, target, device, place, games, onPreview, onHint
   const request = useRef(where);
   request.current = where;
   const fail = (error: string) => setNote(isTextKey(`edit_${error}`) ? t(`edit_${error}` as TextKey) : saveMessage({ ok: false, error }, t));
-  const ask = useCallback(async (draft: string | undefined, changes: MonChange[]) => {
-    const result = await window.launcher?.editPokemon({ ...request.current, draft, changes });
+  const ask = useCallback(async (draft: string | undefined, changes: MonChange[], madeFor = request.current.madeFor) => {
+    const result = await window.launcher?.editPokemon({ ...request.current, madeFor, draft, changes });
     return result ?? { ok: false as const, error: 'UNEXPECTED' };
   }, []);
 
@@ -113,12 +113,16 @@ export function MonEditor({ ref, target, device, place, games, onPreview, onHint
     run(async () => {
       const changes = [...waiting.current.values()];
       waiting.current.clear();
+      const before = latest.current.shown?.mon;
       const result = await ask(latest.current.shown?.draft, changes);
       if (closed.current) return;
       if (result.ok) {
         if (creating && !latest.current.shown) setFirst(result);
         settle(result);
-        if (wanted.op === 'repair') setNote(t('repairDone'));
+        if (wanted.op === 'repair') {
+          const lost = before?.moves?.filter(move => !result.mon.moves?.some(kept => kept.id === move.id)).map(move => move.name) ?? [];
+          setNote([t('repairDone'), lost.length > 0 && t('repairLost', { moves: new Intl.ListFormat(language).format(lost) })].filter(Boolean).join(' '));
+        }
       } else fail(result.error);
       if (waiting.current.size === 0) setSoon({});
     });
@@ -134,7 +138,9 @@ export function MonEditor({ ref, target, device, place, games, onPreview, onHint
       if (!base || now !== next) return; // já marcou outra: vale a mais nova
       const result = now.length > 0 ? await ask(base.draft, quickChanges(now, kind)) : base;
       if (closed.current || latest.current.marks !== next) return;
-      if (!('ok' in result) || result.ok) setShown(result as EditedPokemon); else fail(result.error);
+      if ('ok' in result && !result.ok) { fail(result.error); return; }
+      latest.current.shown = result as EditedPokemon; // guardar logo em seguida já leva a mudança
+      setShown(latest.current.shown);
     });
   };
 
@@ -155,7 +161,14 @@ export function MonEditor({ ref, target, device, place, games, onPreview, onHint
   const dirty = !!shown && (creating || shown.draft !== first?.draft);
   const leave = () => { if (dirty) setDialog({ type: 'leave' }); else onClose(); };
   const undo = () => { if (creating) leave(); else if (first) { settle(first); setNote(''); } };
-  const keep = () => run(async () => {
+  /** Um só Guardar por vez: apertar de novo criaria outro Pokémon. */
+  const keeping = useRef(false);
+  const keep = () => {
+    if (keeping.current) return;
+    keeping.current = true;
+    run(async () => { try { await store(); } finally { keeping.current = false; } });
+  };
+  const store = async () => {
     const { shown: now } = latest.current;
     if (!now || !window.launcher) return;
     if (!creating && now.draft === first?.draft) { onClose(); return; }
@@ -164,7 +177,7 @@ export function MonEditor({ ref, target, device, place, games, onPreview, onHint
     if (closed.current) return;
     setSaving(false);
     if (result.ok) onKept(result, now.mon.nickname); else setNote(result.error === 'LOCKED' ? t('edit_LOCKED') : saveMessage(result, t));
-  });
+  };
 
   const has = (field: string) => shown?.fields.includes(field);
   const sheet = shown?.mon.sheet;
@@ -202,13 +215,21 @@ export function MonEditor({ ref, target, device, place, games, onPreview, onHint
       ...(creating && games.length > 1 && target.gameId === LAUNCHER_BOXES ? [{
         id: 'madeFor', label: t('madeFor'), value: games.find(game => game.id === madeFor)?.title,
         step: (by: number) => {
-          const next = games[wrap(games.findIndex(game => game.id === madeFor) + by, games.length)].id;
-          setMadeFor(next);
-          request.current = { ...request.current, madeFor: next };
-          // Outro jogo, outro Pokémon: começa de novo com a mesma espécie, se ela existir lá.
+          // Outro jogo, outro Pokémon: começa de novo com a mesma espécie, no próximo jogo em que ela existir.
           run(async () => {
-            const result = await ask(undefined, [{ op: 'species', value: mon.species }]);
-            if (result.ok) { setFirst(result); settle(result); setNote(''); } else { fail(result.error); await openList('species'); }
+            const from = games.findIndex(game => game.id === request.current.madeFor);
+            for (let away = 1; away < games.length; away += 1) {
+              const next = games[wrap(from + by * away, games.length)].id;
+              const result = await ask(undefined, [{ op: 'species', value: mon.species }], next);
+              if (closed.current) return;
+              if (!result.ok) continue;
+              request.current = { ...request.current, madeFor: next };
+              setMadeFor(next);
+              setFirst(result);
+              settle(result);
+              setNote('');
+              return;
+            }
           });
         },
       }] : []),
@@ -244,7 +265,9 @@ export function MonEditor({ ref, target, device, place, games, onPreview, onHint
   const stats = sheet?.stats.length ?? 6;
   const step = trainingStep(shown?.evMax ?? 252);
   const statValue = (index: number, side: 0 | 1) => soonNow.current[`${side ? 'ev' : 'iv'}${index}`] ?? (side ? sheet?.evs : sheet?.ivs)?.[index] ?? 0;
+  const fixed = (index: number, side: 0 | 1) => fixedStat(sheet?.format ?? 9, index, side);
   const setStat = (index: number, side: 0 | 1, value: number) => {
+    if (fixed(index, side)) return;
     const max = side ? shown!.evMax : sheet!.ivMax;
     change(`${side ? 'ev' : 'iv'}${index}`, { op: side ? 'ev' : 'iv', index, value: clamp(value, 0, max) });
   };
@@ -253,7 +276,7 @@ export function MonEditor({ ref, target, device, place, games, onPreview, onHint
     // As setas param nos múltiplos do passo, para chegar certinho em 252 e voltar a zero.
     setStat(index, side, side ? (by > 0 ? Math.floor(now / step) + 1 : Math.ceil(now / step) - 1) * step : now + by);
   };
-  const writeStat = (index: number, side: 0 | 1) => amount(`${side ? 'ev' : 'iv'}${index}`, `${t(names[index])} · ${side ? sheet!.evKind : 'IV'}`, statValue(index, side), 0, side ? shown!.evMax : sheet!.ivMax, value => ({ op: side ? 'ev' : 'iv', index, value }));
+  const writeStat = (index: number, side: 0 | 1) => !fixed(index, side) && amount(`${side ? 'ev' : 'iv'}${index}`, `${t(names[index])} · ${side ? sheet!.evKind : 'IV'}`, statValue(index, side), 0, side ? shown!.evMax : sheet!.ivMax, value => ({ op: side ? 'ev' : 'iv', index, value }));
   const statExtras: Field[] = page === 'stats' && shown ? [
     ...(has('nature') ? [natureField()] : []),
     { id: 'allIvs', label: t('allIvs', { kind: 'IV' }), value: null, action: true, open: () => change('ivs', { op: 'ivs', value: 31 }) },
@@ -339,7 +362,7 @@ export function MonEditor({ ref, target, device, place, games, onPreview, onHint
     const goBack = () => { setList(null); if (creating && !shown) onClose(); };
     return (
       <div className="editor" data-testid="mon-editor" data-list={list.kind}>
-        <button type="button" tabIndex={-1} className="editor-back" onClick={goBack}><span>‹ {title[list.kind]}</span><small>{creating && !shown && target.gameId === LAUNCHER_BOXES ? games.find(game => game.id === madeFor)?.title : place}</small></button>
+        <button type="button" tabIndex={-1} className="editor-back" onClick={goBack}><span>‹ {title[list.kind]}</span><small>{creating && !shown && target.gameId === LAUNCHER_BOXES ? t('madeForGame', { game: games.find(game => game.id === madeFor)?.title ?? '' }) : place}</small></button>
         <Picker key={list.kind} ref={picker} device={device} items={items} start={start} kinds={hasTypes(list.kind) ? typeNames(language).map((_, id) => ({ id, label: <TypeBadge type={id} /> })) : undefined} columns={list.kind === 'species' ? 1 : list.kind === 'form' || list.kind === 'ability' || list.kind === 'nature' || list.kind === 'ball' ? 1 : undefined} onPick={pick} onBack={goBack} />
       </div>
     );
@@ -364,7 +387,8 @@ export function MonEditor({ ref, target, device, place, games, onPreview, onHint
   const number = (index: number, side: 0 | 1) => (
     <span className={index === at && side === column ? 'is-cell' : ''} data-changed={first && !creating && (side ? first.mon.sheet?.evs : first.mon.sheet?.ivs)?.[index] !== statValue(index, side) || undefined}
       onClick={event => { event.stopPropagation(); if (index === at && side === column) writeStat(index, side); setRow(index); setColumn(side); }}>
-      <Arrow way={-1} onStep={by => { setRow(index); setColumn(side); stepStat(index, side, by); }} />{statValue(index, side).toLocaleString(language)}<Arrow way={1} onStep={by => { setRow(index); setColumn(side); stepStat(index, side, by); }} />
+      {[-1, 0, 1].map(way => (way === 0 ? statValue(index, side).toLocaleString(language)
+        : !fixed(index, side) && <Arrow key={way} way={way as 1 | -1} onStep={by => { setRow(index); setColumn(side); stepStat(index, side, by); }} />))}
     </span>
   );
   const used = sheet?.evs.reduce((sum, value) => sum + value, 0) ?? 0;

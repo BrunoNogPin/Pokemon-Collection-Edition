@@ -129,6 +129,8 @@ export default function App() {
       if (command === 'up' || command === 'down') root.current?.querySelector('.credits-list')?.scrollBy({ top: command === 'up' ? -120 : 120 });
       return;
     }
+    // Editando um Pokémon, tudo é do editor: trocar de tela perderia as mudanças.
+    if (screen === 'library' && view === 'bank' && !settingsOpen && panel.current?.editing?.()) { panel.current.command(command); return; }
     if (command === 'credits') {
       setSettingsOpen(false);
       setCreditsOpen(true);
@@ -148,8 +150,6 @@ export default function App() {
       if (command === 'back' && window.launcher) setLeaving(true);
       return;
     }
-    // Editando um Pokémon, tudo é do editor: trocar de tela perderia as mudanças.
-    if (view === 'bank' && panel.current?.editing?.()) { panel.current.command(command); return; }
     if (command === 'view' || command === 'viewBack') {
       const step = command === 'view' ? 1 : VIEWS.length - 1;
       setView(current => VIEWS[(VIEWS.indexOf(current) + step) % VIEWS.length]);

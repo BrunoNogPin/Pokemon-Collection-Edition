@@ -30,6 +30,26 @@ describe.skipIf(!existsSync(path.resolve('tools/savetool/savetool.exe')))('edito
     expect(readdirSync(path.join(root, 'backups', 'launcher'))).toHaveLength(1);
   });
 
+  it('jogos de Game Boy, evoluções por troca e acerto', async () => {
+    const make = async (madeFor: string, species: number, ...more: object[]) => {
+      const first = await editPokemon(root, { ...at, index: 9, madeFor, changes: [{ op: 'species', value: species }] });
+      return more.length === 0 ? first : editPokemon(root, { ...at, index: 9, madeFor, draft: first.draft, changes: more });
+    };
+    expect(await make('crystal', 25, { op: 'level', value: 40 })).toMatchObject({ ok: true, legal: true, mon: { level: 40 } });
+    // O nome é o da espécie, e não o de antes de evoluir.
+    expect(await make('emerald', 6)).toMatchObject({ legal: true, nicknamed: false, mon: { nickname: 'CHARIZARD' } });
+    expect(await make('brilliant-diamond', 94)).toMatchObject({ legal: true, mon: { nickname: 'Gengar' } });
+    expect(await make('lets-go-eevee', 25, { op: 'level', value: 50 })).toMatchObject({ legal: true });
+    // Acertar tira só o golpe que ele não aprende.
+    const odd = await make('emerald', 257, { op: 'level', value: 60 }, { op: 'move', index: 0, value: 57 }, { op: 'move', index: 1, value: 299 }, { op: 'move', index: 2, value: 332 });
+    expect(odd.legal).toBe(false);
+    const fixed = await editPokemon(root, { ...at, index: 9, madeFor: 'emerald', draft: odd.draft, changes: [{ op: 'repair' }] });
+    expect(fixed).toMatchObject({ legal: true, mon: { nickname: 'BLAZIKEN', level: 60 } });
+    const moves = fixed.mon.moves.map((move: { id: number }) => move.id);
+    expect(moves).toEqual(expect.arrayContaining([299, 332]));
+    expect(moves).not.toContain(57);
+  });
+
   it('recusa um pedido sem sentido ou de uma casa que mudou', async () => {
     expect((await editPokemon(root, { ...at, gameId: '../x', changes: [] })).ok).toBe(false);
     expect((await editPokemon(root, { ...at, species: 6, changes: [] })).ok).toBe(false);

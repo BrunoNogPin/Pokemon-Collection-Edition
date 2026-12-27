@@ -50,7 +50,7 @@ const TABLE = {
   pickFilter: ['Tipo', 'Type', 'Tipo', 'タイプ'],
   pickAll: ['Todos', 'All', 'Todos', 'すべて'],
   pickCount: ['{count} na lista', '{count} in the list', '{count} en la lista', '{count}件'],
-  pickNone: ['Nada com esse nome.', 'Nothing with that name.', 'Nada con ese nombre.', '見つかりません。'],
+  pickNone: ['Nada com esse nome neste jogo.', 'Nothing with that name in this game.', 'Nada con ese nombre en este juego.', 'このゲームには見つかりません。'],
   prepareKeepOpen: ['Pode usar o launcher e jogar outros jogos, mas não o feche até terminar.', 'You can use the launcher and play other games, but do not close it until this is done.', 'Puedes usar el launcher y jugar a otros juegos, pero no lo cierres hasta que termine.', 'ランチャーやほかのゲームは使えますが、終わるまで閉じないでください。'],
   preparingNow: ['Preparando {game}', 'Setting up {game}', 'Preparando {game}', '{game} を準備中'],
   doNotClose: ['Não feche o launcher', 'Keep the launcher open', 'No cierres el launcher', 'ランチャーを閉じないで'],
