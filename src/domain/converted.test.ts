@@ -92,3 +92,9 @@ it('o estilo do controle vai para as opções do jogo, sem desfazer uma troca da
   const own = 'pad.A=RB\npad.B=B\n';
   expect(converted.applyPadLayout(own, 'standard')).toBe(own);
 });
+
+it('abre fora da rede, a não ser que a pessoa a tenha ligado', () => {
+  expect(converted.withoutNetwork('# LAN play: lan = 1 | 0\nfps=0\n')).toBe('# LAN play: lan = 1 | 0\nfps=0\nlan=0\nworld=0\n');
+  expect(converted.withoutNetwork('')).toBe('lan=0\nworld=0\n');
+  expect(converted.withoutNetwork('lan=1\nworld=1\n')).toBe('lan=1\nworld=1\n');
+});

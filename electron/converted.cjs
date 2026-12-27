@@ -60,12 +60,21 @@ function applyPadLayout(text, padLayout) {
   return untouched ? setOptions(text, Object.fromEntries(Object.entries(faces).map(([action, button]) => [`pad.${action}`, button])), '=') : text;
 }
 
+/**
+ * O programa abre a partida para a rede da casa e põe um chat na tela, que o Enter ativa. Aqui ele começa desligado;
+ * quem o ligar na janela LAN do uDPRE (que escreve estas linhas) fica com a própria escolha.
+ */
+function withoutNetwork(text) {
+  const missing = ['lan', 'world'].filter(name => !new RegExp(`^${name}=`, 'm').test(text));
+  return setOptions(text, Object.fromEntries(missing.map(name => [name, 0])), '=');
+}
+
 /** Abre o jogo convertido. onStart recebe o programa; onExit, o código de saída, com o save já de volta em saves/. */
 async function play(executable, { gameId, save, fullscreen, padLayout, settings, env }, onStart, onExit) {
   exchange(gameId, save);
   const text = fs.existsSync(settings) ? fs.readFileSync(settings, 'utf8') : '';
   fs.mkdirSync(path.dirname(settings), { recursive: true });
-  fs.writeFileSync(settings, applyPadLayout(text, padLayout));
+  fs.writeFileSync(settings, withoutNetwork(applyPadLayout(text, padLayout)));
   const program = gameProgram(executable);
   const child = spawn(program, ['-screen-fullscreen', fullscreen ? '1' : '0'], { cwd: path.dirname(program), stdio: 'ignore', env: { ...process.env, ...env } });
   await new Promise((resolve, reject) => { child.once('spawn', resolve); child.once('error', reject); });
@@ -76,4 +85,4 @@ async function play(executable, { gameId, save, fullscreen, padLayout, settings,
   });
 }
 
-module.exports = { convertPercent, convertStep, innerSave, exchange, profileFolder, gameProgram, applyPadLayout, play };
+module.exports = { convertPercent, convertStep, innerSave, exchange, profileFolder, gameProgram, applyPadLayout, withoutNetwork, play };

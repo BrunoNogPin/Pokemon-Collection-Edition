@@ -19,7 +19,7 @@ Cada item fica num destes grupos: **Adicionado** (coisa nova), **Alterado** (fun
 - Pokédex: categoria ("Pokémon Rato"), descrições de cada jogo em português (X, ou View no controle, mostra a próxima), fraquezas, resistências e imunidades. As regras de tipos seguem a geração do jogo aberto. As descrições foram traduzidas do inglês por um programa, sem revisão uma a uma: se achar algo estranho, avise.
 - Animações no Bank e na Pokédex: o escolhido dá pulinhos, a caixa desliza, quem chega cai na casa. Respeita a opção do Windows de reduzir movimento.
 - Bank: tecla para mandar o Pokémon direto para o outro lado.
-- Brilliant Diamond abre pelo launcher, sem emulador, a partir da sua cópia `.nup` 1.3.0, com o menu de pausa do launcher e o estilo de controle das Configurações. O Shining Pearl já está preparado, mas espera o programa que o abre aceitar esse jogo.
+- Brilliant Diamond abre pelo launcher, sem emulador, a partir da sua cópia `.nup` 1.3.0, com o menu de pausa do launcher e o estilo de controle das Configurações. O Shining Pearl já está preparado, mas espera o programa que o abre aceitar esse jogo. Abrir, pausar e gravar foram testados; o controle físico ainda não.
 - Este changelog, com o que ainda não foi publicado.
 
 ### Alterado

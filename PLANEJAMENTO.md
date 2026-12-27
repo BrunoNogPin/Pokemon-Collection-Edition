@@ -155,6 +155,8 @@ Programas de código aberto (MIT) que montam o jogo no PC a partir da cópia da 
     `saves/brilliant-diamond.sav`; vale o mais novo, e o substituído vai para `saves/backups/launcher`. Por isso `testa-jogo.mjs` se recusa a abri-lo.
   - **Menu de pausa:** a ponte é a `version.dll` (`electron/shim/unity.c`), que o Unity carrega sozinho; ela ignora o `UnityCrashHandler`, que tomava o canal do
     launcher. O estilo do controle e os ajustes vão para o `pc_settings.ini` (`applyPadLayout`; opções `SINNOH`, em `recomp-options.cjs`).
+  - **Rede:** o uDPRE abre a partida para a rede da casa e mostra um chat, que o Enter ativa. O launcher abre com `lan=0` e `world=0`, se a pessoa não tiver escolhido (`withoutNetwork`).
+  - **Conferido em 27/12/2026, pelo launcher e com cópias:** abertura, menu de pausa, mochila, caixas, Pokédex, F11, volta ao jogo, fechamento e gravação dentro do jogo, que volta para `saves/`.
   - **Falta:** tradução de fã em PT-BR (`Igorhls/uDPR-tradu-o`, feita para o uDPR).
   - Relato aberto no projeto: o jogo congela na Rota 207 depois de vencer um treinador.
   - Plano B: `Veemyu/strahlender-xnu`, com quedas relatadas em batalhas, trocas de cena e Grand Underground.
@@ -261,7 +263,7 @@ Segundo os autores dos programas, Shield nunca foi testado, ninguém terminou Sw
 
 ## O que falta
 
-1. Brilliant Diamond: conferir gravação dentro do jogo, controle físico e o preparo do zero a partir do `.nup`; Shining Pearl, quando houver um programa que o aceite.
+1. Brilliant Diamond: conferir o controle físico e o preparo do zero a partir do `.nup`; Shining Pearl, quando houver um programa que o aceite.
 2. Trocar o Azahar (Sun e Moon): o FullDex 1.9.3 ainda não tem os dois; o autor dele anotou para uma versão futura (issue 285). Falta também uma ROM para testar.
 3. Switch: abrir o Arceus, depois os outros, conferindo menu e configurações.
 4. Testar o menu de pausa com o controle físico, principalmente o X como START no Emerald e no FireRed.
@@ -269,7 +271,9 @@ Segundo os autores dos programas, Shield nunca foi testado, ninguém terminou Sw
 6. Barra de progresso na abertura dos jogos de Switch, para quem só tem HD (proposta, sem aprovação do autor).
 7. Com o card na tela, não há atalho para trocar o save (só em Configurações → Meus jogos).
 8. A linha do tempo tem anos repetidos (dois "2004").
-9. Revisar datas, sinopses e créditos do catálogo (marcados como não verificados).
+9. Emerald: numa abertura com a Pokédex do próprio jogo na tela, o menu mostrou "Dados do último save" com a partida já aberta. Visto uma vez, sem confirmar.
+10. Sugestões à espera do autor: soltar (apagar) um Pokémon no Bank; o Bank abrir no jogo escolhido na biblioteca, e não no último usado.
+11. Revisar datas, sinopses e créditos do catálogo (marcados como não verificados).
 
 **Pedidos do `Ideia.txt` ainda abertos**
 
