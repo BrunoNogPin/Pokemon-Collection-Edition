@@ -53,6 +53,11 @@ existe lá. Também há caixas próprias, sem limite, para guardar quem você qu
 
 ![Bank, com as caixas do Pokémon Moon e as do launcher](docs/bank.webp)
 
+Com os **cheats** ligados, dá também para editar cada Pokémon (nível, natureza, golpes, atributos e muito mais) e criar um do nada numa casa vazia. O launcher
+avisa quando a combinação não seria possível no jogo e guarda uma cópia do save antes.
+
+![Editor de Pokémon, na ficha do Bank](docs/editor.webp)
+
 ### Ver o mundo todo
 
 O **Mapa** mostra as regiões, 44 lugares famosos e os Pokémon dos seus saves passeando por elas.
@@ -62,7 +67,7 @@ O **Mapa** mostra as regiões, 44 lugares famosos e os Pokémon dos seus saves p
 ### Completar a Pokédex
 
 A **Pokédex** soma tudo o que você já capturou em todos os jogos, e conta onde encontrar quem falta. Cada ficha traz a categoria, as descrições dos jogos
-(em inglês: eles nunca saíram em português), as fraquezas, os atributos e as evoluções.
+em português (tradução do launcher: eles nunca saíram no idioma), as fraquezas, os atributos e as evoluções.
 
 ![Pokédex somando todos os saves](docs/pokedex.webp)
 
@@ -71,7 +76,7 @@ A **Pokédex** soma tudo o que você já capturou em todos os jogos, e conta ond
 - **Menu de pausa:** equipe, mochila, caixas, Pokédex e ajustes, no mesmo lugar do Game Boy ao Switch.
 - **Voltar de onde parou:** feche o jogo quando quiser e continue no mesmo ponto (até o DS e em quase todos os de 3DS).
 - **Imagem:** tela larga nos jogos de Advance, DS e 3DS, e quadros extras para mais fluidez no 3DS e no Switch.
-- **Cheats:** vêm desligados. Quem quiser liga em Configurações, para todos os jogos ou só para um.
+- **Cheats:** vêm desligados. Quem quiser liga em Configurações → Cheats, para todos os jogos ou só para um.
 - **Do seu jeito:** português, inglês, espanhol ou japonês, tamanho da interface e a sua própria música de fundo.
 
 <details>
@@ -86,7 +91,7 @@ A **Pokédex** soma tudo o que você já capturou em todos os jogos, e conta ond
 | Itens na mochila | ✓ | ✓ | ✓ | ✓ ¹ | ✓ ² |
 | Quadros extras | — | — | — | ✓ ¹ | ✓ ² |
 
-¹ Menos Sun e Moon, que rodam no Azahar. ² Menos Brilliant Diamond, que por enquanto usa o menu do próprio jogo, e Shining Pearl, que roda no emulador que você escolher. ³ Emerald, FireRed e LeafGreen.
+¹ Menos Sun e Moon, que rodam no Azahar. ² Menos Shining Pearl, que por enquanto roda no emulador que você escolher. O Brilliant Diamond não tem quadros extras. ³ Emerald, FireRed e LeafGreen.
 
 </details>
 
@@ -110,8 +115,8 @@ No **Bank**:
 
 | Ação | Teclado | Controle |
 |---|---|---|
-| Trocar o jogo | A e D | Analógico direito, para os lados |
-| Trocar a caixa | W e S | Analógico direito, para cima e para baixo |
+| Trocar o jogo | W e S | Analógico direito, para cima e para baixo |
+| Trocar a caixa | A e D | Analógico direito, para os lados |
 | Pegar e soltar | Z | Y |
 | Marcar vários | X | X |
 | Opções do Pokémon ou da caixa | C ou Enter | A |

@@ -153,10 +153,13 @@ Programas de código aberto (MIT) que montam o jogo no PC a partir da cópia da 
   - Abre o `Dpr.exe` direto, e não o `uDPRE.exe`: é este que se atualiza sozinho pela internet. O jogo pronto e a marca de preparo ficam na pasta do motor.
   - **Save:** o programa só grava em `%USERPROFILE%/AppData/LocalLow/DefaultCompany/Dpr/nn/save/…`, sem opção de trocar. O launcher copia de e para
     `saves/brilliant-diamond.sav`; vale o mais novo, e o substituído vai para `saves/backups/launcher`. Por isso `testa-jogo.mjs` se recusa a abri-lo.
-  - **Falta:** menu de pausa do launcher (a ponte pela SDL não serve; por ora vale o menu do jogo) e tradução de fã em PT-BR (`Igorhls/uDPR-tradu-o`, feita para o uDPR).
+  - **Menu de pausa:** a ponte é a `version.dll` (`electron/shim/unity.c`), que o Unity carrega sozinho; ela ignora o `UnityCrashHandler`, que tomava o canal do
+    launcher. O estilo do controle e os ajustes vão para o `pc_settings.ini` (`applyPadLayout`; opções `SINNOH`, em `recomp-options.cjs`).
+  - **Falta:** tradução de fã em PT-BR (`Igorhls/uDPR-tradu-o`, feita para o uDPR).
   - Relato aberto no projeto: o jogo congela na Rota 207 depois de vencer um treinador.
   - Plano B: `Veemyu/strahlender-xnu`, com quedas relatadas em batalhas, trocas de cena e Grand Underground.
-  - **Shining Pearl:** o uDPRE não aceita; continua no emulador que a pessoa escolher.
+  - **Shining Pearl:** o uDPRE 0.5.15 e o strahlender-xnu só aceitam o Brilliant Diamond 1.3.0. Está tudo preparado (reconhecimento, save, mochila, Pokédex e tema): quando um
+    deles aceitar, basta reativar a linha comentada em `GAMES`, de `recomp.cjs`, com uma pasta de motor só para ele. Até lá, abre no emulador que a pessoa escolher.
 
 ## Menu de pausa único
 
@@ -176,7 +179,7 @@ a equipe, e LB/RB (Q/E) alternam com os Pokémon da área. ← entra nos cartõe
 - **Cheats desligados de início** (`cheats` em `settings.ts`: todos, ou por jogo). Sem permissão, os que estavam ativos ficam guardados em
   `saves/launcher-cheats.json` e voltam quando ela volta (`cheats.cjs`).
 - **Itens na mochila** (`savetool/Items.cs`): o save é alterado pelo PKHeX, e só os trechos que mudaram vão para a memória do jogo (ordem `patch` da ponte
-  no GBA e no DS; direto na memória no GB). No 3DS e no Switch o jogo fecha, o save é alterado e ele reabre nele. Itens-chave ficam de fora.
+  no GBA e no DS; direto na memória no GB). A pessoa escolhe a quantidade e pode incluir o que ainda não tem. No 3DS e no Switch o jogo fecha, o save é alterado e ele reabre nele. Itens-chave ficam de fora.
 - **Só aparece o que o jogo pode mostrar:** sem a aba de Pokémon da área no 3DS e no Switch, e sem Trapaças onde não há nenhuma.
 - **Limites:** o 3DS não tem trapaças; o Switch não tem estados salvos, avanço rápido, trapaças nem Quick Resume.
 - **Fora por decisão do autor:** Fly e conquistas.
@@ -196,6 +199,10 @@ abre do início. "Abrir do início" fica abaixo de Continuar. Vale para GB, GBC,
 - **Caixas do launcher:** sem limite, em `saves/launcher-bank.json`, no formato original de cada Pokémon.
 - **Segurança:** saves copiados para `saves/backups/launcher/` antes da primeira troca e a cada 5 minutos; nenhum Pokémon pode sumir ou se repetir; o
   resultado é relido antes de gravar; o destino é gravado primeiro (uma queda duplica, nunca apaga); nada muda com um jogo aberto.
+- **Editor de Pokémon** (opção G, escolhida pelo autor em 27/12/2026; só com cheats): `src/components/MonEditor.tsx`, na ficha do meio do Bank. A tela não conhece as
+  regras: pede ao `savetool/Editor.cs` (`edit`, `choices`, `keep`) e recebe um rascunho, os campos que o jogo tem e o que ele estranharia. Só `keep` grava, com as mesmas
+  conferências de uma troca. Pokémon novo: nasce de um encontro real do jogo (selvagem ou presente antes de ovo, reide, troca e evento), que é refeito quando a escolha não
+  cabe nele. "Acertar" faz o mesmo num Pokémon que já existia, mantendo o dono. Textos em `i18nEditor.ts`. Limite: algumas espécies que só chegam ao jogo por transferência ficam com o aviso.
 - **Pokédex:** soma os saves e as caixas, e abre também a de cada jogo na ordem regional (`regionalDex.json`, dados da PokeAPI, BSD-3).
 - **Campeão:** card dourado com a equipe do Hall da Fama. Black/White mostram "História concluída". Sun a Ultra Moon só guardam as espécies: o nível é o de hoje,
   e a tela avisa. No Switch nenhum guarda a equipe: Sword, Shield, Brilliant Diamond, Shining Pearl, Scarlet e Violet mostram quem tem a fita de Campeão;
@@ -207,13 +214,14 @@ abre do início. "Abrir do início" fica abaixo de Continuar. Vale para GB, GBC,
 
 - **Fichas da Pokédex:** `electron/guide.cjs` guarda as de cada jogo com save (na memória e em `%APPDATA%/pokemon-collection-launcher/pokedex`), refeitas só
   quando o leitor de saves muda. Categorias e descrições em `src/data/dex/` (`scripts/build-dex-texts.mjs`, dados da PokeAPI); as 715 categorias em português
-  foram traduzidas aqui (`genus-pt.json`), e as descrições ficam em inglês, porque os jogos não têm versão em português. Fraquezas em `src/domain/typeChart.ts`.
+  e as 9.521 descrições em português foram traduzidas aqui (`pt.json`), porque os jogos não têm versão em português: as descrições, em 27/12/2026, por um tradutor automático
+  rodando só neste computador, sem revisão uma a uma. Fraquezas em `src/domain/typeChart.ts`.
 - **Controles do Bank:** teclas em `BANK_KEYS` e analógico direito em `BankStick` (`src/domain/input.ts`). Na caixa corrida do Let's Go, para cima e para baixo rola.
 
 ## Visual e som
 
 - **Estilo de cada jogo:** 13 desenhos em `src/skins.css`, um por família (`skinOf`, em `theme.ts`), feitos só com CSS, sem imagens dos jogos. Quem envolve a tela
-  usa `{...themed(jogo)}`. Liga e desliga em Configurações → Tela e controle (`gameLook`). Letra de pixel: Jersey 15 (OFL), só em GB, GBC e GBA.
+  usa `{...themed(jogo)}`. O tema se escolhe em Configurações → Tela e controle (`look`: dinâmico, clássico ou o de uma geração). Letra de pixel: Jersey 15 (OFL), só em GB, GBC e GBA.
 - **Cores por jogo** em `src/domain/theme.ts` (um teste confere se os textos são legíveis). **Peças comuns** em `src/ui.css`, `ui.tsx`, `MenuView.tsx`, `MonCard.tsx`.
 - **Tamanhos** em `rem`, que acompanha a tela vezes o tamanho escolhido (60% a 160%; o 100% de hoje é o antigo 80%). `src/domain/fit.ts` marca as janelas apertadas.
 - **Analógico direito** (`src/domain/scroll.ts`): rola a lista ganhando velocidade, e a seleção vai junto, na mesma altura da tela. Lista nova: `useList`.
@@ -253,16 +261,15 @@ Segundo os autores dos programas, Shield nunca foi testado, ninguém terminou Sw
 
 ## O que falta
 
-1. Brilliant Diamond: jogar pelo launcher e conferir gravação, tela cheia e controle, e o preparo do zero a partir do `.nup`; depois, o menu de pausa (ver o fim de "Switch").
-2. Editor de Pokémon no Bank, com trapaças ligadas: escolher entre as três prévias de `Ideias de Menus/Editor de Pokémon`.
-3. Trocar o Azahar (Sun e Moon): o FullDex 1.9.3 ainda não tem os dois; o autor dele anotou para uma versão futura (issue 285). Falta também uma ROM para testar.
-4. Switch: abrir o Arceus, depois os outros, conferindo menu e configurações.
-5. Testar o menu de pausa com o controle físico, principalmente o X como START no Emerald e no FireRed.
-6. Testar em batalha as trapaças ainda sem teste, e as da 2ª geração.
-7. Barra de progresso na abertura dos jogos de Switch, para quem só tem HD (proposta, sem aprovação do autor).
-8. Com o card na tela, não há atalho para trocar o save (só em Configurações → Meus jogos).
-9. A linha do tempo tem anos repetidos (dois "2004").
-10. Revisar datas, sinopses e créditos do catálogo (marcados como não verificados).
+1. Brilliant Diamond: conferir gravação dentro do jogo, controle físico e o preparo do zero a partir do `.nup`; Shining Pearl, quando houver um programa que o aceite.
+2. Trocar o Azahar (Sun e Moon): o FullDex 1.9.3 ainda não tem os dois; o autor dele anotou para uma versão futura (issue 285). Falta também uma ROM para testar.
+3. Switch: abrir o Arceus, depois os outros, conferindo menu e configurações.
+4. Testar o menu de pausa com o controle físico, principalmente o X como START no Emerald e no FireRed.
+5. Testar em batalha as trapaças ainda sem teste, e as da 2ª geração.
+6. Barra de progresso na abertura dos jogos de Switch, para quem só tem HD (proposta, sem aprovação do autor).
+7. Com o card na tela, não há atalho para trocar o save (só em Configurações → Meus jogos).
+8. A linha do tempo tem anos repetidos (dois "2004").
+9. Revisar datas, sinopses e créditos do catálogo (marcados como não verificados).
 
 **Pedidos do `Ideia.txt` ainda abertos**
 

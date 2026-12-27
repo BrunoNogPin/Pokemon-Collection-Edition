@@ -8,23 +8,38 @@ Cada item fica num destes grupos: **Adicionado** (coisa nova), **Alterado** (fun
 
 ### Adicionado
 
-- Visual das telas no estilo de cada jogo: 13 desenhos diferentes, do Game Boy ao Legends: Z-A, nos painéis, cores, letras e no menu de pausa. Em Configurações → Tela e controle dá para voltar ao visual clássico.
-- Pokédex: categoria ("Pokémon Rato"), descrições de cada jogo (X, ou View no controle, mostra a próxima), fraquezas, resistências e imunidades. As regras de tipos seguem a geração do jogo aberto.
+- **Editor de Pokémon no Bank**, com os cheats ligados: abra as opções de um Pokémon e escolha Editar. A ficha do meio vira o editor, com as duas caixas sempre à vista.
+  - Página Rápido, com mudanças prontas: nível 100, talento perfeito, treino, natureza ideal, brilhante, golpes do nível, curar e amizade máxima. Marque várias e guarde de uma vez.
+  - Páginas Geral, Atributos, Golpes e Mais: espécie, apelido, nível, natureza, habilidade, item, sexo, bola, IVs, EVs, golpes, forma, tipo Tera, dono e outros, conforme o jogo.
+  - Numa casa vazia, dá para criar um Pokémon do nada: escolha a espécie e ele já nasce como se tivesse sido encontrado naquele jogo.
+  - O editor avisa quando a combinação não seria possível no jogo e tem um botão para acertar. O save só muda em Guardar, e o launcher guarda uma cópia antes.
+- Visual das telas no estilo de cada jogo: 13 desenhos diferentes, do Game Boy ao Legends: Z-A, nos painéis, cores, letras e no menu de pausa. Em Configurações → Tela e controle, o tema Dinâmico acompanha o jogo escolhido; também dá para fixar o de uma geração ou voltar ao Clássico.
+- Configurações: aba Cheats, que explica o que cada um faz e em quais jogos.
+- Mochila, com os cheats ligados: inclui itens do jogo que você ainda não tem, e a quantidade é escolhida de uma vez, em vez de uma por uma.
+- Pokédex: categoria ("Pokémon Rato"), descrições de cada jogo em português (X, ou View no controle, mostra a próxima), fraquezas, resistências e imunidades. As regras de tipos seguem a geração do jogo aberto.
 - Animações no Bank e na Pokédex: o escolhido dá pulinhos, a caixa desliza, quem chega cai na casa. Respeita a opção do Windows de reduzir movimento.
 - Bank: tecla para mandar o Pokémon direto para o outro lado.
-- Brilliant Diamond abre pelo launcher, sem emulador, a partir da sua cópia `.nup` 1.3.0. Ainda falta o menu de pausa do launcher nele. Shining Pearl ainda não.
+- Brilliant Diamond abre pelo launcher, sem emulador, a partir da sua cópia `.nup` 1.3.0, com o menu de pausa do launcher e o estilo de controle das Configurações. O Shining Pearl já está preparado, mas espera o programa que o abre aceitar esse jogo.
 - Este changelog, com o que ainda não foi publicado.
 
 ### Alterado
 
-- Bank no controle: o analógico direito troca o jogo (para os lados) e a caixa (para cima e para baixo).
-- Bank no teclado: A e D trocam o jogo, W e S a caixa; Z pega e solta, X marca, C abre as opções e V manda para o outro lado.
+- Bank no controle: o analógico direito troca o jogo (para cima e para baixo) e a caixa (para os lados).
+- Bank no teclado: W e S trocam o jogo, A e D a caixa; Z pega e solta, X marca, C abre as opções e V manda para o outro lado.
 - As abas do launcher passam a trocar com Q e E, como o resto dos menus. B e V continuam valendo fora do Bank.
+- Bank: as caixas abrem mais rápido, e quem é pego na caixa do Let's Go aparece por cima da equipe.
+- Menu de pausa: em Configurações, a seleção vai primeiro para as categorias e depois para as opções; voltar faz o caminho inverso.
+- Configurações → Meus jogos: os jogos que faltam configurar vêm antes dos já configurados, e as opções gerais ficam no topo.
 - Let's Go: a equipe fica acima da caixa, sem precisar descer tudo até ela.
 - Pokédex: a ficha completa aparece na hora. Antes levava cerca de 1 segundo a cada Pokémon.
 - Andar pela caixa do Let's Go ficou mais fluido, a caixa rola inteira e a seleção acompanha o analógico direito nas listas.
 - Os jogos de Switch mostram a Liga vencida no card do treinador, e a tela "Emuladores" passou a se chamar "Engines".
 - O projeto no GitHub voltou a se chamar Pokemon-Collection-Launcher.
+
+### Corrigido
+
+- Menu de pausa: Pokémon sem gênero não entortam mais a barra de vida nem o nível.
+- Brilliant Diamond: o controle seguia sempre a ordem da Nintendo, mesmo com outra escolhida.
 
 ### Removido
 
