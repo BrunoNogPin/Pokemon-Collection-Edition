@@ -6,6 +6,8 @@ Cada item fica num destes grupos: **Adicionado** (coisa nova), **Alterado** (fun
 
 ## Em andamento
 
+## 0.9.0 (27/12/2026)
+
 ### Adicionado
 
 - **Abertura nova**, com o visual do resto do launcher: a região aparece ao fundo, e os treinadores entram em ordem sorteada, sem começar sempre pelo Red.
