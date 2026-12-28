@@ -6,6 +6,8 @@ Cada item fica num destes grupos: **Adicionado** (coisa nova), **Alterado** (fun
 
 ## Em andamento
 
+## 0.11.0 (28/12/2026)
+
 ### Adicionado
 
 - **Mapa novo**, pintado a partir dos mapas oficiais dos jogos, com costas naturais, mais detalhes e as ilhas extras: Sevii, Ilha da Armadura, Tundra da Coroa, Kitakami e Academia Blueberry.
