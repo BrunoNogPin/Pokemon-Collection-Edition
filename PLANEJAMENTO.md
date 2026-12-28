@@ -264,6 +264,26 @@ arquivo acima de 50 MB e alteração sem commit. As duas pontes em `electron/shi
 
 Segundo os autores dos programas, Shield nunca foi testado, ninguém terminou Sword e o PL:A Recomp para Windows só foi testado no Wine.
 
+## Pauta de 28/12/2026 (pedida pelo autor em 27/12/2026)
+
+1. **Discord.** Do jeito da 0.10.0 (adicionar o launcher em "Jogos registrados") ainda não é o que o autor quer. Explorar:
+   - *Cadastro único do launcher no Discord*, feito pelo autor na conta dele, de graça. O número vai em `DISCORD_APP` (`src/domain/settings.ts`) e vale para todo mundo, sem ninguém digitar nada.
+     Aparecem o nome do jogo e o tempo, e dá para somar imagem. O envio já existe (`electron/discord.cjs`), testado só com um Discord de mentira. É o caminho recomendado.
+   - Sem cadastro, o Discord só mostra o nome do programa aberto. Não usar o cadastro de outro projeto.
+   - Antes de mexer: perguntar ao autor o que ele viu no perfil e como quer que apareça.
+2. **Pokédex: aumentar mais um pouco.** Hoje a imagem da ficha tem 14,5rem (`.dex-portrait`, em `src/dex.css`; era 11rem). Confirmar se é só a imagem ou também a coluna da ficha e as letras. Mostrar 2 ou 3 tamanhos antes.
+3. **Músicas próprias.** Hoje o launcher não traz nenhuma: toca só o que a pessoa põe em `music/`. Caminhos: compor em código (notas e timbres nossos, arquivo mínimo, sem depender de licença de ninguém)
+   ou gerar por IA (som mais rico; ler os termos do serviço antes). Não imitar melodias dos jogos. Começar por uma faixa de teste para o Start e outra para a seleção de jogos.
+   Faixas nossas entram no programa, fora de `music/`, que continua da pessoa; `publica-versao.mjs` barra `.ogg`/`.mp3` e precisará de exceção para elas.
+4. **Cópias próprias (fork) dos programas que abrem os jogos.** Consulta ao GitHub em 27/12/2026:
+   - Os de Switch (ZA, Scarlet/Violet, Let's Go, Sword/Shield) têm código aberto, licença MIT, e nasceram do mesmo projeto: o LAS Recomp, de peiikai. Uma melhoria na base pode servir a vários.
+   - Exceção: o repositório do PL:A Recomp (Legends: Arceus) só tem o leia-me e o programa pronto. Sem achar o código, não dá para trabalhar nele.
+   - FullDex e Azahar são GPL-3.0: dá para mudar, mas quem distribuir a versão mudada tem de oferecer o código dela.
+   - uDPRE é MIT e quase todo em Python.
+   - Custo: os projetos mudam toda semana, e cada cópia precisa receber as novidades dos autores. Recomendação: só copiar quando a ponte (`electron/shim/`) não resolver, começando por um, e oferecer a melhoria ao autor original.
+   - No GitHub, o fork de um repositório público é público. Para trabalhar em particular, o caminho é uma cópia num repositório privado nosso.
+5. **Fotos do guia:** as de `docs/` são da 0.9.0 e ainda mostram "Configurações" e "Créditos" na legenda. Refazer junto com o tamanho novo da Pokédex.
+
 ## O que falta
 
 1. Brilliant Diamond: conferir o controle físico e o preparo do zero a partir do `.nup`; Shining Pearl, quando houver um programa que o aceite.
