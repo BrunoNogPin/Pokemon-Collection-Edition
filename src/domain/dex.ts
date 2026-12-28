@@ -1,8 +1,10 @@
 import regional from './regionalDex.json';
+import type { DexForm } from './bridge';
 import type { TextKey } from './i18n';
+import { drawnForms } from './icons';
 
 export type DexState = 'caught' | 'seen' | 'none';
-export interface DexSpecies { species: number; name: string; state: DexState; types?: number[]; stats?: number[]; height?: number; weight?: number }
+export interface DexSpecies { species: number; name: string; state: DexState; types?: number[]; stats?: number[]; height?: number; weight?: number; forms?: DexForm[] }
 /** Uma lista da Pokédex (Kanto, Costa de Kalos, Nacional...); first é o número do primeiro. */
 export interface DexArea { id: string; label: TextKey; species: number[]; first: number }
 
@@ -52,6 +54,19 @@ export function launcherAreas(last: number): DexArea[] {
   return [
     { id: 'national', label: 'areaAll', species: range(1, last), first: 1 },
     ...REGIONS.map(([label, first], index) => ({ id: label, label, first, species: range(first, Math.min(last, (REGIONS[index + 1]?.[1] ?? Infinity) - 1)) })).filter(area => area.species.length > 0),
+  ];
+}
+
+/** Forma à mostra na ficha; id é o do desenho. */
+export interface ShownForm { id: string; name: string; data?: DexForm }
+/** As formas com desenho próprio, a comum primeiro. O nome vazio é o da comum. */
+export function shownForms({ species, forms }: DexSpecies): ShownForm[] {
+  const drawn = drawnForms(species);
+  const known = new Map((forms ?? []).map(form => [String(form.form), form]));
+  const base = known.get('0');
+  return [
+    { id: '0', name: base?.name ?? '', data: base },
+    ...drawn.filter(id => id === 'f' || known.has(id)).map(id => ({ id, name: id === 'f' ? 'F' : known.get(id)!.name.replace(/^\*/, ''), data: known.get(id === 'f' ? '1' : id) })),
   ];
 }
 

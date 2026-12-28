@@ -1,4 +1,4 @@
-import { useEffect, useImperativeHandle, useState, type CSSProperties, type Ref } from 'react';
+import { useEffect, useImperativeHandle, useLayoutEffect, useState, type CSSProperties, type Ref } from 'react';
 import { useI18n } from '../domain/i18n';
 import { loadStarter, saveStarter } from '../domain/storage';
 import { shuffleStarters, STARTER_ROTATION_MS, type StarterTrainer } from '../domain/trainers';
@@ -31,7 +31,8 @@ export function Opening({ ref, screen, reducedMotion, onFinish, onStart }: Openi
   const [scenes, setScenes] = useState<StarterTrainer[]>([trainer]);
   useEffect(() => { setScenes(current => (current.at(-1) === trainer ? current : [...current.slice(-1), trainer])); }, [trainer]);
 
-  useEffect(() => { if (step === 'start') onFinish(); }, [step, onFinish]);
+  // Antes de a tela aparecer: um Enter apertado nesse instante já é da tela de Start.
+  useLayoutEffect(() => { if (step === 'start' && screen !== 'start') onFinish(); }, [step, screen, onFinish]);
   useEffect(() => { if (step === 'start') saveStarter(trainer.id); }, [step, trainer]);
 
   // A cada 5 s sai pela esquerda e o próximo entra pela direita, com a região dele.

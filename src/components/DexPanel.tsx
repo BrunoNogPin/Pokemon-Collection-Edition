@@ -15,7 +15,7 @@ const LAUNCHER = 'launcher';
 const games = catalog.flatMap(group => group.games.map(game => ({ ...game, generation: group.generation })));
 
 /** Pokédex do launcher, que junta as caixas e todos os saves, ou a de um jogo só. */
-export function DexPanel({ ref, settings, device, cards, onBack }: { ref: Ref<PanelHandle>; settings: AppSettings; device: Device; cards: Record<string, TrainerCard> | null; onBack: () => void }) {
+export function DexPanel({ ref, settings, device, cards }: { ref: Ref<PanelHandle>; settings: AppSettings; device: Device; cards: Record<string, TrainerCard> | null }) {
   const { t } = useI18n();
   const [overview, setOverview] = useState<DexOverview | null>(null);
   const [scope, setScope] = useState(LAUNCHER);
@@ -40,7 +40,7 @@ export function DexPanel({ ref, settings, device, cards, onBack }: { ref: Ref<Pa
     const seen = new Set(game ? overview?.seen[game.id] : Object.values(overview?.seen ?? {}).flat());
     const old = game ? overview?.oldTypes[game.generation] : undefined;
     return (overview?.species ?? []).map(item => ({
-      ...item, types: old?.[item.species] ?? item.types, state: caught.has(item.species) ? 'caught' : seen.has(item.species) ? 'seen' : 'none',
+      ...item, forms: overview?.forms?.[item.species]?.filter(form => !game || form.games.includes(game.id)), types: old?.[item.species] ?? item.types, state: caught.has(item.species) ? 'caught' : seen.has(item.species) ? 'seen' : 'none',
     }));
   }, [overview, game]);
   const last = overview?.species.at(-1)?.species ?? 0;
@@ -54,14 +54,14 @@ export function DexPanel({ ref, settings, device, cards, onBack }: { ref: Ref<Pa
   // Primeiro a descrição do jogo aberto ou, na do launcher, as dos jogos com save, do mais novo ao mais antigo.
   const flavorsFrom = useMemo(() => (game ? [game.id] : games.filter(entry => cards?.[entry.id]).map(entry => entry.id).reverse()), [game, cards]);
   const select = useCallback((next: number) => setSpecies(next), []);
-  const entries = games.filter(entry => details[entry.id]?.species === species).map(entry => ({ game: entry, entry: details[entry.id] }));
+  const entries = games.filter(entry => (!game || entry.id === game.id) && details[entry.id]?.species === species).map(entry => ({ game: entry, entry: details[entry.id] }));
   const owners = games.filter(entry => overview?.caught[entry.id]?.includes(species));
 
   return (
     <DexView
       ref={ref} themeId={game?.id} title={game?.title ?? t('launcherDex')} list={list} areas={areas} device={device} generation={game?.generation} flavorsFrom={flavorsFrom} entry={entries.at(-1)?.entry}
       scopes={scopes} scope={scope} onScope={setScope} note={game && cards && !cards[game.id] ? t('dexNoSave') : undefined}
-      onSelect={select} onBack={onBack}
+      onSelect={select}
     >
       <div className="dex-facts">
         {!game && owners.length > 0 && <><h4>{t('dexOwners')}</h4><p>{owners.map(entry => entry.version).join(' · ')}</p></>}

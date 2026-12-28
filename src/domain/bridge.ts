@@ -46,7 +46,7 @@ export interface MonSheetData {
 }
 /** Painel do menu de pausa. live: lido do jogo aberto; senão, do último save. */
 export interface CompanionData {
-  live: boolean; playing: boolean; trainer: string; money: number; badges: number | null; location: string | null;
+  live: boolean; playing: boolean; trainer: string; money: number; maxMoney?: number; badges: number | null; location: string | null;
   party: PokemonInfo[]; bag: { type: string; items: BagItem[] }[]; boxes: PokemonBox[];
   caught: number[]; seen: number[];
 }
@@ -54,7 +54,8 @@ export interface CompanionData {
 export interface BagItem { name: string; count: number; id: number; max: number }
 export interface WantedItem { type: string; id: number; count: number }
 export type GiveResult = { ok: true; changed: number; full: number } | { ok: false; error: string };
-export interface PokemonBox { name: string; size: number; mons: PokemonInfo[] }
+/** named: caixa do launcher que ganhou nome; as outras só têm o número. */
+export interface PokemonBox { name: string; size: number; mons: PokemonInfo[]; named?: boolean }
 export interface TrainerCard {
   generation: number; trainer: string; trainerId: string; playTime: string; money: number;
   /** Alola em diante não tem insígnias legíveis. */
@@ -65,7 +66,8 @@ export interface TrainerCard {
 }
 /** No lugar do id de um jogo: as caixas do próprio launcher. */
 export const LAUNCHER_BOXES = 'launcher';
-export interface SavedBoxes { party?: PokemonInfo[]; boxes: PokemonBox[] }
+/** nameMax: letras que cabem no nome de uma caixa; 0 se o jogo não deixa mudar. */
+export interface SavedBoxes { party?: PokemonInfo[]; boxes: PokemonBox[]; nameMax?: number; money?: number; maxMoney?: number }
 export interface MoveWarning { code: string; detail: string | null; pokemon?: string | null }
 /** Caixa -1 é a equipe. Vários de uma vez saem sempre do mesmo jogo. */
 export interface MoveRequest {
@@ -76,7 +78,14 @@ export interface MoveRequest {
   to: { gameId: string; box: number; index: number };
   /** Sem isto, uma troca que muda o Pokémon volta com asking e nada é gravado. */
   confirmed: boolean;
+  /** Trapaça: o original fica onde está. */
+  copy?: boolean;
 }
+export type BoxOrder = 'number' | 'name' | 'met';
+/** Mudanças nas caixas de um jogo ou do launcher. No sort, box -1 são todas. */
+export type BoxesRequest = { paths: AppSettings['paths']; language: Language; gameId: string } & (
+  | { kind: 'rename'; box: number; name: string } | { kind: 'sort'; box: number; by: BoxOrder }
+  | { kind: 'release'; slots: { box: number; index: number; species: number }[] } | { kind: 'money'; money: number });
 export type SaveResult = {
   ok: true; replaced?: boolean;
   placed?: { name: string; box: number; index: number }[]; swapped?: string | null; adapted?: boolean; warnings?: MoveWarning[]; asking?: boolean;
@@ -102,13 +111,18 @@ export interface DexEntry {
   evolutions: DexEvolution[]; from: DexEvolution | null;
   places: { location: string; min: number; max: number; method: string }[];
   moves: { level: number; move: string }[];
+  forms?: DexForm[] | null;
 }
+/** Uma forma e os jogos em que ela existe. */
+export interface DexForm { form: number; name: string; types: number[]; stats: number[]; height: number; weight: number; games: string[] }
 export interface DexOverview {
   /** Tipos, altura (cm), peso (100 g) e atributos atuais. */
   species: { species: number; name: string; types: number[]; height: number; weight: number; stats?: number[] }[];
   registered: number[]; caught: Record<string, number[]>; seen: Record<string, number[]>;
   /** Por geração, só quem tinha outros tipos nela. */
   oldTypes: Record<string, Record<string, number[]>>;
+  /** Só quem tem mais de uma. */
+  forms?: Record<string, DexForm[]>;
 }
 
 export interface PrepareProgress { gameId: string; percent?: number; done?: boolean; error?: boolean; version?: string }
@@ -123,6 +137,8 @@ export interface LauncherBridge {
   onFullscreen: (listener: (value: boolean) => void) => () => void;
   /** Fecha o launcher. */
   quit: () => Promise<void>;
+  /** O que mostrar no Discord; null não mostra nada. */
+  presence: (activity: { id: string; details: string; state: string; since: number | null } | null) => Promise<void>;
   applyWindow: (graphics: AppSettings['graphics']) => Promise<boolean>;
   chooseRom: (request: { gameId: string; paths: AppSettings['paths'] }) => Promise<{ file: string } | { error: string; version?: string } | null>;
   chooseFolder: () => Promise<string | null>;
@@ -133,6 +149,7 @@ export interface LauncherBridge {
   movePokemon: (request: MoveRequest) => Promise<SaveResult>;
   editPokemon: (request: EditRequest & { changes: MonChange[] }) => Promise<Answer<EditedPokemon>>;
   pokemonChoices: (request: EditRequest & { kind: string }) => Promise<Answer<{ choices: MonChoice[] }>>;
+  editBoxes: (request: BoxesRequest) => Promise<SaveResult>;
   keepPokemon: (request: EditRequest) => Promise<SaveResult>;
   dex: (request: Omit<SaveRequest, 'gameId'>) => Promise<DexOverview | null>;
   /** Ficha de um Pokémon em cada jogo pedido, por gameId. */

@@ -214,6 +214,15 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .rows[data-columns="2"] { display: grid; grid-template-columns: 1fr 1fr; align-content: start; gap: 0.2rem 3rem; }
 .row[data-dim="true"] { opacity: 0.6; }
 .bag-add > b { width: 4.4rem; font-size: 3rem; line-height: 1; text-align: center; }
+/* Ao lado do item, sem escurecer a tela. */
+.bank-ask.is-near { display: block; background: none; }
+.bank-ask.is-near > div { position: fixed; background-color: var(--panel) !important; width: max-content; max-width: calc(100vw - 1.6rem); padding: 1.1rem 1.3rem; border: 0.15rem solid var(--pick); box-shadow: 0 1rem 2.6rem rgba(0, 0, 0, 0.6); }
+.is-near h3 { font-size: 1.5rem; font-weight: 600; }
+.is-near .amount { gap: 0.3rem; margin: 0.5rem 0; }
+.is-near .amount b { min-width: 2.7rem; padding: 0.15rem 0; font-size: 2.4rem; }
+.is-near .amount button { padding: 0.15rem 0.6rem; font-size: 1.1rem; }
+.is-near .bank-answers { gap: 0.5rem; margin: 0.5rem 0 0; }
+.is-near .bank-answers button { padding: 0.5rem 0.9rem; font-size: 1.25rem; }
 .amount { display: flex; justify-content: center; gap: 0.8rem; margin: 1.2rem 0; }
 .amount span { display: grid; justify-items: center; border-radius: 0.6rem; }
 .amount b { min-width: 4.4rem; padding: 0.4rem 0; border: 0.2rem solid transparent; border-radius: 0.6rem; font-size: 4rem; line-height: 1.1; text-align: center; font-variant-numeric: tabular-nums; }
@@ -221,6 +230,16 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .amount button { padding: 0.3rem 1rem; border: 0; background: none; font-size: 1.4rem; opacity: 0.35; }
 .amount span[data-active="true"] button { opacity: 1; }
 .bank-answers kbd { margin-right: 0.7rem; padding: 0.1em 0.5em; border: 0.1rem solid currentColor; border-radius: 0.4em; font: inherit; font-size: 0.8em; opacity: 0.75; }
+
+/* Condições da procura no Bank. */
+.bank-ask > .search { display: flex; flex-direction: column; width: min(50rem, 90%); max-height: 84vh; padding: 1.6rem 1.8rem; }
+.search h3 { margin-bottom: 0.8rem; font-size: 1.9rem; }
+.search .rows { margin: 0; padding: 0; }
+.search .row { min-height: 3.9rem; font-size: 1.5rem; }
+.search .row::before { display: none; }
+.search .row > strong { font-size: 1.4rem; opacity: 0.65; }
+.search .row > strong[data-set] { opacity: 1; font-weight: 700; }
+.search .picker { flex: 1; min-height: 0; text-align: left; }
 
 /* Editor de Pokémon: a ficha do meio do Bank. */
 .bank-sides[data-editing] { grid-template-columns: minmax(0, 1fr) 45rem minmax(0, 1fr); }
@@ -275,7 +294,9 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .editor-legal[data-legal="true"] { background: #dff5e6; color: #0b4a2a; }
 .editor-buttons { flex: none; display: grid; grid-template-columns: 1fr 1fr; gap: 0.8rem; margin: 0; }
 .editor-buttons button { padding: 0.8rem; border: 0; border-radius: 0.55rem; background: color-mix(in srgb, currentColor 12%, transparent); color: inherit; font-size: 1.4rem; font-weight: 600; }
-.editor-buttons button.is-active { background: var(--pick); color: var(--ink); }
+.editor-buttons button.is-main { background: var(--pick); color: var(--ink); }
+.editor-buttons button.is-active { outline: 0.3rem solid var(--cursor); outline-offset: 0.15rem; }
+.editor-buttons kbd { margin-right: 0.7rem; padding: 0.1em 0.5em; border: 0.1rem solid currentColor; border-radius: 0.4em; font: inherit; font-size: 0.8em; opacity: 0.75; }
 .editor-buttons button:disabled { opacity: 0.45; }
 .editor-back { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 1rem; width: 100%; min-height: 3.6rem; padding: 0.3rem 1.1rem; border: 0; border-radius: 0.55rem; background: color-mix(in srgb, currentColor 9%, transparent); color: inherit; font-size: 1.45rem; font-weight: 600; text-align: left; }
 .editor-back small { font-weight: 400; opacity: 0.75; }
@@ -288,4 +309,13 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .name-entry { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.3rem; min-height: 4.4rem; font-size: 2.6rem; font-weight: 600; }
 .name-entry span { min-width: 2.2rem; border-bottom: 0.25rem solid color-mix(in srgb, currentColor 30%, transparent); }
 .name-entry span[data-active] { border-color: var(--pick); }
+/* Teclado na tela, para o controle. */
+.keyboard { display: grid; gap: 0.6rem; margin: 1.4rem 0; }
+.bank-ask .keyboard p { display: flex; gap: 0.6rem; margin: 0; }
+.keyboard button { flex: 1; min-width: 0; min-height: 4.2rem; padding: 0; border: 0; border-radius: 0.55rem; background: color-mix(in srgb, currentColor 12%, transparent); font-size: 1.9rem; font-weight: 600; }
+.keyboard button.is-active { background: var(--pick); color: var(--ink); box-shadow: 0 0 0 0.25rem var(--cursor); }
+.keyboard button:disabled { opacity: 0.4; }
+.keyboard button[data-action] { flex: 1 0 auto; padding: 0 0.8rem; font-size: 1.35rem; white-space: nowrap; }
+.keyboard button[data-action="space"] { flex-grow: 1.6; }
+.keyboard kbd { margin-right: 0.4rem; padding: 0.1em 0.5em; border: 0.1rem solid currentColor; border-radius: 0.4em; font: inherit; font-size: 0.8em; opacity: 0.75; }
 .bank .slot.is-vacant::before { content: '+'; position: absolute; inset: 0; display: grid; place-items: center; font-size: 3.2rem; font-weight: 700; }

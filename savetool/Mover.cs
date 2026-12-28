@@ -126,9 +126,10 @@ static class Mover
         }
     }
 
-    static string NameOf(PKM pk) => string.IsNullOrWhiteSpace(pk.Nickname) ? GameInfo.Strings.Species[pk.Species] : pk.Nickname;
+    internal static string NameOf(PKM pk) => string.IsNullOrWhiteSpace(pk.Nickname) ? GameInfo.Strings.Species[pk.Species] : pk.Nickname;
 
-    public static object Move(Slot[] from, Slot to, bool confirmed)
+    /** copy: o original fica onde está (trapaça). */
+    public static object Move(Slot[] from, Slot to, bool confirmed, bool copy = false)
     {
         from = from.DistinctBy(slot => (slot.Box, slot.Index)).ToArray();
         if (from.Length is 0 or > MaxAtOnce || from.Any(slot => slot.File != from[0].File)) return new Failure("BAD_REQUEST");
@@ -145,8 +146,8 @@ static class Mover
         to = target.Split(to);
         var toParty = to.Box == Reader.Party;
         if (toParty && target.Save is null) return new Failure("BAD_REQUEST");
-        if (toParty && target.SharedParty || from.Any(slot => source.SharedParty && slot.Box == Reader.Party || source.InParty(slot.Box, slot.Index))
-            || same && to.Index >= 0 && source.InParty(to.Box, to.Index)) return new Failure("PARTY_SHARED");
+        if (toParty && target.SharedParty || !copy && from.Any(slot => source.SharedParty && slot.Box == Reader.Party || source.InParty(slot.Box, slot.Index))
+            || !copy && same && to.Index >= 0 && source.InParty(to.Box, to.Index)) return new Failure("PARTY_SHARED");
         var before = same ? source.Census() : source.Census().Concat(target.Census()).Order().ToArray();
 
         var taken = new List<(Slot Slot, PKM Pokemon)>();
@@ -154,7 +155,7 @@ static class Mover
         {
             // A tela pode estar desatualizada (o jogo gravou depois): confere antes de mover.
             if (source.Get(slot.Box, slot.Index) is not { } pk || pk.Species != slot.Species) return new Failure("CHANGED");
-            if (source.Locked(slot.Box, slot.Index)) return new Failure("LOCKED", NameOf(pk));
+            if (!copy && source.Locked(slot.Box, slot.Index)) return new Failure("LOCKED", NameOf(pk));
             if (HoldsMail(pk) && source.Save is not null && !(same && (slot.Box == Reader.Party) == toParty)) return new Failure("HOLDS_MAIL", NameOf(pk));
             taken.Add((slot, pk));
         }
@@ -162,11 +163,12 @@ static class Mover
         foreach (var (side, party) in new[] { (source, from.Any(slot => slot.Box == Reader.Party)), (target, toParty) })
             if (party && side.Save is SAV2 johto && johto.PartyData.FirstOrDefault(HoldsMail) is { } holder) return new Failure("HOLDS_MAIL", NameOf(holder));
 
+        if (copy) before = before.Concat(taken.Select(entry => entry.Pokemon.Species)).Order().ToArray();
         var warnings = new List<Warning>();
         var adapted = false;
         var placed = new List<Placed>();
         string? swapped = null;
-        var other = same && taken.Count == 1 && to.Index >= 0 ? source.Get(to.Box, to.Index) : null;
+        var other = same && !copy && taken.Count == 1 && to.Index >= 0 ? source.Get(to.Box, to.Index) : null;
         if (other is not null)
         {
             // Largar em cima de outro, no mesmo lugar: os dois trocam de casa.
@@ -184,7 +186,7 @@ static class Mover
         else
         {
             // Primeiro tira todos (a equipe de trás para a frente, porque ela se fecha), depois coloca em ordem.
-            foreach (var (slot, _) in taken.OrderByDescending(entry => entry.Slot.Index)) source.Remove(slot.Box, slot.Index);
+            foreach (var (slot, _) in copy ? [] : taken.OrderByDescending(entry => entry.Slot.Index).ToArray()) source.Remove(slot.Box, slot.Index);
             if (toParty && target.Save!.PartyCount + taken.Count > PartySize) return new Failure("PARTY_FULL");
             var (box, index) = (to.Box, Math.Max(0, to.Index));
             foreach (var (slot, pk) in taken)
@@ -202,7 +204,7 @@ static class Mover
                         var item = GameInfo.Strings.GetItemStrings(pk.Context)[pk.HeldItem];
                         // Cristal Z equipado é só uma cópia: o original nunca sai da mochila.
                         if (pk.Format == 7 && GameInfo.GetStrings("en").GetItemStrings(pk.Context)[pk.HeldItem].EndsWith("ium Z")) { }
-                        else if (source.Save is null) notes.Add(new Warning("ITEM_LOST", item));
+                        else if (source.Save is null || copy) notes.Add(new Warning("ITEM_LOST", item));
                         else if (ReturnToBag(source.Save, (ushort)pk.HeldItem)) notes.Add(new Warning("ITEM_BAG", item));
                         else return new Failure("ITEM", NameOf(pk));
                     }
@@ -218,14 +220,14 @@ static class Mover
         foreach (var side in new[] { source, target })
             if (side.Save is { } save && !save.PartyData.Any(pk => pk.Species != 0 && !pk.IsEgg)) return new Failure("LAST_IN_PARTY");
         target.Compact(placed);
-        if (!same) source.Compact([]);
+        if (!same && !copy) source.Compact([]);
 
         var after = same ? source.Census() : source.Census().Concat(target.Census()).Order().ToArray();
         if (!before.SequenceEqual(after)) return new Failure("UNEXPECTED", "censo");
         var checks = placed.Select(at => (at, target.Get(at.Box, at.Index)?.Species ?? 0)).ToArray();
         var targetBytes = target.Export();
         if (!target.Verify(targetBytes, checks)) return new Failure("UNEXPECTED", "destino");
-        var sourceBytes = same ? null : source.Export();
+        var sourceBytes = same || copy ? null : source.Export();
         if (sourceBytes is not null && !source.Verify(sourceBytes, [])) return new Failure("UNEXPECTED", "origem");
         if (!confirmed && (adapted || warnings.Count > 0)) return new Moved(placed.Select(target.Join).ToArray(), swapped, adapted, warnings.ToArray(), true);
 

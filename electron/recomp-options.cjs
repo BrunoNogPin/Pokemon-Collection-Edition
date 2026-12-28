@@ -232,9 +232,13 @@ const HISUI = [
   ),
 ];
 
-/** Convertido em Unity: o jogo só lê estas ao abrir. */
+/** Convertido em Unity: o jogo só lê as dele ao abrir; as do launcher (own) quem aplica é a ponte (shim/unity.c), na hora. */
 const SINNOH = [
+  choice('graphics', 'screen_scale', { '=0.5': '50%', '=0.75': '75%', '=1': 'lvl_screen' }, { fallback: '1', own: true }),
   choice('graphics', 'fps', { '=30': '30 fps', '=60': '60 fps', '=120': '120 fps', '=0': 'lvl_screen' }, { fallback: '60', ...next }),
+  choice('graphics', 'shadow_resolution', { '=0': 'lvl_low', '=1': 'lvl_medium', '=2': 'lvl_high', '=3': 'lvl_very_high' }, { fallback: '2', own: true }),
+  choice('graphics', 'bloom', { docked: 'lvl_game', native: 'lvl_soft' }, next),
+  choice('video', 'ui_render', { shipped: 'lvl_game', native: 'lvl_native' }, next),
   toggle('video', 'vsync', { fallback: '1', ...next }),
   choice('gameplay', 'ff_speed', { '=2': '2×', '=3': '3×', '=4': '4×', '=6': '6×', '=8': '8×' }, next),
   choice('gameplay', 'ff_key', { toggle: 'lvl_press_once', hold: 'lvl_hold_down' }, next),
@@ -278,8 +282,8 @@ function writeOptions({ engine, settings }, changes) {
   if (known.world_detail) for (const part of ['far_objects', 'land', 'models', 'trees', 'buildings']) known[`world_detail_${part}`] = known.world_detail;
   const mine = OPTIONS[engine].filter(({ own }) => own).map(({ id }) => id);
   if (mine.some(id => id in known)) { // a ponte espera "chave=valor", sem espaços
-    const before = read(ownFile(settings));
-    fs.writeFileSync(ownFile(settings), mine.map(id => [id, known[id] ?? valueIn(before, id)]).filter(([, value]) => value !== undefined).map(([id, value]) => `${id}=${value}\n`).join(''));
+    const chosen = Object.fromEntries(mine.filter(id => id in known).map(id => [id, known[id]]));
+    fs.writeFileSync(ownFile(settings), setOptions(read(ownFile(settings)), chosen, '='));
     for (const id of mine) delete known[id];
   }
   if (Object.keys(known).length > 0) fs.writeFileSync(settings, setOptions(read(settings), known, engine === 'udpre' ? '=' : undefined));

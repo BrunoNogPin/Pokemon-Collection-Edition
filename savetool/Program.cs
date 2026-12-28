@@ -28,8 +28,11 @@ static string Answer(string text)
         response = request.Command switch
         {
             "read" => (request.Files ?? []).Select(file => Reader.Read(file, request.Boxes)).ToArray(),
-            "move" => Mover.Move(request.From ?? [], request.To!, request.Confirmed),
-            "dex" => Dex.Overview(request.Files ?? [], request.Bank),
+            "move" => Mover.Move(request.From ?? [], request.To!, request.Confirmed, request.Copy),
+            "rename" => Boxes.Rename(request.To!, request.Name ?? ""),
+            "release" => Boxes.Release(request.From ?? []),
+            "sort" => Boxes.Sort(request.To!.File, request.To.Box, request.Kind ?? ""),
+            "dex" => Dex.Overview(request.Files ?? [], request.Bank, request.Versions ?? []),
             "guide" => Dex.Guide(request.Versions ?? [], request.Species),
             "companion" => Companion.Read(request.Files![0], request.Game ?? "", request.Memory, request.Rom, request.All),
             "give" => Items.Give(request.Files![0], request.Game ?? "", request.Memory, request.Rom, request.Items ?? [], request.Patch),
@@ -50,7 +53,7 @@ static string Answer(string text)
 /** Box -1 é a equipe; Index -1, no destino, é a primeira vaga. */
 record Slot(string File, int Box, int Index, ushort Species = 0);
 record Request(string Command, string? Language, string[]? Files, bool Boxes, Slot[]? From, Slot? To, bool Confirmed, string? Bank, string[]? Versions, ushort Species, string? Game = null, string? Memory = null, string? Rom = null, bool All = false, Wanted[]? Items = null, string? Patch = null,
-    string? Draft = null, Change[]? Changes = null, string? Kind = null, string? Trainer = null);
+    string? Draft = null, Change[]? Changes = null, string? Kind = null, string? Trainer = null, bool Copy = false, string? Name = null);
 record Failure(string Error, string? Detail = null) { public bool Ok => false; }
 record Mon(int Index, ushort Species, string Name, string Nickname, int Level, bool Shiny, bool Egg, string? Item, string Trainer,
     string? Nature = null, string? Ability = null, MoveSlot[]? Moves = null, int Gender = 2, int[]? Types = null,
@@ -65,15 +68,17 @@ record MoveSlot(string Name, int Type, int Pp, int MaxPp, int Id);
 record Sheet(int[] Stats, int? Up, int? Down, uint Exp, uint ExpLevel, uint ExpNext, string TrainerId, int AbilityId, string? Ball,
     string? MetDate, string? MetPlace, int MetLevel, bool Hatched, int? Trait, string? TraitText,
     int Format, int[] Ivs, int IvMax, int[] Evs, string EvKind, string? Game, int Language, int? Friendship, int? HiddenPower, int? Tera, int Ribbons, bool Event, bool Alpha);
-record BoxInfo(string Name, int Size, Mon[] Mons);
+/** Named: caixa do launcher que ganhou nome (as outras mostram só o número). */
+record BoxInfo(string Name, int Size, Mon[] Mons, bool Named = false);
 /**
  * Story: a história foi concluída, sem a Liga (Unova termina antes dela; Hisui e Lumiose não têm uma).
  * Note: de onde veio a equipe quando o save não a guarda inteira: "today" é o nível de hoje, "ribbon" é quem tem a fita de Campeão.
  */
 record Champion(int? Wins, Mon[] Team, bool Story = false, string? Note = null);
 record Card(string File, int Generation, string Version, string Trainer, string TrainerId, string PlayTime, uint Money,
-    int? Badges, int Caught, int Seen, Mon[] Party, int Stored, int CurrentBox, Champion? Champion, BoxInfo[]? Boxes) { public bool Ok => true; }
-record BankView(BoxInfo[] Boxes, int Stored) { public bool Ok => true; }
+    int? Badges, int Caught, int Seen, Mon[] Party, int Stored, int CurrentBox, Champion? Champion, BoxInfo[]? Boxes, int NameMax = 0, int MaxMoney = 0) { public bool Ok => true; }
+/** NameMax: letras que cabem no nome de uma caixa; 0 se não dá para mudar. */
+record BankView(BoxInfo[] Boxes, int Stored, int NameMax = 0) { public bool Ok => true; }
 record Warning(string Code, string? Detail = null, string? Pokemon = null);
 record Placed(string Name, int Box, int Index);
 /** Asking: nada foi gravado; a troca muda alguém e precisa de confirmação. Cards e Bank trazem os arquivos já atualizados. */
@@ -87,14 +92,16 @@ record Wanted(string Type, int Id, int Count);
 record Given(int Changed, int Full, bool Live) { public bool Ok => true; }
 /** Live: lido da memória do jogo aberto; senão, do último save. */
 /** Playing: o jogo já passou da tela de título (na memória, o jogador está num lugar). */
-record CompanionView(bool Live, bool Playing, string Trainer, uint Money, int? Badges, string? Location, Mon[] Party, Pouch[] Bag, BoxInfo[] Boxes, ushort[] Caught, ushort[] Seen) { public bool Ok => true; }
+record CompanionView(bool Live, bool Playing, string Trainer, uint Money, int MaxMoney, int? Badges, string? Location, Mon[] Party, Pouch[] Bag, BoxInfo[] Boxes, ushort[] Caught, ushort[] Seen) { public bool Ok => true; }
+/** Uma forma e os jogos em que ela existe (posições da lista pedida). */
+record DexForm(byte Form, string Name, int[] Types, int[] Stats, int Height, int Weight, List<int> In);
 record DexName(ushort Species, string Name, int[] Types, int Height, int Weight, int[] Stats);
 /** OldTypes: por geração, só quem tinha outros tipos nela. */
-record DexView(DexName[] Species, ushort[] Registered, Dictionary<string, ushort[]> Caught, Dictionary<string, ushort[]> Seen, Dictionary<int, Dictionary<ushort, int[]>> OldTypes) { public bool Ok => true; }
+record DexView(DexName[] Species, ushort[] Registered, Dictionary<string, ushort[]> Caught, Dictionary<string, ushort[]> Seen, Dictionary<int, Dictionary<ushort, int[]>> OldTypes, Dictionary<ushort, DexForm[]> Forms) { public bool Ok => true; }
 record Evolution(ushort Species, string Name, string Method, int Level, string? Item);
 record Place(string Location, int Min, int Max, string Method);
 record LevelMove(int Level, string Move);
-record Entry(string Version, ushort Species, string Name, int[] Types, string[] TypeNames, int[] Stats, Evolution[] Evolutions, Evolution? From, Place[] Places, LevelMove[] Moves);
+record Entry(string Version, ushort Species, string Name, int[] Types, string[] TypeNames, int[] Stats, Evolution[] Evolutions, Evolution? From, Place[] Places, LevelMove[] Moves, DexForm[]? Forms = null);
 
 [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase)]
 [JsonSerializable(typeof(Request))]

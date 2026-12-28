@@ -41,7 +41,7 @@ function servePlayer() {
 }
 
 /** Abre o jogo e resolve quando a janela aparece. onClosed recebe o código de saída. */
-async function openPlayer(plan, { gameId, language, padLayout, uiSize, look, fullscreen, keep, resume, cheats, onFullscreen }, onClosed) {
+async function openPlayer(plan, { gameId, title, language, padLayout, uiSize, look, fullscreen, keep, resume, cheats, onFullscreen }, onClosed) {
   backupSave(plan.save);
   const window = new BrowserWindow({
     width: 1280,
@@ -51,7 +51,8 @@ async function openPlayer(plan, { gameId, language, padLayout, uiSize, look, ful
     show: false,
     fullscreen: Boolean(fullscreen),
     backgroundColor: '#000000',
-    title: path.parse(plan.rom).name,
+    title,
+    icon: path.join(__dirname, 'icon.ico'),
     autoHideMenuBar: true,
     webPreferences: {
       preload: path.join(__dirname, 'player-preload.cjs'),

@@ -41,6 +41,9 @@ const TABLE = {
   lvl_wait: ['Esperar carregar', 'Wait for it', 'Esperar a que cargue', '待つ'],
   lvl_no_wait: ['Continuar jogando', 'Keep playing', 'Seguir jugando', 'そのまま続ける'],
 
+  lvl_soft: ['Mais fino', 'Finer', 'Más fino', 'ひかえめ'],
+  sw_screen_scale: ['Resolução', 'Resolution', 'Resolución', '解像度'],
+  sw_ui_render: ['Nitidez dos menus', 'Menu sharpness', 'Nitidez de los menús', 'メニューの鮮明さ'],
   sw_resolution: ['Resolução', 'Resolution', 'Resolución', '解像度'],
   sw_render_height: ['Resolução', 'Resolution', 'Resolución', '解像度'],
   sw_fps60: ['Quadros por segundo', 'Frame rate', 'Fotogramas por segundo', 'フレームレート'],

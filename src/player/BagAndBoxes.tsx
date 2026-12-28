@@ -32,6 +32,8 @@ function Missing({ data }: { data: CompanionData | null | undefined }) {
 /** Quantidades mudadas nesta pausa: "bolso id" e o número novo. */
 export type BagChanges = ReadonlyMap<string, number>;
 const changeKey = (type: string, id: number) => `${type} ${id}`;
+/** Bolso de mentira do dinheiro, no pedido ao leitor de saves. */
+const MONEY = 'Money';
 /** Depois deste tempo sem mexer, as mudanças vão para o jogo. */
 const GIVE_AFTER_MS = 500;
 
@@ -55,6 +57,7 @@ export function Bag({ ref, data, device, onBack, onGive, reopens, changes, onCha
   const [adding, setAdding] = useState(false);
   /** Item cuja quantidade está sendo escolhida. */
   const [setting, setSetting] = useState<BagItem | null>(null);
+  const [rich, setRich] = useState(false);
   const ask = useRef<AskHandle>(null);
   const picker = useRef<PickerHandle>(null);
   const waiting = useRef(new Map<string, WantedItem>());
@@ -70,7 +73,11 @@ export function Bag({ ref, data, device, onBack, onGive, reopens, changes, onCha
   const items = [...all.filter(item => item.count > 0), ...all.filter(item => item.count === 0 && changed(item) !== undefined)];
   const missing = useMemo(() => (pocket?.items ?? []).filter(item => item.count === 0 && item.id > 0).sort((a, b) => a.name.localeCompare(b.name, language)), [pocket, language]);
   /** Com cheats, a primeira casa é a de incluir. */
-  const first = editable && missing.length > 0 ? 1 : 0;
+  const adds = editable && missing.length > 0 ? 1 : 0;
+  /** E a do dinheiro, que não é de bolso nenhum. */
+  const first = adds + (editable && data?.maxMoney ? 1 : 0);
+  const money: BagItem = { name: t('money'), id: 1, count: data?.money ?? 0, max: data?.maxMoney ?? 0 };
+  const wealth = changes.get(changeKey(MONEY, 1)) ?? money.count;
   const list = useList<HTMLUListElement>(index, setIndex);
   const open = (next: number) => { setPocket(wrap(next, pockets.length)); setIndex(0); setAdding(false); };
 
@@ -90,18 +97,19 @@ export function Bag({ ref, data, device, onBack, onGive, reopens, changes, onCha
   // Fechou o menu com algo por mandar: vai agora. No 3DS e no Switch, só com a confirmação.
   useEffect(() => () => { if (!reopens) void flush(); }, [reopens]);
 
-  const change = (item: BagItem, count: number) => {
-    if (!pocket) return;
-    if (count === countOf(item)) return;
-    const key = changeKey(pocket.type, item.id);
+  const change = (item: BagItem, count: number, type = pocket?.type) => {
+    if (!type) return;
+    if (count === (type === MONEY ? wealth : countOf(item))) return;
+    const key = changeKey(type, item.id);
     setStatus('');
     onChanges(current => new Map(current).set(key, count));
-    waiting.current.set(key, { type: pocket.type, id: item.id, count });
+    waiting.current.set(key, { type, id: item.id, count });
     window.clearTimeout(timer.current);
     if (!reopens) timer.current = window.setTimeout(() => void flush(), GIVE_AFTER_MS);
   };
   const set = (item: BagItem | undefined) => { if (editable && item?.id) setSetting(item); };
   const settle = (count: number) => {
+    if (rich) { setRich(false); change(money, count, MONEY); return; }
     if (!setting) return;
     change(setting, count);
     setSetting(null);
@@ -114,20 +122,21 @@ export function Bag({ ref, data, device, onBack, onGive, reopens, changes, onCha
   const discard = () => { waiting.current.clear(); onChanges(() => new Map()); setAsking(false); onBack(); };
   useImperativeHandle(ref, () => ({
     command(command) {
-      if (asking || setting) { ask.current?.command(command); return; }
+      if (asking || setting || rich) { ask.current?.command(command); return; }
       if (adding) { picker.current?.command(command); return; }
       const step = ({ left: -1, right: 1, up: -COLUMNS.bag, down: COLUMNS.bag } as Partial<Record<Command, number>>)[command];
       if (command === 'back') leave();
-      else if (command === 'confirm') { if (index < first) setAdding(true); else set(items[index - first]); }
-      else if (command === 'restart' && first) setAdding(true);
+      else if (command === 'confirm') { if (index >= first) set(items[index - first]); else if (index < adds) setAdding(true); else setRich(true); }
+      else if (command === 'restart' && adds) setAdding(true);
       else if (tabStep(command)) open(pocketAt + tabStep(command));
       else if (step && index + step >= 0 && index + step < items.length + first) setIndex(index + step);
     },
   }));
   const chosen = items[index - first];
   const changing: Hint[] = [
+    ...(first > adds && index === adds ? [{ keys: keyNames(device, [0], ['Enter']), label: t('money'), onClick: () => setRich(true) }] : []),
     ...(editable && chosen?.id ? [{ keys: keyNames(device, [0], ['Enter']), label: t('itemAmount'), onClick: () => set(chosen) }] : []),
-    ...(first ? [{ keys: keyNames(device, [3], ['R']), label: t('itemAdd'), onClick: () => setAdding(true) }] : []),
+    ...(adds ? [{ keys: keyNames(device, [3], ['R']), label: t('itemAdd'), onClick: () => setAdding(true) }] : []),
   ];
   const close: Hint = { keys: keyNames(device, [1], ['Esc']), label: t('back'), onClick: adding ? () => setAdding(false) : leave };
   return (
@@ -157,9 +166,14 @@ export function Bag({ ref, data, device, onBack, onGive, reopens, changes, onCha
               />
             ) : (
               <ul ref={list} className="rows bag-items">
-                {first > 0 && (
+                {adds > 0 && (
                   <li>
                     <button type="button" tabIndex={-1} className={`row bag-add ${index === 0 ? 'is-active' : ''}`} onClick={() => setAdding(true)}><b>+</b><span>{t('itemAdd')}</span></button>
+                  </li>
+                )}
+                {first > adds && (
+                  <li>
+                    <button type="button" tabIndex={-1} className={`row bag-add bag-money ${index === adds ? 'is-active' : ''}`} onClick={() => { setIndex(adds); setRich(true); }}><b>₽</b><span>{t('money')}</span><strong>{wealth.toLocaleString(language)}</strong></button>
                   </li>
                 )}
                 {items.map((item, at) => {
@@ -181,7 +195,8 @@ export function Bag({ ref, data, device, onBack, onGive, reopens, changes, onCha
         {status ? <p className="notice" role="alert">{status}</p> : cheating && <p className="notice">{t(!editable ? 'bagNotLive' : reopens ? 'bagReopenNote' : 'bagCheatNote')}</p>}
       </div>
       <HintBar device={device} hints={adding ? [...pickerHints(t, device, false), close] : [...changing, { keys: keyNames(device, [4, 5], ['Q', 'E']), label: t('navPocket') }, close]} />
-      {setting && <Amount ref={ask} device={device} title={setting.name} value={countOf(setting) || 1} max={setting.max} onDone={settle} onBack={() => setSetting(null)} />}
+      {rich && <Amount ref={ask} device={device} near=".bag-money" title={t('money')} value={wealth} max={money.max} onDone={settle} onBack={() => setRich(false)} />}
+      {setting && <Amount ref={ask} device={device} near=".menu-content .row.is-active" title={setting.name} value={countOf(setting) || 1} max={setting.max} onDone={settle} onBack={() => setSetting(null)} />}
       {asking && <Ask ref={ask} question={t('bagAsk')} note={t('bagAskNote')} yes={t('bagReopen')} no={t('bagDiscard')} onYes={() => { setAsking(false); void flush(); }} onNo={discard} />}
     </section>
   );

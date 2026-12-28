@@ -19,7 +19,10 @@ const scrolls = (element: Element) => element.scrollHeight > element.clientHeigh
 
 /** A lista que a roda do mouse moveria: a do item escolhido ou, se ela couber inteira, a maior da tela da frente. */
 function target(): Element | null {
-  const front = [...document.querySelectorAll('[role="dialog"], .menu')].at(-1) ?? document.querySelector('.bank-side.is-current') ?? document.body;
+  const front = [...document.querySelectorAll('[role="dialog"], .menu')].at(-1) ?? document.querySelector('.editor') ?? document.querySelector('.bank-side.is-current') ?? document.body;
+  // Uma ficha aberta para ler: é ela que rola.
+  const reading = front.querySelector('[data-reading]');
+  if (reading) return reading;
   for (let element = [...front.querySelectorAll('.is-active')].at(-1)?.parentElement; element && element !== document.body; element = element.parentElement) if (scrolls(element)) return element;
   const area = (element: Element) => element.clientWidth * element.clientHeight;
   return [...front.querySelectorAll('*')].filter(element => element.clientHeight > 0 && scrolls(element)).sort((one, other) => area(other) - area(one))[0] ?? null;
@@ -27,7 +30,7 @@ function target(): Element | null {
 
 /** Evento que o item recebe quando a seleção deve passar para ele. */
 export const FOLLOW = 'follow';
-export const ITEMS = '.row, .slot, .card, [role="option"]';
+export const ITEMS = '.row, .slot, .card, .editor-field, .editor-stat, [role="option"]';
 
 interface Box { top: number; bottom: number; left: number; right: number }
 const middle = ({ top, bottom, left, right }: Box) => ({ x: (left + right) / 2, y: (top + bottom) / 2 });

@@ -27,6 +27,17 @@
 .dex-stats i { display: block; height: 0.6rem; border-radius: 1rem; background: var(--pick); transform: scaleX(var(--fill)); transform-origin: left; transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1); }
 .dex-stats dd:first-of-type { overflow: hidden; }
 .mon.dex-mon > .dex-genus { margin-top: 0.1rem; font-size: 1.45rem; opacity: 0.8; }
+.dex-mon[data-reading] { outline: 0.3rem solid var(--pick); outline-offset: -0.3rem; }
+.mon.dex-mon > .dex-tip { position: sticky; top: -1.1rem; z-index: 1; width: calc(100% + 2.6rem); margin: -1.1rem -1.3rem 0.4rem; padding: 0.6rem; background: var(--pick); color: var(--ink); font-size: 1.2rem; }
+.dex-shiny { margin-bottom: 0.5rem; padding: 0.35rem 1rem; border: 0; border-radius: 2rem; background: color-mix(in srgb, currentColor 10%, transparent); font-size: 1.2rem; }
+.dex-shiny[aria-pressed="true"] { background: var(--pick); color: var(--ink); font-weight: 600; }
+.dex-shiny .key { min-width: 1.9rem; padding: 0.15rem 0.5rem; font-size: 1rem; }
+.dex-forms { width: 100%; margin-top: 0.6rem; }
+.dex-forms > div { display: flex; gap: 0.4rem; justify-content: safe center; overflow-x: auto; scrollbar-width: none; }
+.dex-forms button { flex: none; width: 5rem; height: 4.4rem; padding: 0.2rem; border: 0.18rem solid transparent; border-radius: 0.55rem; background: color-mix(in srgb, currentColor 9%, transparent); }
+.dex-forms button.is-on { border-color: var(--pick); background: color-mix(in srgb, var(--pick) 26%, transparent); }
+.dex-forms img { width: 100%; height: 100%; }
+.dex-forms small { display: block; margin-top: 0.4rem; font-size: 1.25rem; opacity: 0.85; }
 .dex-mon > .pokemon-icon { animation: dex-pop 0.3s cubic-bezier(0.22, 1, 0.36, 1) both; }
 .dex-flavor { width: 100%; margin-top: 0.8rem; padding: 0.8rem 1rem; border: 0; border-radius: 0.55rem; background: color-mix(in srgb, currentColor 9%, transparent); line-height: 1.35; text-align: left; }
 .dex-flavor q { display: block; min-height: 5.6rem; font-size: 1.4rem; quotes: none; animation: dex-text 0.3s ease both; }

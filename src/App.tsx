@@ -83,6 +83,16 @@ export default function App() {
     return () => window.clearTimeout(saveTimer.current);
   }, [selection, reducedMotion, screen, settings]);
 
+  // Discord: o jogo aberto ou a tela em que a pessoa está, desde quando.
+  const { on: discordOn, id: discordId } = settings.discord;
+  const activity = playing ?? (screen === 'library' ? view : 'games');
+  useEffect(() => {
+    if (!discordOn) { void window.launcher?.presence(null); return; }
+    const text = (key: Parameters<typeof translate>[1]) => translate(settings.language, key);
+    const place = { games: 'presenceGames', map: 'presenceMap', bank: 'presenceBank', dex: 'presenceDex' } as const;
+    void window.launcher?.presence({ id: discordId, details: playing ?? 'Pokémon Collection Launcher', state: text(playing ? 'presencePlaying' : place[activity as LibraryView]), since: playing ? Date.now() : null });
+  }, [discordOn, discordId, activity, settings.language]);
+
   const settingsMenu = useRef<SettingsHandle>(null);
   const panel = useRef<PanelHandle>(null);
   const root = useRef<HTMLDivElement>(null);
@@ -210,6 +220,8 @@ export default function App() {
   commandRef.current = handleCommand;
   const inBank = useRef(false);
   inBank.current = screen === 'library' && view === 'bank' && !settingsOpen && !creditsOpen;
+  const inDex = useRef(false);
+  inDex.current = screen === 'library' && view === 'dex' && !settingsOpen && !creditsOpen;
   const atStart = useRef(false);
   atStart.current = screen === 'start' && !settingsOpen && !creditsOpen && !leaving;
   useEffect(() => {
@@ -219,10 +231,11 @@ export default function App() {
     const poll = () => {
       // Com o jogo aberto a janela perde o foco; o controle é só do jogo.
       const pads = document.hasFocus() ? connectedPads() : [];
-      // No Bank o analógico direito troca de jogo e de caixa; nas outras telas, rola a lista.
-      scroll(inBank.current ? [] : pads, performance.now());
+      // No Bank o analógico direito troca de jogo e de caixa; no editor dele e nas outras telas, rola a lista.
+      const writing = inBank.current && panel.current?.editing?.() === true;
+      scroll(inBank.current && !writing ? [] : pads, performance.now());
       const { commands, used } = reader.current.update(pads, performance.now());
-      const turn = inBank.current ? stick.update(pads, performance.now()) : undefined;
+      const turn = inBank.current && !writing ? stick.update(pads, performance.now()) : undefined;
       if (turn) { commands.push(turn); setDevice(padFamily(pads[0].id)); }
       if (used) setDevice(used);
       if (intro.current) {
@@ -231,8 +244,8 @@ export default function App() {
       }
       for (const command of commands) {
         // Em "Press Start", o Start do controle entra no launcher (F1 continua abrindo as Configurações).
-        // No Bank, o botão da Pokédex marca vários, como nos jogos.
-        commandRef.current(command === 'menu' && atStart.current ? 'confirm' : command === 'dex' && inBank.current ? 'select' : command);
+        // No Bank, o botão da Pokédex seleciona vários, como nos jogos; na própria Pokédex, mostra o brilhante.
+        commandRef.current(command === 'menu' && atStart.current ? 'confirm' : command === 'dex' && (inBank.current || inDex.current) ? 'select' : command);
       }
       frame = window.requestAnimationFrame(poll);
     };

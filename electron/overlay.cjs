@@ -79,7 +79,7 @@ async function openOverlay(root, game, { language, title, keep, cheats, padLayou
   let timer = null; // o prazo em andamento: esconder o menu ou desistir de esperar o jogo fechar
   const window = new BrowserWindow({
     show: false, frame: false, skipTaskbar: true, type: 'toolbar', // fora do Alt+Tab: só o jogo aparece lá
-    resizable: false, transparent: true, title, // o jogo parado aparece atrás do menu
+    resizable: false, transparent: true, title, icon: ICON, // o jogo parado aparece atrás do menu
     webPreferences: { preload: path.join(__dirname, 'overlay-preload.cjs'), nodeIntegration: false, contextIsolation: true, sandbox: true, backgroundThrottling: false },
   });
   window.removeMenu();

@@ -53,6 +53,8 @@ export interface AppSettings {
   look: Look;
   /** Permissão para usar cheats: a de cada jogo ou, sem escolha própria, a geral. */
   cheats: { all: boolean; games: Record<string, boolean> };
+  /** Mostrar no Discord o que se joga. id: o código do aplicativo, criado por quem usa. */
+  discord: { on: boolean; id: string };
   /** Tamanho dos textos e botões do launcher, em %. Até a versão 0.3 ficava em uiScale, em que o 100 de agora era 80. */
   uiSize: number;
 }
@@ -67,6 +69,9 @@ export function nextCheats(now: 'off' | 'mixed' | 'on', own: AppSettings['cheats
   return values[(at + step + values.length) % values.length];
 }
 export const cheatsAllowed = ({ cheats }: Pick<AppSettings, 'cheats'>, gameId: string) => cheats.games[gameId] ?? cheats.all;
+
+/** Código de um aplicativo do Discord: só números. */
+export const isDiscordId = (id: string) => /^\d{17,20}$/.test(id);
 
 export const UI_SCALE = { min: 70, max: 200, step: 10 };
 const clampScale = (scale: number) => Math.min(UI_SCALE.max, Math.max(UI_SCALE.min, Math.round(scale / UI_SCALE.step) * UI_SCALE.step));
@@ -99,6 +104,7 @@ export function defaultSettings(): AppSettings {
     padLayout: 'standard',
     look: 'dynamic',
     cheats: { all: false, games: {} },
+    discord: { on: false, id: '' },
     uiSize: 100,
     audio: { effects: true, music: true, volume: 50 },
     paths: { romsDir: '', savesDir: 'saves', emulators: {}, roms: {}, biosDir: '' },
@@ -121,6 +127,11 @@ export function parseSettings(raw: unknown): AppSettings {
   if (c && typeof c === 'object') {
     if (typeof c.all === 'boolean') out.cheats.all = c.all;
     if (c.games && typeof c.games === 'object') out.cheats.games = Object.fromEntries(Object.entries(c.games).filter(([id, value]) => id.length <= 64 && typeof value === 'boolean'));
+  }
+  const d = record.discord as Record<string, unknown> | undefined;
+  if (d && typeof d === 'object') {
+    if (typeof d.id === 'string' && isDiscordId(d.id)) out.discord.id = d.id;
+    out.discord.on = d.on === true && out.discord.id !== '';
   }
   if (typeof record.uiSize === 'number' && Number.isFinite(record.uiSize)) out.uiSize = clampScale(record.uiSize);
   // Quem nunca mexeu no tamanho recebe o padrão novo; quem escolheu um continua vendo o mesmo.

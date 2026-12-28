@@ -299,7 +299,7 @@ async function startFast(root, gameId, fastFolder) {
 /** Abre o jogo já montado. onStart recebe o programa; onExit, o código de saída, com o save já de volta em saves/. */
 async function play(root, executable, { gameId, save, fullscreen, padLayout, env }, onStart, onExit) {
   const game = GAMES[gameId];
-  if (game.converted) { await converted.play(executable, { gameId, save, fullscreen, padLayout, settings: settingsFile(root, gameId), env }, onStart, onExit); return; }
+  if (game.converted) { await converted.play(executable, { gameId, save, fullscreen, padLayout, settings: settingsFile(root, gameId), env: { ...env, LAUNCHER_FRAMES: ownFile(settingsFile(root, gameId)) } }, onStart, onExit); return; }
   const data = dataFolder(root, gameId);
   const sync = () => syncSave(save, path.join(data, game.save), content => content.length >= MIN_SAVE_BYTES);
   playing += 1;

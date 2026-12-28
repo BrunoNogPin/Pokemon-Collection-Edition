@@ -1,8 +1,8 @@
 import type { PokemonInfo } from '../domain/bridge';
 import { iconName } from '../domain/icons';
 
-export function SpeciesIcon({ species, name }: { species: number; name: string }) {
-  return <img className="pokemon-icon" loading="lazy" src={`./sprites/${iconName({ species })}.webp`} alt={name} />;
+export function SpeciesIcon({ species, name, form, shiny }: { species: number; name: string; form?: string; shiny?: boolean }) {
+  return <img className="pokemon-icon" loading="lazy" src={`./sprites/${iconName({ species, form, shiny })}.webp`} alt={name} />;
 }
 
 export function PokemonIcon({ pokemon }: { pokemon: PokemonInfo }) {

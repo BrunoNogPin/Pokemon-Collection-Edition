@@ -3,6 +3,9 @@ using PKHeX.Core;
 /** Mochila: o que há nela, o que cabe e a mudança das quantidades (trapaça). */
 static class Items
 {
+    /** Bolso de mentira: o dinheiro vem no mesmo pedido dos itens. */
+    const string Money = "Money";
+
     static bool Shown(InventoryType type) => type is not InventoryType.PCItems and not InventoryType.FreeSpace;
     /** Itens-chave ficam de fora: ter um antes da hora trava a história. */
     static bool Changeable(SaveFile save, InventoryType type, int id) => Shown(type) && type is not InventoryType.KeyItems && !(save.Generation == 1 && Array.IndexOf(KantoKeyItems, id) >= 0);
@@ -35,14 +38,16 @@ static class Items
         if (memory is not null && current is null) return new Failure("NOT_LIVE");
         var save = current?.Save ?? stored;
         if (current is null && !Mover.Healthy(save)) return new Failure("SAVE_DAMAGED");
+        var money = Array.Find(wanted, item => item.Type == Money);
         var bag = save.Inventory;
         var (changed, full) = (0, 0);
-        foreach (var (type, id, count) in wanted)
+        foreach (var (type, id, count) in wanted.Where(item => item.Type != Money))
         {
             if (bag.Pouches.FirstOrDefault(pouch => pouch.Type.ToString() == type) is not { } pouch || !Changeable(save, pouch.Type, id) || !pouch.CanContain((ushort)id)) return new Failure("BAD_REQUEST");
             if (Set(bag, pouch, (ushort)id, Math.Clamp(count, 0, bag.GetMaxCount(pouch.Type, id)))) changed++; else full++;
         }
         bag.CopyTo(save);
+        if (money is not null) { save.Money = (uint)Math.Clamp(money.Count, 0, save.MaxMoney); changed++; }
         if (current is not null)
         {
             using var output = new BinaryWriter(File.Create(patch!));

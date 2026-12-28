@@ -7,7 +7,7 @@ const { engineExecutable, listEngines, installEngine } = require('./engines.cjs'
 const { availableRoms, fileProblem, planLaunch, unprepared, gameIds } = require('./launch.cjs');
 const { applyPlugAndPlay, applyGbaSettings, adoptGbaSave, adoptDsSave, lendFollowers } = require('./fulldex-config.cjs');
 const { registerPlayerScheme, servePlayer, registerPlayerChannels, openPlayer } = require('./player.cjs');
-const { readCards, readBoxes, warmBoxes, readDex, readGuide, keepGuideIn, warmGuide, movePokemon, editPokemon, pokemonChoices, keepPokemon, importSave } = require('./trainers.cjs');
+const { readCards, readBoxes, warmBoxes, readDex, readGuide, keepGuideIn, warmGuide, movePokemon, editPokemon, pokemonChoices, keepPokemon, editBoxes, importSave } = require('./trainers.cjs');
 const n3ds = require('./n3ds.cjs');
 const { isPreparing } = require('./prepare.cjs');
 const recomp = require('./recomp.cjs');
@@ -16,6 +16,7 @@ const { programFolder, collectionFolder } = require('./folders.cjs');
 const { APP_ID, ICON, openOverlay, registerOverlayChannels } = require('./overlay.cjs');
 const { groups: catalog } = require('../src/data/catalog.json');
 const { leftState, recordOpen, recordClose, canResume, listResumable } = require('./resume.cjs');
+const { createPresence, isId } = require('./discord.cjs');
 const { musicDirectory, listMusic, readMusic } = require('./music.cjs');
 
 const root = app.isPackaged ? collectionFolder(path.dirname(process.execPath)) : programFolder;
@@ -125,6 +126,13 @@ handle('window:toggle-fullscreen', window => {
   return window.isFullScreen();
 });
 
+// O que aparece no Discord. A tela manda o texto; aqui só se confere e se fala com o programa.
+const presence = createPresence();
+handle('launcher:presence', (_window, next) => {
+  if (isSmoke) return;
+  presence.set(isId(next?.id) ? { id: next.id, details: next.details, state: next.state, since: Number.isFinite(next.since) ? next.since : null } : null);
+});
+
 handle('window:quit', () => { app.quit(); });
 
 handle('window:apply', (window, graphics) => {
@@ -180,6 +188,7 @@ handle('launcher:boxes', (_window, request) => readBoxes(root, request));
 handle('launcher:edit-pokemon', (_window, request) => editPokemon(root, request));
 handle('launcher:pokemon-choices', (_window, request) => pokemonChoices(root, request));
 handle('launcher:keep-pokemon', (_window, request) => (running ? { ok: false, error: 'GAME_RUNNING' } : keepPokemon(root, request)));
+handle('launcher:edit-boxes', (_window, request) => (running ? { ok: false, error: 'GAME_RUNNING' } : editBoxes(root, request)));
 handle('launcher:move-pokemon', (_window, request) => (running ? { ok: false, error: 'GAME_RUNNING' } : movePokemon(root, request)));
 handle('launcher:dex', (_window, request) => readDex(root, request));
 handle('launcher:guide', (_window, request) => readGuide(root, request));
@@ -245,6 +254,7 @@ handle('launcher:launch-game', async (window, request) => {
   const keep = request.quickResume !== false && Boolean(plan.save) && (plan.n3ds || plan.builtin || plan.engineId === 'fulldex');
   const resume = keep && !request.fresh && canResume(plan.saves, request.gameId, plan.save, root);
   let overlay = null;
+  const title = catalog.flatMap(group => group.games).find(game => game.id === request.gameId)?.title ?? '';
   // Só uma janela por vez: o launcher sai quando o jogo já tem imagem e volta antes de ele sumir.
   let showGame;
   const shown = new Promise(resolve => { showGame = resolve; });
@@ -283,7 +293,6 @@ handle('launcher:launch-game', async (window, request) => {
   /** Menu do launcher nos jogos do FullDex e de Switch. Se algo falhar, o jogo abre com o menu dele. */
   const openMenu = async (engine, extra) => {
     if (!plan.save) return;
-    const title = catalog.flatMap(group => group.games).find(game => game.id === request.gameId)?.title ?? '';
     try { overlay = await openOverlay(root, { gameId: request.gameId, engine, rom: plan.rom, save: plan.save, saves: plan.saves, ...extra }, { language: request.language, title, keep, cheats: request.cheats === true, padLayout: request.padLayout, uiSize: request.uiSize, look: request.look, onReady: leave, onLeaving: comeBack, isFullscreen, onFullscreen: setFullscreen }); }
     catch (error) { console.error('[menu]', error); }
   };
@@ -292,7 +301,7 @@ handle('launcher:launch-game', async (window, request) => {
     if (keep) recordOpen(plan.saves, request.gameId);
     if (plan.builtin) {
       running = plan;
-      await openPlayer(plan, { ...request, keep, resume, onFullscreen: setFullscreen }, finished);
+      await openPlayer(plan, { ...request, title, keep, resume, onFullscreen: setFullscreen }, finished);
       leave();
       return { ok: true, engine: plan.engine, resumed: resume };
     }

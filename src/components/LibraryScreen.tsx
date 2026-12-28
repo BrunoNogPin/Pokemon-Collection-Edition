@@ -46,8 +46,8 @@ interface LibraryProps {
 
 /** O que cada legenda faz quando se clica nela (as de setas são só informação). */
 const HINT_COMMANDS: Partial<Record<TextKey, Command>> = {
-  hintOptions: 'options', hintPickUp: 'restart', hintMark: 'select', hintSend: 'send', hintFlavor: 'select', hintBox: 'boxNext', hintGame: 'nextGame', hintFilters: 'confirm', hintDexGame: 'boxNext',
-  hintBank: 'view', hintRegion: 'confirm', hintGoGame: 'confirm', hintWorld: 'back', hintBack: 'back', hintSettings: 'menu', hintPlay: 'confirm', hintCredits: 'credits', hintFullscreen: 'fullscreen',
+  hintOptions: 'options', hintPickUp: 'restart', hintMark: 'select', hintSend: 'send', hintSearch: 'search', dexSheet: 'confirm', dexShiny: 'select', hintFlavor: 'nextGame', hintBox: 'boxNext', hintGame: 'nextGame', hintFilters: 'restart', hintDexGame: 'boxNext',
+  hintBank: 'view', hintRegion: 'confirm', hintGoGame: 'confirm', hintWorld: 'back', hintBack: 'back', cancel: 'back', hintSettings: 'menu', hintPlay: 'confirm', hintCredits: 'credits', hintFullscreen: 'fullscreen',
 };
 
 /** Legenda dos comandos com os botões do aparelho em uso. */
@@ -58,18 +58,18 @@ function hintKeys(device: Device, view: LibraryView, versions: boolean, inRegion
   if (view === 'map') return [
     ...(inRegion
       ? [[['←', '→'], 'hintPlaces'], [['↑', '↓'], 'hintMapGames'], [name([0], 'Enter'), 'hintGoGame'], [name([1], 'Esc'), 'hintWorld']] as [string[], TextKey][]
-      : [[['←', '→', '↑', '↓'], 'hintTravel'], [name([0], 'Enter'), 'hintRegion'], [name([1], 'Esc'), 'hintBack']] as [string[], TextKey][]),
+      : [[['←', '→', '↑', '↓'], 'hintTravel'], [name([0], 'Enter'), 'hintRegion']] as [string[], TextKey][]),
     [name([9], 'F1'), 'hintSettings'],
   ];
   if (view !== 'games') return [
-    [['←', '→', '↑', '↓'], 'hintMove'],
+    [['←', '→', '↑', '↓'], 'hintNavigate'],
     ...(view === 'bank'
       ? [
         [stick('↕', 'W', 'S'), 'hintGame'], [stick('↔', 'A', 'D'), 'hintBox'],
-        [name([3], 'Z'), 'hintPickUp'], [name([2], 'X'), 'hintMark'], [name([0], 'C'), 'hintOptions'], ...(device === 'keyboard' ? [[['V'], 'hintSend']] : []),
+        [name([3], 'Z'), 'hintPickUp'], [name([2], 'X'), 'hintMark'], [name([0], 'C'), 'hintOptions'], ...(device === 'keyboard' ? [[['V'], 'hintSend']] : []), [name([11], 'F'), 'hintSearch'],
       ] as [string[], TextKey][]
-      : [[name([0], 'Enter'), 'hintFilters'], [name([6, 7], 'A', 'D'), 'hintDexGame'], [name([8], 'X'), 'hintFlavor']] as [string[], TextKey][]),
-    [name([1], 'Esc'), 'hintBack'], [name([9], 'F1'), 'hintSettings'],
+      : [[name([0], 'Enter'), 'dexSheet'], [name([2], 'X'), 'dexShiny'], [name([3], 'R'), 'hintFilters'], [name([6, 7], 'A', 'D'), 'hintDexGame'], [name([8], 'G'), 'hintFlavor']] as [string[], TextKey][]),
+    ...(view === 'bank' ? [[name([1], 'Esc'), 'cancel']] as [string[], TextKey][] : []), [name([9], 'F1'), 'hintSettings'],
   ];
   return [
     [['←', '→'], 'hintRelease'], ...(versions ? [[['↑', '↓'], 'hintVersion']] as [string[], TextKey][] : []), [name([0], 'Enter'), 'hintPlay'], [name([4, 5], 'Q', 'E'), 'hintBank'],
@@ -101,7 +101,7 @@ export function LibraryScreen({
   return (
     <main className={`library ${reducedMotion ? 'no-motion' : ''}`} data-testid="library" data-view={view} {...themed(theme)}>
       {view === 'map'
-        ? <MapPanel ref={panelRef} settings={settings} cards={cards} selection={selection} place={place} onPlace={setPlace} onOpenGame={onOpenGame} onBack={() => onViewChange('games')} />
+        ? <MapPanel ref={panelRef} settings={settings} cards={cards} selection={selection} place={place} onPlace={setPlace} onOpenGame={onOpenGame} />
         : <><Scenery group={group} game={game} index={gameIndex} /><div className="library-overlay" /></>}
 
       <nav className="view-tabs" aria-label={t('hintView')}>
@@ -109,9 +109,9 @@ export function LibraryScreen({
       </nav>
 
       {view === 'map' ? <div className="map-space" /> : view === 'bank' ? (
-        <BankPanel ref={panelRef} device={device} onHints={setEditorHints} settings={settings} cards={cards} gameId={game.id} onBack={() => onViewChange('games')} onSavesChanged={onSavesChanged} />
+        <BankPanel ref={panelRef} device={device} onHints={setEditorHints} settings={settings} cards={cards} gameId={game.id} onSavesChanged={onSavesChanged} />
       ) : view === 'dex' ? (
-        <DexPanel ref={panelRef} settings={settings} device={device} cards={cards} onBack={() => onViewChange('games')} />
+        <DexPanel ref={panelRef} settings={settings} device={device} cards={cards} />
       ) : (
         <section className="library-body">
           <div>

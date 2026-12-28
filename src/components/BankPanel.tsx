@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type Ref } from 'react';
-import { LAUNCHER_BOXES, type MoveRequest, type MoveWarning, type PokemonBox, type PokemonInfo, type SavedBoxes, type TrainerCard } from '../domain/bridge';
+import { LAUNCHER_BOXES, type BoxesRequest, type BoxOrder, type MoveRequest, type MoveWarning, type PokemonBox, type PokemonInfo, type SavedBoxes, type TrainerCard } from '../domain/bridge';
 import { COLUMNS, isLong, occupiedBetween, otherSide, pageStep, PARTY, PARTY_SIZE, shownSize, stepCursor, type Cursor, type Side } from '../domain/bank';
 import { reveal } from '../domain/scroll';
 import { catalog, wrap } from '../domain/catalog';
@@ -7,6 +7,11 @@ import { moveWarning, saveMessage } from '../domain/saveMessages';
 import { useI18n } from '../domain/i18n';
 import type { Command, Device } from '../domain/input';
 import { cheatsAllowed, type AppSettings } from '../domain/settings';
+import { found, searching, type SearchTerms } from '../domain/bankSearch';
+import { Amount } from './Amount';
+import { Ask, type AskHandle } from './Ask';
+import { BankSearch } from './BankSearch';
+import { NameEntry } from './NameEntry';
 import { PokemonIcon } from './PokemonIcon';
 import { MonColumn } from './MonSheet';
 import { MonEditor, type EditorHandle, type EditTarget } from './MonEditor';
@@ -14,7 +19,7 @@ import type { Hint } from './ui';
 import { useFollow } from './useList';
 import { themed } from '../domain/theme';
 
-export interface PanelHandle { command: (command: Command) => void; /** O editor está aberto, e todos os comandos são dele. */ editing?: () => boolean }
+export interface PanelHandle { command: (command: Command) => void; /** O editor ou uma pergunta está aberto, e todos os comandos são dele. */ editing?: () => boolean }
 
 interface BankProps {
   ref: Ref<PanelHandle>;
@@ -25,7 +30,6 @@ interface BankProps {
   device: Device;
   /** Legenda do editor; null volta à do Bank. */
   onHints: (hints: Hint[] | null) => void;
-  onBack: () => void;
   onSavesChanged: () => void;
 }
 
@@ -35,10 +39,14 @@ const FLIP_MS = 650; // segurando em cima de uma seta, a caixa vira
 interface Panel { gameId: string; box: number }
 interface Entry { box: number; pokemon: PokemonInfo }
 /** Um ou mais Pokémon de um mesmo lugar: os selecionados ou os que estão na mão. */
-interface Group { gameId: string; entries: Entry[] }
+interface Group { gameId: string; entries: Entry[]; /** Trapaça: vai uma cópia, e o original fica. */ copy?: boolean }
 interface Target { gameId: string; box: number; index: number }
 interface Question { yes: boolean; from: Group; to: Target; adapted: boolean; warnings: MoveWarning[] }
 interface MenuItem { id: string; label: string; run: () => void }
+/** Janelas por cima do Bank. */
+type Dialog = { type: 'ask'; question: string; note: string; yes: string; run: () => void } | { type: 'name'; gameId: string; box: number; value: string }
+  | { type: 'money'; gameId: string } | { type: 'search' };
+const ORDERS: BoxOrder[] = ['number', 'name', 'met'];
 interface Menu { title: string; items: MenuItem[]; index: number; anchor: string }
 
 const games = catalog.flatMap(group => group.games);
@@ -49,7 +57,7 @@ const holds = (group: Group | null, gameId: string, box: number, index: number) 
 const under = (x: number, y: number, attribute: string) => document.elementFromPoint(x, y)?.closest<HTMLElement>(`[data-${attribute}]`)?.dataset[attribute];
 const parseSlot = (id: string): Cursor => { const [side, row, index] = id.split(':'); return { side: Number(side) as Side, row: row as Cursor['row'], index: Number(index) }; };
 
-export function BankPanel({ ref, settings, cards, gameId, device, onHints, onBack, onSavesChanged }: BankProps) {
+export function BankPanel({ ref, settings, cards, gameId, device, onHints, onSavesChanged }: BankProps) {
   const { t } = useI18n();
   const available = games.filter(game => cards?.[game.id]).map(game => game.id);
   const places = [LAUNCHER_BOXES, ...available];
@@ -77,6 +85,11 @@ export function BankPanel({ ref, settings, cards, gameId, device, onHints, onBac
   const [editing, setEditing] = useState<{ side: Side; slot: string; target: EditTarget } | null>(null);
   const [draft, setDraft] = useState<PokemonInfo | null>(null);
   const editor = useRef<EditorHandle>(null);
+  const [dialog, setDialog] = useState<Dialog | null>(null);
+  const front = useRef<AskHandle>(null);
+  /** Procura em uso: quem não combina fica apagado. */
+  const [terms, setTerms] = useState<SearchTerms>({});
+  const looking = searching(terms);
   useEffect(() => { if (!editing) onHints(null); }, [editing, onHints]);
   const { paths, language } = settings;
 
@@ -154,12 +167,12 @@ export function BankPanel({ ref, settings, cards, gameId, device, onHints, onBac
     };
   }, []);
 
-  if (!cards || (panels === null && available.length > 0)) return <section className="bank" data-testid="bank"><p className="bank-empty">{t('bankLoading')}</p><PanelKeys ref={ref} onBack={onBack} /></section>;
-  if (!panels) return <section className="bank" data-testid="bank"><h2>Pokémon Bank</h2><p className="bank-empty">{t('bankNeedsSaves')}</p><PanelKeys ref={ref} onBack={onBack} /></section>;
+  if (!cards || (panels === null && available.length > 0)) return <section className="bank" data-testid="bank"><p className="bank-empty">{t('bankLoading')}</p><PanelKeys ref={ref} /></section>;
+  if (!panels) return <section className="bank" data-testid="bank"><h2>Pokémon Bank</h2><p className="bank-empty">{t('bankNeedsSaves')}</p><PanelKeys ref={ref} /></section>;
 
   const boxOf = (panel: Panel): PokemonBox => {
     const box = saves[panel.gameId]?.boxes[panel.box] ?? { name: '…', size: 30, mons: [] };
-    return panel.gameId === LAUNCHER_BOXES ? { ...box, name: t('launcherBox', { number: String(panel.box + 1) }) } : box;
+    return panel.gameId === LAUNCHER_BOXES && !box.named ? { ...box, name: t('launcherBox', { number: String(panel.box + 1) }) } : box;
   };
   const partyOf = (panel: Panel) => (panel.gameId === LAUNCHER_BOXES ? null : saves[panel.gameId]?.party ?? []);
   const view = panels.map(boxOf) as [PokemonBox, PokemonBox];
@@ -177,6 +190,8 @@ export function BankPanel({ ref, settings, cards, gameId, device, onHints, onBac
   };
   const chosen = at(cursor);
   const shown = held?.entries[0]?.pokemon ?? chosen?.pokemon;
+  /** O quadro do meio segue as cores do jogo de quem está nele. */
+  const shownIn = editing ? panels[editing.side].gameId : held?.gameId ?? panels[cursor.side].gameId;
   const isSelected = (side: Side, entry: Entry) => holds(selected, panels[side].gameId, entry.box, entry.pokemon.index);
 
   // Editor: só com os cheats permitidos. Nas caixas do launcher, basta um jogo com eles.
@@ -226,12 +241,12 @@ export function BankPanel({ ref, settings, cards, gameId, device, onHints, onBac
     setMenu(null);
     setLanded(null);
     const [only] = from.entries;
-    if (from.entries.length === 1 && from.gameId === to.gameId && only.box === to.box && only.pokemon.index === to.index) return;
+    if (!from.copy && from.entries.length === 1 && from.gameId === to.gameId && only.box === to.box && only.pokemon.index === to.index) return;
     setBusy(true);
     setStatus('');
     try {
       const request: MoveRequest = {
-        paths, language, confirmed, to,
+        paths, language, confirmed, to, copy: from.copy,
         from: { gameId: from.gameId, slots: from.entries.map(({ box, pokemon }) => ({ box, index: pokemon.index, species: pokemon.species })) },
       };
       const result = await bridge.movePokemon(request);
@@ -249,7 +264,7 @@ export function BankPanel({ ref, settings, cards, gameId, device, onHints, onBac
       }
       const pokemon = only.pokemon.nickname;
       const place = first?.box === PARTY ? `${t('party')} · ${placeName(to.gameId)}` : placeName(to.gameId);
-      setStatus(result.swapped ? t('bankSwapped', { pokemon, other: result.swapped })
+      setStatus(from.copy ? from.entries.length > 1 ? t('copiedMany', { count: String(from.entries.length), game: place }) : t('copied', { pokemon, game: place }) : result.swapped ? t('bankSwapped', { pokemon, other: result.swapped })
         : from.entries.length > 1 ? t('bankMovedMany', { count: String(from.entries.length), game: place }) : t('bankMoved', { pokemon, game: place }));
     } catch {
       setStatus(t('save_UNEXPECTED'));
@@ -258,15 +273,70 @@ export function BankPanel({ ref, settings, cards, gameId, device, onHints, onBac
     }
   };
 
+  /** Nome, ordem, soltar e dinheiro: tudo no próprio arquivo do jogo. */
+  type Wanted = BoxesRequest extends infer Request ? Request extends BoxesRequest ? Omit<Request, 'paths' | 'language'> : never : never;
+  const change = async (wanted: Wanted, done: string) => {
+    const bridge = window.launcher;
+    if (busy || !bridge) return;
+    setMenu(null);
+    setDialog(null);
+    setLanded(null);
+    setBusy(true);
+    setStatus('');
+    try {
+      const result = await bridge.editBoxes({ paths, language, ...wanted } as BoxesRequest);
+      if (!result?.ok) { setStatus(saveMessage(result, t)); return; }
+      changed.current = true;
+      turned.current = [0, 0];
+      if (wanted.kind !== 'rename') setSelected(null); // as casas mudaram
+      if (result.boxes) setSaves(current => ({ ...current, ...result.boxes }));
+      setStatus(done);
+    } catch {
+      setStatus(t('save_UNEXPECTED'));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const search = (wanted: SearchTerms) => {
+    setDialog(null);
+    setTerms(wanted);
+    setStatus('');
+    if (!searching(wanted)) return;
+    // Mostra a primeira caixa com alguém, começando pelo lado em uso.
+    for (const side of [cursor.side, otherSide(cursor.side)]) {
+      const boxes = saves[panels[side].gameId]?.boxes ?? [];
+      const order = boxes.map((_box, index) => (panels[side].box + index) % boxes.length);
+      const box = order.find(index => boxes[index].mons.some(mon => found(mon, wanted)));
+      if (box === undefined) continue;
+      if (box !== panels[side].box) setPanel(side, { box });
+      setCursor({ side, row: 'grid', index: Math.min(...boxes[box].mons.filter(mon => found(mon, wanted)).map(mon => mon.index)) });
+      return;
+    }
+  };
+  /** Onde estão os que combinam, para a linha de baixo. */
+  const results = () => {
+    const list = panels.flatMap(({ gameId: owner }) => {
+      const data = saves[owner];
+      const inBoxes = (data?.boxes ?? []).map((box, index) => ({ number: index + 1, count: box.mons.filter(mon => found(mon, terms)).length })).filter(({ count }) => count > 0);
+      const inParty = data?.party?.filter(mon => found(mon, terms)).length ?? 0;
+      return [
+        inBoxes.length > 0 && t('searchFound', { count: inBoxes.reduce((sum, { count }) => sum + count, 0), game: placeName(owner), boxes: inBoxes.map(({ number }) => number).join(', ') }),
+        inParty > 0 && t('searchFoundParty', { count: inParty, game: placeName(owner) }),
+      ].filter(Boolean);
+    });
+    return `${list.length > 0 ? `${list.join(' · ')}.` : t('searchFoundNone')} ${t('searchLeave')}`;
+  };
+
   const groupAt = (point: Cursor): Group | null => {
     const entry = at(point);
     if (!entry) return null;
     return isSelected(point.side, entry) && selected ? selected : { gameId: panels[point.side].gameId, entries: [entry] };
   };
-  const pickUp = (point: Cursor) => {
+  const pickUp = (point: Cursor, copy = false) => {
     const group = groupAt(point);
     if (!group || busy) return false;
-    setHeld(group);
+    setHeld(copy ? { ...group, copy } : group);
     setMenu(null);
     setStatus('');
     return true;
@@ -279,7 +349,7 @@ export function BankPanel({ ref, settings, cards, gameId, device, onHints, onBac
     void move(group, { gameId: target, box: point.row === 'party' ? PARTY : box, index: slot ? point.index : -1 });
   };
   drag.current = {
-    start: pickUp,
+    start: point => pickUp(point),
     drop: point => drop(point),
     flip: key => { const [side, step] = key.split(':').map(Number); changeBox(side as Side, step); },
     cancel: () => setHeld(null),
@@ -309,12 +379,32 @@ export function BankPanel({ ref, settings, cards, gameId, device, onHints, onBac
     const other = panels[otherSide(point.side)];
     const clear: MenuItem = { id: 'clear', label: t('bankClear'), run: close(() => setSelected(null)) };
     const cancel: MenuItem = { id: 'cancel', label: t('cancel'), run: close(() => {}) };
-    if (point.row === 'box') {
+    const entry = at(point);
+    // Numa casa vazia, no nome da caixa ou no do jogo: as opções da caixa.
+    if (point.row === 'box' || point.row === 'game' || !entry) {
+      const { gameId: owner, box } = panels[point.side];
+      const data = saves[owner];
+      const long = isLong(view[point.side]);
+      const many = data ? data.boxes.some(({ mons }) => mons.length > 0) : false;
+      const sort = (by: BoxOrder, which: number) => change({ gameId: owner, kind: 'sort', box: which, by }, t('sorted'));
+      const ask = (by: BoxOrder) => setDialog({ type: 'ask', question: t('sortAsk', { game: placeName(owner) }), note: t('sortAskNote'), yes: t('sortGo'), run: () => void sort(by, -1) });
+      const dated = data?.boxes.some(({ mons }) => mons.some(mon => mon.sheet?.metDate)) === true;
+      const sorting = () => setMenu({ title: t('boxSortHow'), index: 0, anchor, items: [
+        ...ORDERS.filter(by => by !== 'met' || dated).map(by => ({ id: by, label: t(`sort_${by}`), run: long ? close(() => ask(by)) : () => setMenu({ title: `${t('boxSortHow')}: ${t(`sort_${by}`)}`, index: 0, anchor, items: [
+          { id: 'one', label: t('sortOne'), run: () => void sort(by, box) }, { id: 'every', label: t('sortAll'), run: close(() => ask(by)) }, cancel,
+        ] }) })), cancel,
+      ] });
       const all: MenuItem = { id: 'all', label: t('bankSelectBox'), run: close(() => selectRange(point.side, 0, view[point.side].size)) };
-      setMenu({ title: view[point.side].name, index: 0, anchor, items: [...(view[point.side].mons.length > 0 && view[point.side].mons.length <= MOST_AT_ONCE ? [all] : []), ...(selected ? [clear] : []), cancel] });
+      setMenu({ title: view[point.side].name, index: 0, anchor, items: [
+        ...(view[point.side].mons.length > 0 && view[point.side].mons.length <= MOST_AT_ONCE ? [all] : []),
+        { id: 'search', label: t('searchMenu'), run: close(() => setDialog({ type: 'search' })) },
+        ...(many ? [{ id: 'sort', label: t('boxSort'), run: sorting }] : []),
+        ...(data?.nameMax ? [{ id: 'rename', label: t('boxRename'), run: close(() => setDialog({ type: 'name', gameId: owner, box, value: owner === LAUNCHER_BOXES && !data.boxes[box]?.named ? '' : view[point.side].name })) }] : []),
+        ...(data?.maxMoney && owner !== LAUNCHER_BOXES && cheatsAllowed(settings, owner) ? [{ id: 'money', label: `${t('money')}: ₽ ${(data.money ?? 0).toLocaleString(language)}`, run: close(() => setDialog({ type: 'money', gameId: owner })) }] : []),
+        ...(selected ? [clear] : []), cancel,
+      ] });
       return;
     }
-    const entry = at(point);
     const group = groupAt(point);
     if (!entry || !group) return;
     const many = group.entries.length > 1;
@@ -331,6 +421,15 @@ export function BankPanel({ ref, settings, cards, gameId, device, onHints, onBac
     if (!many && canEdit(owner) && !entry.pokemon.egg) items.push({ id: 'edit', label: t('edit'), run: () => edit(point) });
     items.push({ id: 'select', label: t(isSelected(point.side, entry) ? 'bankUnselect' : 'bankSelect'), run: close(() => toggle(point)) });
     if (selected) items.push(clear);
+    if (canEdit(owner)) items.push({ id: 'copy', label: t(many ? 'copyMons' : 'copyMon'), run: () => { pickUp(point, true); } });
+    items.push({
+      id: 'release', label: t('letGo'),
+      run: close(() => {
+        const pokemon = many ? t('bankCount', { count: String(group.entries.length) }) : entry.pokemon.nickname;
+        const slots = group.entries.map(({ box, pokemon }) => ({ box, index: pokemon.index, species: pokemon.species }));
+        setDialog({ type: 'ask', question: t('releaseAsk', { pokemon }), note: t('releaseNote'), yes: t('letGo'), run: () => void change({ gameId: owner, kind: 'release', slots }, t('released', { pokemon })) });
+      }),
+    });
     items.push(cancel);
     setMenu({ title: many ? t('bankCount', { count: String(group.entries.length) }) : entry.pokemon.nickname, items, index: 0, anchor });
   };
@@ -338,6 +437,7 @@ export function BankPanel({ ref, settings, cards, gameId, device, onHints, onBac
   const command = (value: Command) => {
     if (busy) return;
     if (editing) { editor.current?.command(value); return; }
+    if (dialog) { front.current?.command(value); return; }
     if (asking) {
       if (value === 'back') setAsking(null);
       else if (value === 'left' || value === 'right') setAsking({ ...asking, yes: !asking.yes });
@@ -351,19 +451,20 @@ export function BankPanel({ ref, settings, cards, gameId, device, onHints, onBac
       return;
     }
     const slot = cursor.row === 'grid' || cursor.row === 'party';
-    if (!held && (value === 'confirm' || value === 'options') && canCreate(cursor)) { edit(cursor); return; }
-    if (!held && !at(cursor) && (value === 'restart' || value === 'select' || ((value === 'confirm' || value === 'options') && slot))) { setStatus(t('bankChooseFirst')); return; }
+    if (value === 'search') { if (!held) setDialog({ type: 'search' }); return; }
+    if (!held && value === 'confirm' && canCreate(cursor)) { edit(cursor); return; }
+    if (!held && !at(cursor) && value === 'select') { setStatus(t('bankChooseFirst')); return; }
     switch (value) {
       case 'back':
         if (held) setHeld(null);
         else if (selected) setSelected(null);
-        else onBack();
+        else if (looking) setTerms({});
         return;
       case 'boxPrevious': case 'boxNext': changeBox(cursor.side, value === 'boxNext' ? 1 : -1); return;
       case 'previousGame': case 'nextGame': changeGame(cursor.side, value === 'nextGame' ? 1 : -1); return;
       case 'options':
         if (held) drop(cursor);
-        else if (slot || cursor.row === 'box') openMenu(cursor);
+        else openMenu(cursor);
         return;
       case 'send': {
         const group = held ?? groupAt(cursor) ?? selected;
@@ -377,7 +478,7 @@ export function BankPanel({ ref, settings, cards, gameId, device, onHints, onBac
         else if (cursor.row === 'game') setCursor({ side: otherSide(cursor.side), row: 'game', index: 0 });
         else openMenu(cursor);
         return;
-      case 'restart': if (held) drop(cursor); else if (slot) pickUp(cursor); return;
+      case 'restart': if (held) drop(cursor); else if (at(cursor)) pickUp(cursor); else openMenu(cursor); return;
       case 'select': if (!held && slot) toggle(cursor); return;
       case 'left': case 'right': case 'up': case 'down':
         setStatus('');
@@ -403,8 +504,9 @@ export function BankPanel({ ref, settings, cards, gameId, device, onHints, onBac
     else if (event.ctrlKey || event.metaKey) toggle(point);
     // Já marcando: clicar em outro do mesmo lugar marca também; clicar num marcado abre as opções do grupo.
     else if (!event.menu && entry && selected?.gameId === panels[point.side].gameId && !isSelected(point.side, entry)) toggle(point);
-    else if (canCreate(point)) edit(point);
-    else openMenu(point);
+    else if (!event.menu && canCreate(point)) edit(point);
+    // Numa casa vazia, só o botão direito abre as opções da caixa.
+    else if (event.menu || entry) openMenu(point);
   };
 
   const cell = (point: Cursor, saved: PokemonInfo | undefined) => {
@@ -414,7 +516,8 @@ export function BankPanel({ ref, settings, cards, gameId, device, onHints, onBac
     const { gameId: owner } = panels[point.side];
     const box = point.row === 'party' ? PARTY : panels[point.side].box;
     const arrived = landed?.gameId === owner && landed.slots.includes(`${box}:${point.index}`);
-    const lifted = holds(held, owner, box, point.index);
+    const lifted = !held?.copy && holds(held, owner, box, point.index);
+    const match = looking && !editing && pokemon ? found(pokemon, terms) : null;
     const marked = pokemon && isSelected(point.side, { box, pokemon });
     return (
       <button
@@ -422,11 +525,11 @@ export function BankPanel({ ref, settings, cards, gameId, device, onHints, onBac
         type="button"
         tabIndex={-1}
         data-slot={slotId(point)}
-        className={`slot ${active ? 'is-active' : ''} ${marked ? 'is-selected' : ''} ${lifted ? 'is-lifted' : ''} ${arrived ? 'is-landed' : ''} ${vacant ? 'is-vacant' : ''}`}
+        className={`slot ${active ? 'is-active' : ''} ${marked ? 'is-selected' : ''} ${lifted ? 'is-lifted' : ''} ${arrived ? 'is-landed' : ''} ${vacant ? 'is-vacant' : ''} ${match === null ? '' : match ? 'is-found' : 'is-faded'}`}
         aria-pressed={marked}
         aria-label={pokemon ? `${pokemon.name} ${pokemon.level}` : t('emptySlot')}
         onPointerDown={(event: ReactPointerEvent) => {
-          if (event.button !== 0 || !pokemon || held || busy || menu || editing) return;
+          if (event.button !== 0 || !pokemon || held || busy || menu || editing || dialog) return;
           press.current = { x: event.clientX, y: event.clientY, from: point, dragging: false };
         }}
         onDragStart={event => event.preventDefault()}
@@ -480,16 +583,16 @@ export function BankPanel({ ref, settings, cards, gameId, device, onHints, onBac
   };
 
   const askedName = asking && (asking.from.entries.length > 1 ? t('bankCount', { count: String(asking.from.entries.length) }) : asking.from.entries[0].pokemon.nickname);
-  const question = asking && t('bankAsk', { pokemon: askedName ?? '', game: placeName(asking.to.gameId) });
+  const question = asking && t(asking.from.copy ? 'copyAsk' : 'bankAsk', { pokemon: askedName ?? '', game: placeName(asking.to.gameId) });
   const carried = held && (held.entries.length > 1 ? t('bankCount', { count: String(held.entries.length) }) : held.entries[0].pokemon.nickname);
 
   return (
     // O clique não deixa o foco do navegador no botão: sobraria uma segunda moldura ao passar para o teclado.
     <section ref={root} className={`bank ${held ? 'is-holding' : ''}`} data-testid="bank" aria-label={t('bankTitle')} onMouseDown={event => event.preventDefault()}>
-      <PanelKeys ref={ref} onCommand={command} editing={editing !== null} />
+      <PanelKeys ref={ref} onCommand={command} editing={editing !== null || dialog !== null} />
       <div className="bank-sides" data-editing={editing ? editing.side : undefined}>
         {side(0)}
-        <aside className="panel bank-mon" data-testid="bank-mon" {...(editing ? themed(panels[editing.side].gameId) : {})}>
+        <aside className="panel bank-mon" data-testid="bank-mon" {...themed(shownIn)}>
           {editing ? (
             <MonEditor
               ref={editor} key={`${editing.target.gameId} ${editing.slot}`} target={editing.target} device={device} place={placeName(editing.target.gameId)}
@@ -512,8 +615,8 @@ export function BankPanel({ ref, settings, cards, gameId, device, onHints, onBac
         {side(1)}
       </div>
       <p className="notice bank-status" role="status">
-        {busy ? t('bankMoving') : status || (carried ? t('bankHolding', { pokemon: carried })
-          : selected ? t('bankSelected', { count: String(selected.entries.length) }) : t(cheating.length > 0 ? 'editorOn' : 'bankSafe'))}
+        {busy ? t('bankMoving') : status || (carried ? t(held?.copy ? 'copyHolding' : 'bankHolding', { pokemon: carried })
+          : selected ? t('bankSelected', { count: String(selected.entries.length) }) : looking ? results() : t(cheating.length > 0 ? 'editorOn' : 'bankSafe'))}
       </p>
       {menu && <BankMenu menu={menu} onClose={() => setMenu(null)} onHover={index => setMenu({ ...menu, index })} />}
       {held && (pointer ? <div className="bank-ghost" style={{ left: pointer.x, top: pointer.y }}><Hand group={held} /></div> : <Carried group={held} slot={slotId(cursor)} />)}
@@ -528,11 +631,21 @@ export function BankPanel({ ref, settings, cards, gameId, device, onHints, onBac
             )}
             <p className="bank-note">{t('bankStates')}</p>
             <p className="bank-answers">
-              <button type="button" tabIndex={-1} className={asking.yes ? 'is-active' : ''} onClick={() => void move(asking.from, asking.to, true)}>{t('bankMove')}</button>
+              <button type="button" tabIndex={-1} className={asking.yes ? 'is-active' : ''} onClick={() => void move(asking.from, asking.to, true)}>{t(asking.from.copy ? 'copyMon' : 'bankMove')}</button>
               <button type="button" tabIndex={-1} className={asking.yes ? '' : 'is-active'} onClick={() => setAsking(null)}>{t('cancel')}</button>
             </p>
           </div>
         </div>
+      )}
+      {dialog?.type === 'ask' && <Ask ref={front} question={dialog.question} note={dialog.note} yes={dialog.yes} onYes={() => { setDialog(null); dialog.run(); }} onNo={() => setDialog(null)} />}
+      {dialog?.type === 'search' && <BankSearch ref={front} device={device} terms={terms} onDone={search} onBack={() => setDialog(null)} mons={panels.flatMap(({ gameId: owner }) => [...(saves[owner]?.party ?? []), ...(saves[owner]?.boxes ?? []).flatMap(box => box.mons)])} />}
+      {dialog?.type === 'name' && (
+        <NameEntry ref={front} device={device} title={t('boxRename')} value={dialog.value} max={saves[dialog.gameId]?.nameMax ?? 8} optional={dialog.gameId === LAUNCHER_BOXES} empty={t('boxNoName')} onBack={() => setDialog(null)}
+          onDone={name => void change({ gameId: dialog.gameId, kind: 'rename', box: dialog.box, name }, name ? t('boxRenamed', { name }) : t('boxNumbered'))} />
+      )}
+      {dialog?.type === 'money' && (
+        <Amount ref={front} device={device} near={`[data-slot="${slotId(cursor)}"]`} title={`${t('money')} · ${placeName(dialog.gameId)}`} value={saves[dialog.gameId]?.money ?? 0} max={saves[dialog.gameId]?.maxMoney ?? 0} onBack={() => setDialog(null)}
+          onDone={money => void change({ gameId: dialog.gameId, kind: 'money', money }, t('moneyChanged', { game: placeName(dialog.gameId), money: money.toLocaleString(language) }))} />
       )}
     </section>
   );
@@ -543,7 +656,7 @@ function Hand({ group }: { group: Group }) {
   return (
     <span className="bank-hand">
       <PokemonIcon pokemon={group.entries[0].pokemon} />
-      {group.entries.length > 1 && <b>{group.entries.length}</b>}
+      {(group.entries.length > 1 || group.copy) && <b>{group.copy && '+'}{group.entries.length > 1 && group.entries.length}</b>}
     </span>
   );
 }
@@ -590,7 +703,7 @@ function BankMenu({ menu, onClose, onHover }: { menu: Menu; onClose: () => void;
 }
 
 /** Liga os comandos de teclado e controle à tela em exibição. */
-function PanelKeys({ ref, onCommand, onBack, editing = false }: { ref: Ref<PanelHandle>; onCommand?: (command: Command) => void; onBack?: () => void; editing?: boolean }) {
-  useImperativeHandle(ref, () => ({ editing: () => editing, command: value => (onCommand ? onCommand(value) : value === 'back' && onBack?.()) }));
+function PanelKeys({ ref, onCommand, editing = false }: { ref: Ref<PanelHandle>; onCommand?: (command: Command) => void; editing?: boolean }) {
+  useImperativeHandle(ref, () => ({ editing: () => editing, command: value => onCommand?.(value) }));
   return null;
 }

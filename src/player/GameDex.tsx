@@ -22,8 +22,8 @@ export function GameDex({ ref, gameId, dex, guide, device, onBack }: {
   const [entries, setEntries] = useState<DexEntry[] | null>(null);
   const [species, setSpecies] = useState(0);
   useEffect(() => { void guide().then(next => setEntries(next ?? [])); }, [guide]);
-  const list = useMemo(() => (entries ?? []).map(({ species, name, types, stats }) => ({
-    species, name, types, stats, state: dex.caught.has(species) ? 'caught' as const : dex.seen.has(species) ? 'seen' as const : 'none' as const,
+  const list = useMemo(() => (entries ?? []).map(({ species, name, types, stats, forms }) => ({
+    species, name, types, stats, forms: forms ?? undefined, state: dex.caught.has(species) ? 'caught' as const : dex.seen.has(species) ? 'seen' as const : 'none' as const,
   })), [entries, dex]);
   const generation = catalog.find(group => group.games.some(game => game.id === gameId))?.generation;
   const flavorsFrom = useMemo(() => [gameId], [gameId]);
@@ -42,7 +42,7 @@ export function GameDex({ ref, gameId, dex, guide, device, onBack }: {
         </div>
       )}
     </DexView>
-      <HintBar device={device} hints={[{ keys: keyNames(device, [0], ['Enter']), label: t('hintFilters') }, { keys: keyNames(device, [8], ['X']), label: t('hintFlavor') }, { keys: keyNames(device, [1], ['Esc']), label: t('back'), onClick: onBack }]} />
+      <HintBar device={device} hints={[{ keys: keyNames(device, [0], ['Enter']), label: t('dexSheet') }, { keys: keyNames(device, [2], ['X']), label: t('dexShiny') }, { keys: keyNames(device, [3], ['R']), label: t('hintFilters') }, { keys: keyNames(device, [8], ['G']), label: t('hintFlavor') }, { keys: keyNames(device, [1], ['Esc']), label: t('back'), onClick: onBack }]} />
     </section>
   );
 }

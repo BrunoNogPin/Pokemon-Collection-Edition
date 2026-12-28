@@ -3,13 +3,15 @@ import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, u
 import type { EngineInfo, TrainerCard } from '../domain/bridge';
 import { catalog } from '../domain/catalog';
 import { CHEAT_GUIDE, cheatsIn, cheatText } from '../domain/cheatGuide';
-import { cheatsAllowed, EMULATOR_SLOTS, nextCheats, nextScale, type AppSettings, type Language } from '../domain/settings';
+import { cheatsAllowed, EMULATOR_SLOTS, isDiscordId, nextCheats, nextScale, type AppSettings, type Language } from '../domain/settings';
 import { tabStep, type Command, type Device } from '../domain/input';
 import { music } from '../domain/audio';
 import { saveMessage } from '../domain/saveMessages';
 import { LANGUAGES, isTextKey, useI18n } from '../domain/i18n';
 import { gameArt } from '../domain/art';
+import type { AskHandle } from './Ask';
 import { CreditsList } from './CreditsScreen';
+import { NameEntry } from './NameEntry';
 import { MenuList, moveIndex, SectionCards, type MenuItem, type Section } from './MenuView';
 import { HintBar, keyNames, Panel, type Hint } from './ui';
 
@@ -47,6 +49,8 @@ export function SettingsScreen({ ref, settings, cards, device, onChange, onClose
   const [tracks, setTracks] = useState(0);
   const [installing, setInstalling] = useState('');
   const [status, setStatus] = useState('');
+  const [typing, setTyping] = useState(false);
+  const entry = useRef<AskHandle>(null);
 
   const set = (patch: Partial<AppSettings>) => onChange({ ...settings, ...patch });
   const setPaths = (patch: Partial<AppSettings['paths']>) => set({ paths: { ...settings.paths, ...patch } });
@@ -182,7 +186,9 @@ export function SettingsScreen({ ref, settings, cards, device, onChange, onClose
       { id: 'look', label: t('look'), value: `${lookName(settings.look)} ›`, confirm: () => open('look', settings.look) },
       { id: 'ui-scale', label: t('uiScale'), value: `${settings.uiSize}%`, change: step => onChange({ ...settings, uiSize: nextScale(settings.uiSize, step) }) },
       { id: 'pad-layout', label: t('padLayout'), value: t(settings.padLayout === 'nintendo' ? 'padNintendo' : 'padStandard'), change: () => onChange({ ...settings, padLayout: settings.padLayout === 'nintendo' ? 'standard' : 'nintendo' }) },
-      { id: 'mode', label: t('fullscreen'), value: onOff(fullscreen), change: () => setGraphics({ screenMode: fullscreen ? 'windowed' : 'fullscreen' }) },
+      { id: 'discord', group: true, label: t('discord'), value: onOff(settings.discord.on), change: () => { if (settings.discord.id) set({ discord: { ...settings.discord, on: !settings.discord.on } }); else setTyping(true); } },
+      { id: 'discord-code', label: t('discordCode'), value: settings.discord.id || t('discordMissing'), confirm: () => setTyping(true) },
+      { id: 'mode', group: true, label: t('fullscreen'), value: onOff(fullscreen), change: () => setGraphics({ screenMode: fullscreen ? 'windowed' : 'fullscreen' }) },
       {
         id: 'resolution', label: t('resolution'), value: settings.graphics.resolution, disabled: fullscreen,
         change: step => setGraphics({ resolution: RESOLUTIONS[(RESOLUTIONS.indexOf(settings.graphics.resolution) + step + RESOLUTIONS.length) % RESOLUTIONS.length] }),
@@ -248,6 +254,7 @@ export function SettingsScreen({ ref, settings, cards, device, onChange, onClose
 
   useImperativeHandle(ref, () => ({
     command(command) {
+      if (typing) { entry.current?.command(command); return; }
       const at = sections.findIndex(item => item.id === section);
       const step = tabStep(command);
       if (step) { openAt(at + step); return; }
@@ -278,7 +285,7 @@ export function SettingsScreen({ ref, settings, cards, device, onChange, onClose
     cheatGuide: guided && `${cheatText(guided.id, settings.language)}${guided.games.length === games.length ? '' : ` ${t('cheatWhere', { games: titles(guided.games) })}`}`,
     game: t(selected === 'cheats' ? 'cheatsGameNote' : 'gameNote'),
     look: t(tried === 'dynamic' ? 'lookDynamicNote' : tried === 'classic' ? 'lookClassicNote' : 'lookFixedNote', { games: tried === 'dynamic' || tried === 'classic' ? '' : titles(SKINS[tried]) }),
-    screen: page === 'screen' && selected === 'look' ? t('lookNote') : page === 'screen' && selected === 'pad-layout' ? t(settings.padLayout === 'nintendo' ? 'padNintendoNote' : 'padStandardNote') : undefined,
+    screen: page === 'screen' && selected.startsWith('discord') ? t(selected === 'discord' && settings.discord.id ? 'discordNote' : 'discordCodeNote') : page === 'screen' && selected === 'look' ? t('lookNote') : page === 'screen' && selected === 'pad-layout' ? t(settings.padLayout === 'nintendo' ? 'padNintendoNote' : 'padStandardNote') : undefined,
     sound: t('musicNote', { count: tracks }),
     engines: t(bridge ? 'enginesNote' : 'desktopAvailable'),
   };
@@ -308,6 +315,15 @@ export function SettingsScreen({ ref, settings, cards, device, onChange, onClose
         )}
       </div>
       <HintBar hints={hints} device={device} />
+      {typing && (
+        <NameEntry ref={entry} device={device} digits optional={settings.discord.id !== ''} empty={t('discordCodeNone')} title={t('discordCode')} note={t('discordCodeShort')} value={settings.discord.id} max={20} onBack={() => setTyping(false)}
+          onDone={id => {
+            setTyping(false);
+            if (id && !isDiscordId(id)) { setStatus(t('discordCodeWrong')); return; }
+            setStatus('');
+            set({ discord: { on: id !== '', id } });
+          }} />
+      )}
     </section>
   );
 }

@@ -39,7 +39,7 @@ static partial class Reader
             var stored = Boxes(save, boxes);
             return new Card(file, save.Generation, save.Version.ToString(), save.OT, save.DisplayTID.ToString(save.Generation >= 7 ? "D6" : "D5"),
                 $"{save.PlayedHours}:{save.PlayedMinutes:00}", save.Money, Badges(save), save.CaughtCount, save.SeenCount,
-                party, stored.Sum(box => box.Mons.Length), save is SAV7b ? 0 : save.CurrentBox, Champions(save), boxes ? stored : null);
+                party, stored.Sum(box => box.Mons.Length), save is SAV7b ? 0 : save.CurrentBox, Champions(save), boxes ? stored : null, global::Boxes.NameMax(save), save.MaxMoney);
         }
         catch (Exception error)
         {

@@ -4,6 +4,7 @@ const { contextBridge, ipcRenderer } = require('electron');
 contextBridge.exposeInMainWorld('launcher', {
   toggleFullscreen: () => ipcRenderer.invoke('window:toggle-fullscreen'),
   applyWindow: graphics => ipcRenderer.invoke('window:apply', graphics),
+  presence: activity => ipcRenderer.invoke('launcher:presence', activity),
   quit: () => ipcRenderer.invoke('window:quit'),
   onFullscreen: listener => {
     const wrapped = (_event, value) => listener(value);
@@ -19,6 +20,7 @@ contextBridge.exposeInMainWorld('launcher', {
   movePokemon: request => ipcRenderer.invoke('launcher:move-pokemon', request),
   editPokemon: request => ipcRenderer.invoke('launcher:edit-pokemon', request),
   pokemonChoices: request => ipcRenderer.invoke('launcher:pokemon-choices', request),
+  editBoxes: request => ipcRenderer.invoke('launcher:edit-boxes', request),
   keepPokemon: request => ipcRenderer.invoke('launcher:keep-pokemon', request),
   dex: request => ipcRenderer.invoke('launcher:dex', request),
   guide: request => ipcRenderer.invoke('launcher:guide', request),

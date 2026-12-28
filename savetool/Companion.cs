@@ -20,7 +20,7 @@ static class Companion
         }).OfType<Mon>().ToArray();
         var boxes = Reader.Boxes(save, true).Where(box => box.Mons.Length > 0).ToArray();
         ushort[] Species(Func<ushort, bool> has) => Enumerable.Range(1, save.MaxSpeciesID).Select(id => (ushort)id).Where(has).ToArray();
-        return new CompanionView(live, live && place is not null, save.OT, save.Money, Reader.Badges(save), string.IsNullOrWhiteSpace(location) || location.StartsWith('(') ? null : location,
+        return new CompanionView(live, live && place is not null, save.OT, save.Money, save.MaxMoney, Reader.Badges(save), string.IsNullOrWhiteSpace(location) || location.StartsWith('(') ? null : location,
             party, Items.Pouches(save, version, all), boxes, Species(save.GetCaught), Species(save.GetSeen));
     }
 

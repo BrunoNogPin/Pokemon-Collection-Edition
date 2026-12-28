@@ -53,13 +53,3 @@ const GROUPS: Record<string, string> = {
   Encounter: 'origin', Evolution: 'origin', GameOrigin: 'origin', Geography: 'origin', Memory: 'origin', Handler: 'origin', Egg: 'origin', Fateful: 'origin',
 };
 export const problemGroups = (problems: readonly string[]) => [...new Set(problems.map(problem => GROUPS[problem] ?? 'other'))];
-
-// Letras do apelido no controle: para cima e para baixo trocam a da casa escolhida.
-export const LETTERS = [...'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789 -.!?\''];
-/** Troca a letra de uma casa; numa casa nova, começa em A (ou a, depois da primeira). */
-export function turnLetter(text: string, place: number, step: number): string {
-  const letters = [...text];
-  const now = LETTERS.indexOf(letters[place]);
-  letters[place] = now < 0 ? LETTERS[place === 0 ? 0 : 26] : LETTERS[(now + step + LETTERS.length) % LETTERS.length];
-  return letters.join('');
-}

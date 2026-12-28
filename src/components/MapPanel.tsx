@@ -39,11 +39,10 @@ interface MapProps {
   place: MapPlace;
   onPlace: (place: MapPlace) => void;
   onOpenGame: (groupId: string, gameId: string) => void;
-  onBack: () => void;
 }
 
 /** Mapa-múndi: as regiões, o que já foi jogado em cada uma e os lugares famosos. */
-export function MapPanel({ ref, settings, cards, selection, place: { region, zoomed }, onPlace, onOpenGame, onBack }: MapProps) {
+export function MapPanel({ ref, settings, cards, selection, place: { region, zoomed }, onPlace, onOpenGame }: MapProps) {
   const { language, t } = useI18n();
   const [roms, setRoms] = useState<Record<string, string>>({});
   const [spotIndex, setSpotIndex] = useState(-1);
@@ -122,8 +121,8 @@ export function MapPanel({ ref, settings, cards, selection, place: { region, zoo
   useImperativeHandle(ref, () => ({
     command: command => {
       if (command === 'back') {
+        // Sem região aberta, voltar não faz nada: sair do mapa sem querer era fácil demais.
         if (zoomed) go({ region, zoomed: false });
-        else onBack();
       } else if (!zoomed) {
         if (command === 'confirm') go({ region, zoomed: true });
         if (command === 'left' || command === 'right' || command === 'up' || command === 'down') go({ region: travel(region, command), zoomed: false });

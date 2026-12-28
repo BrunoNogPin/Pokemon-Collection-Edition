@@ -2,7 +2,8 @@
 // então ela entra com o nome de uma do Windows que o Unity carrega ao abrir (version.dll), sempre só na pasta do jogo. Nada do
 // que o Unity pede dessa biblioteca é tratado aqui: vai direto ao Windows (unity.def).
 //   - Start, Esc, F1 e o botão Guia abrem o menu do launcher, com o jogo parado. Segurar Start manda o "+" do jogo;
-//   - LAUNCHER_VOLUME=<0 a 100> e a ordem "volume <n>": o som do jogo.
+//   - LAUNCHER_VOLUME=<0 a 100> e a ordem "volume <n>": o som do jogo;
+//   - LAUNCHER_FRAMES=<arquivo>, relido na ordem "reload": resolução e sombras.
 // Sem o canal do launcher (LAUNCHER_PIPE), não faz nada.
 #pragma GCC diagnostic ignored "-Wunused-function" // o que só as outras pontes usam
 #include "common.h"
@@ -127,7 +128,7 @@ static void pause_sound(int value) {
     if (render) render(); // é aqui que o motor de som recebe o pedido
 }
 
-// ---------- Tela cheia ----------
+// ---------- Unity ----------
 /** Função do Unity, pelo nome que ela tem nos programas dele. Só pode ser chamada na linha principal, que é a da janela. */
 static void *unity(const char *name) {
     static void *(*find)(const char *);
@@ -136,9 +137,49 @@ static void *unity(const char *name) {
     return find ? find(name) : NULL;
 }
 
+// ---------- Imagem ----------
+static double scale = 1; // da resolução da tela
+
+/**
+ * Desenha em menos pontos que a tela, e o Unity amplia. Em janela, vale o tamanho dela.
+ * É pedido até para a resolução da própria tela: o Unity guarda a última, e a de uma janela deixaria a tela cheia borrada.
+ */
+static void apply_scale(void) {
+    void (*set)(int, int, int, int) = unity("UnityEngine.Screen::SetResolution");
+    int (*get)(void) = unity("UnityEngine.Screen::get_width");
+    int width = (int)(GetSystemMetrics(SM_CXSCREEN) * scale + 0.5), height = (int)(GetSystemMetrics(SM_CYSCREEN) * scale + 0.5);
+    if (set && (!get || get() != width || covers_screen(game) != 1)) set(width, height, 1, 0);
+}
+
 static void toggle_fullscreen(void) {
-    void (*set)(uint8_t) = unity("UnityEngine.Screen::set_fullScreen(System.Boolean)");
-    if (set) set(covers_screen(game) != 1);
+    void (*size)(int, int, int, int) = unity("UnityEngine.Screen::SetResolution");
+    if (covers_screen(game) != 1) apply_scale();
+    else if (size) size(GetSystemMetrics(SM_CXSCREEN) * 3 / 4, GetSystemMetrics(SM_CYSCREEN) * 3 / 4, 3, 0);
+}
+
+/** Nitidez das sombras, de 0 a 3. Sem valor no arquivo, fica a do jogo. Ele a refaz ao trocar de lugar: é conferida de tempos em tempos. */
+static int shadows = -1;
+static void apply_shadows(void) {
+    int (*get)(void) = unity("UnityEngine.QualitySettings::get_shadowResolution");
+    void (*set)(int) = unity("UnityEngine.QualitySettings::set_shadowResolution");
+    if (shadows >= 0 && get && set && get() != shadows) set(shadows);
+}
+
+static void read_picture(void) {
+    wchar_t file[1000];
+    char line[200];
+    DWORD size = GetEnvironmentVariableW(L"LAUNCHER_FRAMES", file, 1000);
+    FILE *from = size && size < 1000 ? _wfopen(file, L"r") : NULL;
+    scale = 1;
+    while (from && fgets(line, sizeof line, from)) {
+        if (!strncmp(line, "screen_scale=", 13)) scale = atof(line + 13);
+        if (!strncmp(line, "shadow_resolution=", 18)) shadows = atoi(line + 18);
+    }
+    if (from) fclose(from);
+    if (scale < 0.25 || scale > 1) scale = 1;
+    if (shadows > 3) shadows = 3;
+    if (covers_screen(game) == 1) apply_scale();
+    apply_shadows();
 }
 
 // ---------- Menu ----------
@@ -168,6 +209,7 @@ static int command(const char *line) {
     if (!strcmp(line, "resume")) return 1;
     if (!strcmp(line, "menu")) { menu_wanted = 1; menu_after = 0; }
     else if (!strcmp(line, "quit")) { quitting = 1; return 1; }
+    else if (!strcmp(line, "reload")) read_picture();
     else if (sscanf(line, "volume %d", &volume) == 1) apply_volume();
     else if (sscanf(line, "tap %d %d", &scan, &wait) == 2) add_step(scan, 1, wait);
     return 0;
@@ -203,6 +245,10 @@ static void tick(void) {
     if (paused) return;
     if (!revealed && (playing || GetTickCount64() - opened_at > REVEAL_TIMEOUT_MS)) reveal();
     if (!volume_set && playing) apply_volume();
+    static int picture_read;
+    static ULONGLONG checked;
+    if (playing && !picture_read) { picture_read = 1; read_picture(); }
+    if (playing && GetTickCount64() - checked > 1000) { checked = GetTickCount64(); apply_shadows(); }
     while (next_command(line, sizeof line)) command(line);
     if (take_step(&step) && step.scan == SCAN_F11) toggle_fullscreen();
     watch_window();

@@ -3,7 +3,7 @@ using PKHeX.Core;
 static class Dex
 {
     /** Registro do launcher (caixas e capturas de todos os saves) e quem está capturado em cada save. */
-    public static DexView Overview(string[] files, string? bank)
+    public static DexView Overview(string[] files, string? bank, string[] versions)
     {
         var strings = GameInfo.Strings;
         var species = Enumerable.Range(1, strings.Species.Count - 1).Where(id => !string.IsNullOrEmpty(strings.Species[id]))
@@ -22,14 +22,43 @@ static class Dex
         }
         // Quem já foi capturado fica registrado para sempre, mesmo que o save suma.
         var old = OldTypes(species);
-        if (bank is null) return new DexView(species, [], caught, seen, old);
+        var forms = Forms(versions);
+        if (bank is null) return new DexView(species, [], caught, seen, old, forms);
         var content = new Bank(bank);
         if (content.Register(caught.Values.SelectMany(list => list)))
         {
             File.WriteAllBytes(bank + ".tmp", content.Export());
             File.Move(bank + ".tmp", bank, true);
         }
-        return new DexView(species, content.Content.Dex.ToArray(), caught, seen, old);
+        return new DexView(species, content.Content.Dex.ToArray(), caught, seen, old, forms);
+    }
+
+    /** Formas de quem tem mais de uma, do jogo mais novo para o mais antigo: os números são os atuais. */
+    static Dictionary<ushort, DexForm[]> Forms(string[] versions, ushort only = 0)
+    {
+        var strings = GameInfo.Strings;
+        var found = new Dictionary<ushort, List<DexForm>>();
+        for (var game = versions.Length - 1; game >= 0; game--)
+        {
+            if (!Enum.TryParse<GameVersion>(versions[game], out var version) || version.Generation < 2) continue;
+            var personal = GameData.GetPersonal(version);
+            for (var species = Math.Max((ushort)1, only); species <= (only > 0 ? only : ushort.MaxValue) && species <= personal.MaxSpeciesID && species < strings.Species.Count; species++)
+            {
+                if (!personal.IsSpeciesInGame(species) || personal[species].FormCount < 2) continue;
+                // As fantasias de Omega Ruby usam os números dos bonés, e a 4ª geração tinha o tipo ???.
+                if (species == (int)Species.Pikachu && version.Generation == 6 || species == (int)Species.Arceus && version.Generation == 4) continue;
+                var names = FormConverter.GetFormList(species, strings.Types, strings.forms, GameInfo.GenderSymbolASCII, version.Context);
+                for (byte form = 0; form < personal[species].FormCount && form < names.Length; form++)
+                {
+                    if (!personal.IsPresentInGame(species, form)) continue;
+                    var list = found.TryGetValue(species, out var known) ? known : found[species] = [];
+                    if (list.Find(entry => entry.Form == form) is { } same) { same.In.Add(game); continue; }
+                    var info = personal.GetFormEntry(species, form);
+                    list.Add(new DexForm(form, names[form], Types(info, version.Generation), [info.HP, info.ATK, info.DEF, info.SPA, info.SPD, info.SPE], info.Height, info.Weight, [game]));
+                }
+            }
+        }
+        return found.Where(entry => entry.Value.Count > 1).ToDictionary(entry => entry.Key, entry => entry.Value.OrderBy(form => form.Form).ToArray());
     }
 
     static readonly GameVersion[] Newest = [GameVersion.SL, GameVersion.SW, GameVersion.PLA, GameVersion.ZA, GameVersion.US];
@@ -111,7 +140,7 @@ static class Dex
             foreach (var method in tree.Forward.GetForward(other, 0).Span)
                 if (method.Species == species) { from = Step(method, other); break; }
         return new Entry(version.ToString(), species, strings.Species[species], types, types.Select(type => strings.Types[type]).ToArray(),
-            [info.HP, info.ATK, info.DEF, info.SPA, info.SPD, info.SPE], next, from, Places(version, species), moves);
+            [info.HP, info.ATK, info.DEF, info.SPA, info.SPD, info.SPE], next, from, Places(version, species), moves, Forms([version.ToString()], species).GetValueOrDefault(species));
     }
 
     static string? ItemName(int item, EntityContext context)

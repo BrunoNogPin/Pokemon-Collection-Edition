@@ -146,7 +146,7 @@ const isSlot = slot => [slot?.box, slot?.index, slot?.species].every(Number.isIn
 
 /** Move um ou vários Pokémon de um jogo (ou das caixas do launcher) para outro lugar, no mesmo jogo ou em outro. */
 async function movePokemon(root, request) {
-  const { from, to, paths, language, confirmed } = request ?? {};
+  const { from, to, paths, language, confirmed, copy } = request ?? {};
   const source = locate(root, paths, from?.gameId);
   const target = locate(root, paths, to?.gameId);
   const slots = Array.isArray(from?.slots) ? from.slots : [];
@@ -154,7 +154,7 @@ async function movePokemon(root, request) {
   const files = [...new Set([source, target])];
   for (const file of files) archiveOnce(file);
   const result = await runTool({
-    command: 'move', language, confirmed: confirmed === true,
+    command: 'move', language, confirmed: confirmed === true, copy: copy === true,
     from: slots.map(({ box, index, species }) => ({ file: source, box, index, species })), to: { file: target, box: to.box, index: to.index },
   });
   if (!result) return { ok: false, error: 'UNEXPECTED' };
@@ -214,16 +214,39 @@ function updated({ cards, bank }, language, gameOf, launcherFile) {
   return { ...Object.fromEntries((cards ?? []).map(card => [gameOf(card.file), card])), ...(bank ? { [LAUNCHER_BOXES]: bank } : {}) };
 }
 
+const SORTS = ['number', 'name', 'met'];
+/** Cuida das caixas de um jogo ou do launcher: rename, release, sort (box -1: todas) ou money. */
+async function editBoxes(root, request) {
+  const { paths, language, gameId, kind, box, name, by, slots, money } = request ?? {};
+  const file = locate(root, paths, gameId);
+  const bad = { ok: false, error: 'UNEXPECTED' };
+  if (!file || (gameId !== LAUNCHER_BOXES && !fs.existsSync(file))) return bad;
+  const to = { file, box, index: 0 };
+  let wanted;
+  if (kind === 'rename' && Number.isInteger(box) && typeof name === 'string') wanted = { command: 'rename', to, name };
+  else if (kind === 'sort' && Number.isInteger(box) && SORTS.includes(by)) wanted = { command: 'sort', to, kind: by };
+  else if (kind === 'release' && Array.isArray(slots) && slots.length > 0 && slots.every(isSlot)) wanted = { command: 'release', from: slots.map(slot => ({ file, box: slot.box, index: slot.index, species: slot.species })) };
+  else if (kind === 'money' && gameId !== LAUNCHER_BOXES && Number.isInteger(money) && money >= 0) wanted = { command: 'give', files: [file], game: gameId, items: [{ type: 'Money', id: 1, count: money }] };
+  else return bad;
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  archiveOnce(file);
+  const result = await runTool({ language, ...wanted });
+  if (!result?.ok) return result ?? bad;
+  settle([file]);
+  if (kind === 'money') { const card = await readBoxes(root, request, file); return card ? { ok: true, boxes: { [gameId]: card } } : bad; }
+  return { ok: true, boxes: updated(result, language, () => gameId, file) };
+}
+
 /** Registro do launcher e capturas de cada save, por gameId. */
 async function readDex(root, request) {
   const roms = availableRoms(root, request?.paths);
   const games = gameIds.map(id => [id, locate(root, request?.paths, id, roms)]).filter(([, file]) => fs.existsSync(file));
   const bank = bankFile(root, request?.paths);
   fs.mkdirSync(path.dirname(bank), { recursive: true });
-  const dex = await runTool({ command: 'dex', language: request?.language, files: games.map(([, file]) => file), bank });
+  const dex = await runTool({ command: 'dex', language: request?.language, files: games.map(([, file]) => file), bank, versions: gameIds.map(id => GUIDE_VERSION[id] ?? '') });
   if (!dex?.ok) return null;
   const perGame = lists => Object.fromEntries(games.map(([id, file]) => [id, lists[file] ?? []]));
-  return { species: dex.species, registered: dex.registered, oldTypes: dex.oldTypes, caught: perGame(dex.caught), seen: perGame(dex.seen) };
+  return { species: dex.species, registered: dex.registered, oldTypes: dex.oldTypes, forms: Object.fromEntries(Object.entries(dex.forms).map(([id, forms]) => [id, forms.map(({ in: where, ...form }) => ({ ...form, games: where.map(index => gameIds[index]) }))])), caught: perGame(dex.caught), seen: perGame(dex.seen) };
 }
 
 // Nome de cada jogo na PKHeX.
@@ -262,7 +285,7 @@ async function readCompanion(root, { gameId, language, file, rom, memory, all })
   return result?.ok ? result : null;
 }
 
-const isWanted = item => typeof item?.type === 'string' && Number.isInteger(item.id) && item.id > 0 && item.id < 65536 && Number.isInteger(item.count) && item.count >= 0 && item.count <= 999;
+const isWanted = item => typeof item?.type === 'string' && Number.isInteger(item.id) && item.id > 0 && item.id < 65536 && Number.isInteger(item.count) && item.count >= 0 && item.count <= (item.type === 'Money' ? 9_999_999 : 999);
 /** Quantidades pedidas pela tela da mochila, ou null se não servem. */
 const wantedItems = items => (Array.isArray(items) && items.length > 0 && items.length <= 3000 && items.every(isWanted) ? items.map(({ type, id, count }) => ({ type, id, count })) : null);
 
@@ -296,4 +319,4 @@ async function importSave(root, request, source) {
   return { ok: true, replaced: previous?.ok === true };
 }
 
-module.exports = { readCards, readBoxes, warmBoxes, readDex, readGuide, keepGuideIn, warmGuide, readCompanion, wantedItems, giveItems, movePokemon, editPokemon, pokemonChoices, keepPokemon, importSave };
+module.exports = { readCards, readBoxes, warmBoxes, readDex, readGuide, keepGuideIn, warmGuide, readCompanion, wantedItems, giveItems, movePokemon, editPokemon, pokemonChoices, keepPokemon, editBoxes, importSave };

@@ -13,7 +13,7 @@ test.beforeEach(async ({ page }) => {
     }));
     const mon = (index: number, species: number, name: string) => ({ index, species, name, nickname: name, level: 30, shiny: false, egg: false, item: null, trainer: 'Zé' });
     const save = (trainer: string, party: unknown[], mons: unknown[]) => ({
-      generation: 3, trainer, trainerId: '00001', playTime: '45:04', money: 1000, badges: 8, caught: 23, seen: 50,
+      generation: 3, nameMax: 8, trainer, trainerId: '00001', playTime: '45:04', money: 1000, badges: 8, caught: 23, seen: 50,
       party, stored: mons.length, currentBox: 0, boxes: [{ name: 'BOX1', size: 30, mons }, { name: 'BOX2', size: 30, mons: [] }],
     });
     const saves: Record<string, ReturnType<typeof save>> = {
@@ -25,12 +25,19 @@ test.beforeEach(async ({ page }) => {
     Object.assign(window, {
       calls,
       launcher: {
-        resumable: async () => [], onPrepareProgress: () => () => {}, onAskLeave: () => () => {}, listMusic: async () => [], onGameClosed: () => () => {}, onFullscreen: () => () => {}, quit: async () => { calls.push('quit'); }, applyWindow: async () => true,
+        resumable: async () => [], onPrepareProgress: () => () => {}, onAskLeave: () => () => {}, listMusic: async () => [], onGameClosed: () => () => {}, onFullscreen: () => () => {}, quit: async () => { calls.push('quit'); }, applyWindow: async () => true, presence: async () => {},
         library: async () => ({ engines: [], roms: { emerald: 'C:\\e.gba' } }),
         trainers: async () => { const { launcher: _, ...games } = structuredClone(saves); return games; },
         boxes: async ({ gameId }: { gameId: string }) => structuredClone(saves[gameId]),
         dex: async () => ({ species: [{ species: 6, name: 'Charizard', types: [9, 2], height: 170, weight: 905 }, { species: 25, name: 'Pikachu', types: [12], height: 40, weight: 60 }], registered: [25], caught: { firered: [25] }, seen: { firered: [6, 25] }, oldTypes: {} }),
         guide: async () => ({}),
+        editBoxes: async (request: { gameId: string; kind: string; box?: number; name?: string; slots?: { box: number; index: number }[] }) => {
+          calls.push(request);
+          const { boxes } = saves[request.gameId];
+          if (request.kind === 'rename') Object.assign(boxes[request.box!], { name: request.name, named: true });
+          if (request.kind === 'release') for (const slot of request.slots!) boxes[slot.box].mons = (boxes[slot.box].mons as { index: number }[]).filter(entry => entry.index !== slot.index);
+          return { ok: true, boxes: structuredClone({ [request.gameId]: saves[request.gameId] }) };
+        },
         movePokemon: async (request: { confirmed: boolean; from: { gameId: string; slots: { box: number; index: number }[] }; to: { gameId: string; box: number; index: number } }) => {
           calls.push(request);
           const { from, to, confirmed } = request;
@@ -83,27 +90,28 @@ test('manda um Pokémon para o outro jogo pelo teclado', async ({ page }) => {
   await expect(page.getByTestId('party-0').getByRole('button', { name: 'Charizard 30' })).toBeVisible();
   // Último da equipe: recusado, com o motivo.
   await page.getByTestId('party-0').getByRole('button', { name: 'Charizard 30' }).click();
-  await page.getByRole('menuitem', { name: 'Guardar em BOX1' }).click();
+  await page.getByRole('menuitem', { name: 'Mover para BOX1' }).click();
   await expect(page.getByRole('status')).toContainText('pelo menos um Pokémon');
   // Menu de opções do Pikachu: mandar para o outro lado.
   for (let step = 0; step < 5; step += 1) await page.keyboard.press('ArrowUp');
   await page.keyboard.press('Enter');
-  await expect(page.getByRole('menu')).toContainText('Pôr na equipe');
+  await expect(page.getByRole('menu')).toContainText('Mover para a equipe');
   await page.keyboard.press('ArrowDown');
   await page.keyboard.press('Enter');
-  await expect(page.getByRole('dialog')).toContainText('Mandar Pikachu para Caixas do launcher?');
+  await expect(page.getByRole('dialog')).toContainText('Mover Pikachu para Caixas do launcher?');
   await expect(page.getByRole('dialog')).toContainText('Golpes que ele esquece: Surf.');
   await page.keyboard.press('Escape'); // desiste
   await expect(page.getByRole('dialog')).toBeHidden();
   await page.keyboard.press('Enter');
-  await page.getByRole('menuitem', { name: 'Mandar para Caixas do launcher' }).click();
+  await page.getByRole('menuitem', { name: 'Mover para Caixas do launcher' }).click();
   await expect(page.getByRole('dialog')).toBeVisible();
   await page.keyboard.press('Enter');
   await expect(page.getByRole('status')).toContainText('Pikachu agora está em Caixas do launcher');
   await expect(page.getByTestId('bank-1').getByRole('button', { name: 'Pikachu 30' })).toBeVisible();
   await expect(left.getByRole('button', { name: 'Pikachu 30' })).toBeHidden();
+  // Esc não sai do Bank: era fácil sair sem querer.
   await page.keyboard.press('Escape');
-  await expect(page.getByTestId('details')).toBeVisible();
+  await expect(left).toBeVisible();
 });
 
 test('G passa ao próximo jogo no lado em uso do Bank', async ({ page }) => {
@@ -143,8 +151,8 @@ test('mostra a Pokédex do launcher e filtra os que faltam', async ({ page }) =>
   await page.keyboard.press('ArrowDown');
   await page.keyboard.press('Escape'); // limpa os filtros
   await expect(page.locator('.dex-grid li')).toHaveCount(2);
-  await page.keyboard.press('Escape');
-  await expect(page.getByTestId('details')).toBeVisible();
+  await page.keyboard.press('Escape'); // e fica na Pokédex
+  await expect(page.getByTestId('dex')).toBeVisible();
 });
 
 test('Bank: WASD e analógico direito trocam jogo e caixa; C abre as opções e V manda para o outro lado', async ({ page }) => {
@@ -188,7 +196,7 @@ test('Bank: WASD e analógico direito trocam jogo e caixa; C abre as opções e 
   await expect.poll(calls).toBe(before + 1);
 });
 
-test('arrasta com o mouse, marca vários e troca de caixa', async ({ page }) => {
+test('arrasta com o mouse, seleciona vários e troca de caixa', async ({ page }) => {
   await page.getByRole('tab', { name: 'Bank' }).click();
   const left = page.getByTestId('bank-0');
   await left.locator('[data-row="game"]').getByRole('button', { name: 'Próximo' }).click();
@@ -213,17 +221,17 @@ test('arrasta com o mouse, marca vários e troca de caixa', async ({ page }) => 
   await drag('[data-slot="0:grid:20"]', 'nav.view-tabs');
   expect(await page.evaluate(() => (window as unknown as { calls: unknown[] }).calls.length)).toBe(calls);
   // A legenda funciona com o mouse; numa casa vazia ela explica o que falta.
-  const mark = page.getByTestId('hints').getByRole('button', { name: /marcar/i });
+  const mark = page.getByTestId('hints').getByRole('button', { name: /selecionar/i });
   await page.locator('[data-slot="0:grid:25"]').click();
   await mark.click();
   await expect(page.getByRole('status')).toContainText('vazia');
-  // Marca o primeiro pela legenda e o segundo só clicando; leva os dois para a outra caixa, com o teclado.
+  // Seleciona o primeiro pela legenda e o segundo só clicando; leva os dois para a outra caixa, com o teclado.
   await page.locator('[data-slot="0:grid:20"]').click();
   await page.keyboard.press('Escape');
   await mark.click();
   await page.locator('[data-slot="0:grid:0"]').click();
   await expect(page.getByRole('menu')).toBeHidden();
-  await expect(page.getByRole('status')).toContainText('2 marcado(s)');
+  await expect(page.getByRole('status')).toContainText('2 selecionado(s)');
   await page.keyboard.press('z');
   await page.keyboard.press('d');
   await expect(left).toContainText('BOX2');
@@ -290,13 +298,15 @@ test('mapa: viaja, visita um lugar, lembra dele e abre o jogo certo', async ({ p
   await expect(page.getByTestId('map-sheet')).toContainText('Lugares visitados: 1/5');
   await page.getByTestId('map-tale').click(); // o cartão leva ao próximo lugar
   await expect(page.getByTestId('map-sheet')).toContainText('Lugares visitados: 2/5');
-  // Esc sai da região e, depois, da aba.
+  // Esc sai da região, mas não da aba.
   await page.keyboard.press('Escape');
   await expect(map).toHaveAttribute('data-zoomed', 'false');
   await page.keyboard.press('Escape');
+  await expect(map).toBeVisible();
+  await page.keyboard.press('e');
   await expect(map).toBeHidden();
   // Voltando, o lugar continua visitado, e o Enter leva ao jogo.
-  await page.keyboard.press('b');
+  await page.keyboard.press('q');
   // Um clique no desenho da ilha basta; a lista já vem no FireRed, o único com save.
   await page.locator('.world-lands [data-region=kanto] > circle').first().click();
   await expect(map).toHaveAttribute('data-region', 'kanto');
@@ -422,6 +432,63 @@ test('cheats ligados: edita um Pokémon na ficha e cria outro numa casa vazia', 
   await page.keyboard.press('Enter');
   await expect(editor.locator('h3')).toContainText('Gengar');
   await page.screenshot({ path: 'test-results/editor.png' });
-  await page.getByRole('button', { name: 'Criar', exact: true }).first().click();
+  await page.getByRole('button', { name: /Criar$/ }).first().click();
   await expect(page.locator('.bank-status')).toContainText('Gengar foi criado em Pokémon Emerald');
+});
+
+test('Bank: renomeia a caixa, procura e solta um Pokémon', async ({ page }) => {
+  await page.getByRole('tab', { name: 'Bank' }).click();
+  const left = page.getByTestId('bank-0');
+  await page.keyboard.press('s');
+  await expect(left).toContainText('Pokémon FireRed');
+  // Numa casa vazia, C abre as opções da caixa.
+  await page.locator('[data-slot="0:grid:20"]').hover();
+  await page.keyboard.press('ArrowUp');
+  await page.keyboard.press('c');
+  await page.getByRole('menuitem', { name: 'Mudar o nome da caixa' }).click();
+  for (let step = 0; step < 4; step += 1) await page.keyboard.press('Backspace');
+  await page.keyboard.type('Time');
+  await page.keyboard.press('Enter');
+  await expect(left).toContainText('Time');
+  // Procura pela espécie: quem combina fica aceso, e os outros, apagados.
+  await page.keyboard.press('f');
+  await page.locator('[data-field=species]').click();
+  await page.keyboard.type('pid');
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('v');
+  await expect(page.locator('[data-slot="0:grid:1"]')).toHaveClass(/is-found/);
+  await expect(page.locator('[data-slot="0:grid:0"]')).toHaveClass(/is-faded/);
+  await expect(page.getByRole('status')).toContainText('1 em Pokémon FireRed');
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.is-faded')).toHaveCount(0);
+  // Soltar pergunta antes, com "Cancelar" escolhido.
+  await page.keyboard.press('c');
+  await page.getByRole('menuitem', { name: 'Soltar' }).click();
+  await expect(page.getByTestId('ask')).toContainText('Soltar Pidgey?');
+  await page.keyboard.press('Enter');
+  await expect(page.locator('[data-slot="0:grid:1"]')).toHaveAttribute('aria-label', 'Pidgey 30');
+  await page.keyboard.press('c');
+  await page.getByRole('menuitem', { name: 'Soltar' }).click();
+  await page.getByTestId('ask').getByRole('button', { name: 'Soltar' }).click();
+  await expect(page.getByRole('status')).toContainText('Pidgey foi solto');
+  await expect(left.getByRole('button', { name: 'Pidgey 30' })).toBeHidden();
+});
+
+test('Pokédex: ficha rolada pelo teclado, brilhante e filtro mantido ao trocar de jogo', async ({ page }) => {
+  await page.keyboard.press('p');
+  await page.keyboard.press('x');
+  await expect(page.getByTestId('dex-shiny')).toHaveAttribute('aria-pressed', 'true');
+  await page.keyboard.press('Enter');
+  await expect(page.getByTestId('dex-entry')).toHaveAttribute('data-reading', 'true');
+  await page.keyboard.press('ArrowDown'); // rola a ficha, sem trocar de Pokémon
+  await expect(page.getByTestId('dex-entry')).toContainText('#6 Charizard');
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('dex-entry')).not.toHaveAttribute('data-reading', 'true');
+  await page.locator('[data-filter="type"]').click();
+  await page.getByRole('option', { name: 'Fogo' }).click();
+  await expect(page.locator('.dex-grid li')).toHaveCount(1);
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('d');
+  await expect(page.getByTestId('dex').getByRole('heading', { level: 2 })).not.toContainText('launcher');
+  await expect(page.locator('.dex-grid li')).toHaveCount(1);
 });

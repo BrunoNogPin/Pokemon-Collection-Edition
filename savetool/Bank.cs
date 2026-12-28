@@ -3,15 +3,17 @@ using PKHeX.Core;
 
 /** Caixas do launcher: cada Pokémon fica no formato original, sem perder nada. */
 record BankMon(int Box, int Index, ushort Species, string Context, string Data);
-record BankFile(int Version, List<BankMon> Mons, List<ushort> Dex);
+/** Names: só as caixas que ganharam nome. */
+record BankFile(int Version, List<BankMon> Mons, List<ushort> Dex, Dictionary<int, string>? Names = null);
 
 sealed class Bank
 {
     public const int BoxSize = 30;
+    public const int NameMax = 16;
     const int MinimumBoxes = 8;
     /** Sem limite: sempre sobra uma caixa vazia depois da última usada. */
-    int BoxCount => Math.Max(MinimumBoxes, Content.Mons.Count == 0 ? 0 : Content.Mons.Max(mon => mon.Box) + 2);
-    public readonly BankFile Content;
+    public int BoxCount => Math.Max(Math.Max(MinimumBoxes, (Content.Names?.Keys.DefaultIfEmpty(-1).Max() ?? -1) + 1), Content.Mons.Count == 0 ? 0 : Content.Mons.Max(mon => mon.Box) + 2);
+    public BankFile Content { get; private set; }
 
     public static bool Is(string file) => file.EndsWith(".json", StringComparison.OrdinalIgnoreCase);
 
@@ -35,6 +37,14 @@ sealed class Bank
     {
         Content.Mons.Add(new BankMon(box, index, pk.Species, pk.Context.ToString(), Convert.ToBase64String(Pack(pk))));
         if (!pk.IsEgg) Register([pk.Species]);
+    }
+
+    /** Em branco, a caixa volta a ter só o número. */
+    public void Rename(int box, string name)
+    {
+        var names = new Dictionary<int, string>(Content.Names ?? []);
+        if (name.Length == 0) names.Remove(box); else names[box] = name;
+        Content = Content with { Names = names.Count > 0 ? names : null };
     }
 
     /** Anota na Pokédex do launcher; true se havia alguém novo. */
@@ -89,8 +99,8 @@ sealed class Bank
 
     public BankView View()
     {
-        var boxes = Enumerable.Range(0, BoxCount).Select(box => new BoxInfo($"{box + 1}", BoxSize, Content.Mons.Where(mon => mon.Box == box)
-            .Select(mon => Unpack(mon) is { } pk ? Reader.Describe(pk, mon.Index, true) : null).OfType<Mon>().ToArray())).ToArray();
-        return new BankView(boxes, Content.Mons.Count);
+        var boxes = Enumerable.Range(0, BoxCount).Select(box => new BoxInfo(Content.Names?.GetValueOrDefault(box) ?? $"{box + 1}", BoxSize, Content.Mons.Where(mon => mon.Box == box)
+            .Select(mon => Unpack(mon) is { } pk ? Reader.Describe(pk, mon.Index, true) : null).OfType<Mon>().ToArray(), Content.Names?.ContainsKey(box) == true)).ToArray();
+        return new BankView(boxes, Content.Mons.Count, NameMax);
     }
 }

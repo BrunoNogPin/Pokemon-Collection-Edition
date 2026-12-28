@@ -1,8 +1,8 @@
 import type { PadLayout } from './settings';
 
-export type Command = 'left' | 'right' | 'up' | 'down' | 'confirm' | 'back' | 'menu' | 'fullscreen' | 'view' | 'viewBack' | 'credits' | 'restart' | 'dex' | 'select' | 'boxPrevious' | 'boxNext' | 'previousGame' | 'nextGame' | 'options' | 'send';
+export type Command = 'left' | 'right' | 'up' | 'down' | 'confirm' | 'back' | 'menu' | 'fullscreen' | 'view' | 'viewBack' | 'credits' | 'restart' | 'dex' | 'select' | 'boxPrevious' | 'boxNext' | 'previousGame' | 'nextGame' | 'options' | 'send' | 'search';
 /** No Bank, WASD faz o do analógico direito (W e S trocam o jogo; A e D, a caixa), e ZXCV cuida dos Pokémon. */
-const BANK_KEYS: Record<string, Command> = { w: 'previousGame', s: 'nextGame', a: 'boxPrevious', d: 'boxNext', z: 'restart', x: 'select', c: 'options', v: 'send' };
+const BANK_KEYS: Record<string, Command> = { w: 'previousGame', s: 'nextGame', a: 'boxPrevious', d: 'boxNext', z: 'restart', x: 'select', c: 'options', v: 'send', f: 'search' };
 export function keyboardCommand(key: string, bank = false): Command | undefined {
   if (bank && BANK_KEYS[key.toLowerCase()]) return BANK_KEYS[key.toLowerCase()];
   const keys: Record<string, Command> = {
@@ -35,6 +35,7 @@ export function padCommand(pad: PadSnapshot): Command | undefined {
   if (pressed(6)) return 'boxPrevious';
   if (pressed(7)) return 'boxNext';
   if (pressed(8)) return 'nextGame';
+  if (pressed(11)) return 'search';
   if (pressed(14) || (pad.axes[0] ?? 0) < -0.55) return 'left';
   if (pressed(15) || (pad.axes[0] ?? 0) > 0.55) return 'right';
   if (pressed(12) || (pad.axes[1] ?? 0) < -0.55) return 'up';

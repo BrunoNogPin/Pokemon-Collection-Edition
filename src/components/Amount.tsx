@@ -1,14 +1,14 @@
-import { useEffect, useImperativeHandle, useRef, useState, type ReactNode, type Ref } from 'react';
+import { useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type ReactNode, type Ref } from 'react';
 import { useI18n } from '../domain/i18n';
 import type { Command, Device } from '../domain/input';
 import { turnDigit } from '../domain/picker';
 import type { AskHandle } from './Ask';
 import { keyNames } from './ui';
 
-interface AmountProps { ref: Ref<AskHandle>; device: Device; title: ReactNode; value: number; min?: number; max: number; onDone: (value: number) => void; onBack: () => void }
+interface AmountProps { ref: Ref<AskHandle>; device: Device; title: ReactNode; value: number; min?: number; max: number; /** Seletor do item escolhido: o quadro abre ao lado dele, sem escurecer a tela. */ near?: string; onDone: (value: number) => void; onBack: () => void }
 
 /** Escolhe um número: os lados trocam a casa, para cima e para baixo mudam o algarismo; no teclado, também digitando. */
-export function Amount({ ref, device, title, value: initial, min = 0, max, onDone, onBack }: AmountProps) {
+export function Amount({ ref, device, title, value: initial, min = 0, max, near, onDone, onBack }: AmountProps) {
   const { t } = useI18n();
   const size = String(max).length;
   const [value, setValue] = useState(initial);
@@ -44,9 +44,21 @@ export function Amount({ ref, device, title, value: initial, min = 0, max, onDon
       else if (command === 'back') onBack();
     },
   }));
+  const box = useRef<HTMLDivElement>(null);
+  const [spot, setSpot] = useState<{ left: number; top: number } | null>(null);
+  useLayoutEffect(() => {
+    const anchor = near ? document.querySelector(near)?.getBoundingClientRect() : undefined;
+    if (!anchor || !box.current) return;
+    const { offsetWidth: width, offsetHeight: height } = box.current;
+    const right = anchor.right + 12;
+    const left = right + width < window.innerWidth ? right : anchor.left - 12 - width;
+    const top = anchor.top + anchor.height / 2 - height / 2;
+    // Sem espaço de nenhum lado: por cima do próprio item.
+    setSpot({ left: left < 8 ? Math.max(8, Math.min(anchor.left, window.innerWidth - width - 8)) : left, top: Math.max(8, Math.min(left < 8 ? anchor.bottom + 8 : top, window.innerHeight - height - 8)) });
+  }, [near, size]);
   return (
-    <div className="bank-ask" role="dialog" aria-label={t('itemAmount')} data-testid="amount">
-      <div>
+    <div className={near ? 'bank-ask is-near' : 'bank-ask'} role="dialog" aria-label={t('itemAmount')} data-testid="amount" onClick={near ? onBack : undefined}>
+      <div ref={box} style={near ? spot ?? { visibility: 'hidden' } : undefined} onClick={event => event.stopPropagation()}>
         <h3>{title}</h3>
         <p className="amount" data-value={value}>
           {String(value).padStart(size, '0').split('').map((digit, index) => {

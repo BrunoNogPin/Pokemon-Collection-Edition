@@ -70,7 +70,7 @@ const TABLE = {
   lookClassicNote: ['O visual original do launcher: painéis escuros, com as cores do jogo escolhido.', 'The original launcher look: dark panels with the chosen game\'s colors.', 'El aspecto original del launcher: paneles oscuros con los colores del juego elegido.', 'ランチャー本来の見た目です。暗いパネルに、選んだゲームの色が付きます。'],
   lookFixedNote: ['Todas as telas ficam como em {games}. As cores continuam mudando com o jogo escolhido.', 'Every screen looks like {games}. Colors still change with the chosen game.', 'Todas las pantallas se ven como en {games}. Los colores siguen cambiando con el juego elegido.', 'すべての画面が {games} 風になります。色は選んだゲームに合わせて変わります。'],
   lookDynamicNote: ['Os painéis, as cores e as letras mudam conforme o jogo escolhido, inclusive no menu de pausa.', 'Panels, colors and lettering change with the chosen game, in the pause menu too.', 'Los paneles, los colores y las letras cambian según el juego elegido, también en el menú de pausa.', '選んだゲームに合わせて、パネル・色・文字が変わります。ポーズメニューも同じです。'],
-  hintSend: ['Mandar para o outro lado', 'Send to the other side', 'Enviar al otro lado', '反対側へ送る'],
+  hintSend: ['Mover para o outro lado', 'Move to the other side', 'Mover al otro lado', '反対側へ移動'],
   hintFlavor: ['Outra descrição', 'Other description', 'Otra descripción', '別の説明'],
   later: ['Depois', 'Later', 'Después', 'あとで'],
   leavePreparing: ['{game} ainda está sendo preparado: fechar agora interrompe o preparo.', '{game} is still being set up: closing now interrupts it.', '{game} aún se está preparando: cerrar ahora interrumpe la preparación.', '{game} を準備中です。今閉じると中断されます。'],

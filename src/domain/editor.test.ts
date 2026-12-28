@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { EditedPokemon } from './bridge';
-import { fixedStat, LETTERS, problemGroups, quickChanges, quickDone, quickFor, splitsTraining, turnLetter } from './editor';
+import { fixedStat, problemGroups, quickChanges, quickDone, quickFor, splitsTraining } from './editor';
 import { isTextKey } from './i18n';
 
 const edited = (patch: Partial<EditedPokemon> = {}, level = 50): EditedPokemon => ({
@@ -35,11 +35,5 @@ describe('editor de Pokémon', () => {
   it('todo problema tem um nome que a pessoa entende', () => {
     expect(problemGroups(['CurrentMove', 'RelearnMove', 'PID', 'Novidade'])).toEqual(['moves', 'mix', 'other']);
     for (const group of problemGroups(['CurrentMove', 'Shiny', 'PID', 'Gender', 'EVs', 'IVs', 'Level', 'Ball', 'Form', 'Ability', 'HeldItem', 'Nickname', 'Encounter', 'Misc'])) expect(isTextKey(`odd_${group}`), group).toBe(true);
-  });
-
-  it('o apelido pelo controle: a casa nova começa por uma letra, e a lista dá a volta', () => {
-    expect(turnLetter('', 0, 1)).toBe('A');
-    expect(turnLetter('A', 1, 1)).toBe('Aa');
-    expect(turnLetter('A', 0, -1)).toBe(LETTERS.at(-1));
   });
 });

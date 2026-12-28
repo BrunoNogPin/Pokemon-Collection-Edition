@@ -36,7 +36,7 @@ interface EditorProps {
 const QUICK_ICONS: Record<Quick, string> = { level: '⬆', talent: '★', training: '⚔', nature: '☯', shiny: '✦', moves: '◉', heal: '✚', friendship: '♥' };
 const GENDERS: TextKey[] = ['genderMale', 'genderFemale'];
 type ListKind = 'species' | 'nature' | 'ability' | 'item' | 'ball' | 'move' | 'form' | 'tera';
-type Dialog = { type: 'amount'; title: string; value: number; min: number; max: number; key: string; change: (value: number) => MonChange } | { type: 'name'; field: 'nickname' | 'trainer' } | { type: 'leave' };
+type Dialog = { type: 'amount'; title: string; value: number; min: number; max: number; key: string; change: (value: number) => MonChange } | { type: 'name'; field: 'nickname' | 'trainer' } | { type: 'leave' } | { type: 'undo' };
 /** Uma linha das páginas de campos. step: ◀ ▶ mudam na hora; open: Enter abre a lista, o número ou o nome. */
 interface Field { id: string; label: ReactNode; value: ReactNode; old?: ReactNode; step?: (by: number) => void; open?: () => void; action?: boolean }
 
@@ -54,6 +54,8 @@ export function MonEditor({ ref, target, device, place, games, onPreview, onHint
   const [page, setPage] = useState<EditorPage>('quick');
   const [row, setRow] = useState(0);
   const [column, setColumn] = useState<0 | 1>(0);
+  /** Seleção nos botões de baixo: 0 desfaz, 1 guarda. */
+  const [footAt, setFoot] = useState<0 | 1 | null>(null);
   const [list, setList] = useState<{ kind: ListKind; slot: number; choices: MonChoice[] } | null>(null);
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const [note, setNote] = useState('');
@@ -160,7 +162,8 @@ export function MonEditor({ ref, target, device, place, games, onPreview, onHint
 
   const dirty = !!shown && (creating || shown.draft !== first?.draft);
   const leave = () => { if (dirty) setDialog({ type: 'leave' }); else onClose(); };
-  const undo = () => { if (creating) leave(); else if (first) { settle(first); setNote(''); } };
+  const undo = () => { if (creating) leave(); else if (dirty) setDialog({ type: 'undo' }); };
+  const foot = dirty ? footAt : null;
   /** Um só Guardar por vez: apertar de novo criaria outro Pokémon. */
   const keeping = useRef(false);
   const keep = () => {
@@ -288,8 +291,20 @@ export function MonEditor({ ref, target, device, place, games, onPreview, onHint
   const count = page === 'quick' ? quick.length : page === 'stats' ? stats + lines.length : lines.length;
   const at = clamp(row, 0, Math.max(0, count - 1));
   const turnTraining = (by: number) => { const next = TRAININGS[wrap(TRAININGS.indexOf(training) + by, TRAININGS.length)]; setTraining(next); mark('training', true, next); };
-  const turnPage = (by: number) => { setPage(PAGES[wrap(PAGES.indexOf(page) + by, PAGES.length)]); setRow(0); };
-  const body = useList<HTMLDivElement>(`${page} ${at} ${column}`, setRow);
+  const goTo = (next: EditorPage) => { setPage(next); setRow(0); setColumn(0); setFoot(null); };
+  const turnPage = (by: number) => goTo(PAGES[wrap(PAGES.indexOf(page) + by, PAGES.length)]);
+  const body = useList<HTMLDivElement>(`${page} ${at} ${column} ${foot}`, index => { setFoot(null); setRow(index); });
+  /** Para cima e para baixo. Nos atributos: os IVs, depois os EVs e então o resto; no fim de tudo, os botões. */
+  const walk = (by: number) => {
+    const both = page === 'stats' ? stats : 0;
+    const last = count + both - 1;
+    const now = foot !== null ? last + 1 : at < both ? at + column * stats : at + both;
+    const next = wrap(now + by, last + (dirty ? 2 : 1));
+    setFoot(next > last ? 1 : null);
+    if (next > last) return;
+    if (next < both * 2) setColumn(next < both ? 0 : 1);
+    setRow(next < both * 2 ? next % both : next - both);
+  };
 
   const command = (value: Command) => {
     if (saving) return;
@@ -297,8 +312,17 @@ export function MonEditor({ ref, target, device, place, games, onPreview, onHint
     if (list) { picker.current?.command(value); return; }
     if (value === 'back') { leave(); return; }
     if (!shown) return;
-    if (value === 'send' || value === 'restart') { keep(); return; }
+    // No teclado, V guarda e Z desfaz; no controle, Y guarda e View desfaz.
+    if (value === 'send' || (value === 'restart' && device !== 'keyboard')) { keep(); return; }
+    if (value === 'restart' || (value === 'nextGame' && device !== 'keyboard')) { undo(); return; }
     if (tabStep(value)) { turnPage(tabStep(value)); return; }
+    if (foot !== null) {
+      if (value === 'left' || value === 'right') setFoot(foot ? 0 : 1);
+      else if (value === 'confirm') (foot ? keep : undo)();
+      else if (value === 'down') walk(1);
+      else if (value === 'up') { if (page === 'quick') { setFoot(null); setRow(count - 1); } else walk(-1); }
+      return;
+    }
     if (value === 'options' && !shown.legal) { change('repair', { op: 'repair' }); return; }
     if (page === 'quick') {
       const id = quick[at];
@@ -307,9 +331,10 @@ export function MonEditor({ ref, target, device, place, games, onPreview, onHint
       // No Treino marcado, os lados escolhem o tipo; nos outros cartões, andam.
       else if (id === 'training' && marks.includes(id) && splitsTraining(shown) && (value === 'left' || value === 'right')) turnTraining(move);
       else if (move && at + move >= 0 && at + move < count) setRow(at + move);
+      else if (value === 'down' && dirty) setFoot(1);
       return;
     }
-    if (value === 'up' || value === 'down') { setRow(wrap(at + (value === 'up' ? -1 : 1), count)); return; }
+    if (value === 'up' || value === 'down') { walk(value === 'up' ? -1 : 1); return; }
     if (page === 'stats' && at < stats) {
       if (value === 'select') setColumn(column ? 0 : 1);
       else if (value === 'left' || value === 'right') stepStat(at, column, value === 'left' ? -1 : 1);
@@ -326,7 +351,7 @@ export function MonEditor({ ref, target, device, place, games, onPreview, onHint
   const close = keyNames(device, [1], ['Esc']);
   const hints: Hint[] = dialog ? [] : list ? [...pickerHints(t, device, hasTypes(list.kind)), { keys: close, label: t('back'), onClick: () => command('back') }] : [
     { keys: keyNames(device, [4, 5], ['Q', 'E']), label: t('hintEditorPage'), onClick: () => turnPage(1) },
-    page === 'quick' ? { keys: ['←', '→', '↑', '↓'], label: t('hintMove') } : { keys: ['↑', '↓'], label: t('hintField') },
+    page === 'quick' ? { keys: ['←', '→', '↑', '↓'], label: t('hintNavigate') } : { keys: ['↑', '↓'], label: t('hintField') },
     ...(page === 'quick' ? [{ keys: keyNames(device, [0], ['Enter']), label: t('hintPick'), onClick: () => command('confirm') }] : [
       ...(page === 'moves' ? [] : [{ keys: ['←', '→'], label: t('hintChange') }]),
       { keys: keyNames(device, [0], ['Enter']), label: t('hintOpenList'), onClick: () => command('confirm') },
@@ -370,8 +395,9 @@ export function MonEditor({ ref, target, device, place, games, onPreview, onHint
   if (!shown) return <p>{note || t('editorOpening')}</p>;
 
   const { mon } = shown;
+  const isOn = (index: number) => foot === null && index === at;
   const line = (field: Field, index: number) => (
-    <div key={field.id} className={`editor-field ${index === at ? 'is-active' : ''}`} data-field={field.id} data-action={field.action} role="button" tabIndex={-1}
+    <div key={field.id} className={`editor-field ${isOn(index) ? 'is-active' : ''}`} data-field={field.id} data-action={field.action} role="button" tabIndex={-1}
       onClick={() => { if (index === at || field.action || !field.step) { setRow(index); field.open?.(); } else setRow(index); }}>
       <span>{field.label}</span>
       {field.value !== null && (
@@ -385,7 +411,7 @@ export function MonEditor({ ref, target, device, place, games, onPreview, onHint
     </div>
   );
   const number = (index: number, side: 0 | 1) => (
-    <span className={index === at && side === column ? 'is-cell' : ''} data-changed={first && !creating && (side ? first.mon.sheet?.evs : first.mon.sheet?.ivs)?.[index] !== statValue(index, side) || undefined}
+    <span className={isOn(index) && side === column ? 'is-cell' : ''} data-side={side} data-changed={first && !creating && (side ? first.mon.sheet?.evs : first.mon.sheet?.ivs)?.[index] !== statValue(index, side) || undefined}
       onClick={event => { event.stopPropagation(); if (index === at && side === column) writeStat(index, side); setRow(index); setColumn(side); }}>
       {[-1, 0, 1].map(way => (way === 0 ? statValue(index, side).toLocaleString(language)
         : !fixed(index, side) && <Arrow key={way} way={way as 1 | -1} onStep={by => { setRow(index); setColumn(side); stepStat(index, side, by); }} />))}
@@ -406,7 +432,7 @@ export function MonEditor({ ref, target, device, place, games, onPreview, onHint
           </p>
         </div>
       </header>
-      <Tabs tabs={PAGES.map(id => ({ id, label: t(`page_${id}`) }))} active={page} keys={keyNames(device, [4, 5], ['Q', 'E'])} onTab={id => { setPage(id); setRow(0); }} onStep={turnPage} />
+      <Tabs tabs={PAGES.map(id => ({ id, label: t(`page_${id}`) }))} active={page} keys={keyNames(device, [4, 5], ['Q', 'E'])} onTab={goTo} onStep={turnPage} />
       <div ref={body} className="editor-body">
         {page === 'quick' && (
           <>
@@ -415,7 +441,7 @@ export function MonEditor({ ref, target, device, place, games, onPreview, onHint
                 const done = !marks.includes(id) && quickDone(id, shown);
                 const choosing = id === 'training' && splitsTraining(shown);
                 return (
-                  <button key={id} type="button" tabIndex={-1} className={`editor-card row ${index === at ? 'is-active' : ''}`} aria-pressed={marks.includes(id)} data-quick={id} data-done={done || undefined} onClick={() => { setRow(index); mark(id); }}>
+                  <button key={id} type="button" tabIndex={-1} className={`editor-card row ${isOn(index) ? 'is-active' : ''}`} aria-pressed={marks.includes(id)} data-quick={id} data-done={done || undefined} onClick={() => { setRow(index); mark(id); }}>
                     <em aria-hidden="true">{QUICK_ICONS[id]}</em>
                     <span>
                       <b>{t(`quick_${id}`)}</b>
@@ -433,7 +459,7 @@ export function MonEditor({ ref, target, device, place, games, onPreview, onHint
             <div className="editor-stats">
               <p><span>{t('stat')}</span><span /><span>{t('statTotal')}</span><span>IV</span><span>{sheet.evKind}</span></p>
               {sheet.stats.map((value, index) => (
-                <div key={names[index]} className={`editor-stat ${index === at ? 'is-active' : ''}`} data-stat={index} onClick={() => setRow(index)}>
+                <div key={names[index]} className={`editor-stat ${isOn(index) ? 'is-active' : ''}`} data-stat={index} onClick={() => setRow(index)}>
                   <span>{t(names[index])}{index === sheet.up ? ' ▲' : index === sheet.down ? ' ▼' : ''}</span>
                   <i><i style={{ width: `${(value / (Math.max(...sheet.stats) * 1.05)) * 100}%` }} /></i><b>{value}</b>
                   {number(index, 0)}{number(index, 1)}
@@ -450,7 +476,7 @@ export function MonEditor({ ref, target, device, place, games, onPreview, onHint
               const move = mon.moves?.[index];
               const facts = move && moveFacts(move.id, move.type, sheet?.format ?? 9);
               return (
-                <div key={field.id} className={`editor-field editor-move ${index === at ? 'is-active' : ''}`} data-field={field.id} role="button" tabIndex={-1} onClick={() => { setRow(index); field.open?.(); }}>
+                <div key={field.id} className={`editor-field editor-move ${isOn(index) ? 'is-active' : ''}`} data-field={field.id} role="button" tabIndex={-1} onClick={() => { setRow(index); field.open?.(); }}>
                   {move ? <><span>{move.name}</span><TypeBadge type={move.type} /><small>{facts && facts.power > 1 && `${t('movePower')} ${facts.power}`}</small><small>PP {move.maxPp}</small></> : <span><i>{t('emptyMove')}</i></span>}
                 </div>
               );
@@ -465,14 +491,15 @@ export function MonEditor({ ref, target, device, place, games, onPreview, onHint
         {note || (!dirty ? t('legalAsIs') : shown.legal ? `✔ ${t('legalYes')}` : `⚠ ${t('legalNo', { parts })}`)}
       </button>
       <p className="editor-buttons">
-        <button type="button" tabIndex={-1} disabled={!dirty} onClick={undo}>{t(creating ? 'cancel' : 'undo')}</button>
-        <button type="button" tabIndex={-1} className="is-active" disabled={saving || !dirty} onClick={keep}>{saving ? t('bankMoving') : t(creating ? 'create' : 'keep')}</button>
+        <button type="button" tabIndex={-1} disabled={!dirty} className={foot === 0 ? 'is-active' : ''} onClick={undo}><kbd>{keyNames(device, [8], ['Z'])[0]}</kbd>{t(creating ? 'cancel' : 'undo')}</button>
+        <button type="button" tabIndex={-1} className={`is-main ${foot === 1 ? 'is-active' : ''}`} disabled={saving || !dirty} onClick={keep}><kbd>{keyNames(device, [3], ['V'])[0]}</kbd>{saving ? t('bankMoving') : t(creating ? 'create' : 'keep')}</button>
       </p>
-      {dialog?.type === 'amount' && <Amount ref={asked} device={device} title={dialog.title} value={dialog.value} min={dialog.min} max={dialog.max} onDone={value => { setDialog(null); change(dialog.key, dialog.change(value)); }} onBack={() => setDialog(null)} />}
+      {dialog?.type === 'amount' && <Amount ref={asked} device={device} near=".editor .is-active" title={dialog.title} value={dialog.value} min={dialog.min} max={dialog.max} onDone={value => { setDialog(null); change(dialog.key, dialog.change(value)); }} onBack={() => setDialog(null)} />}
       {dialog?.type === 'name' && (
         <NameEntry ref={asked} device={device} title={t(dialog.field === 'nickname' ? 'nickname' : 'owner')} value={dialog.field === 'nickname' ? shown.nicknamed ? mon.nickname : '' : mon.trainer} max={shown.nameMax} optional={dialog.field === 'nickname'}
           onDone={text => { setDialog(null); change(dialog.field, { op: dialog.field, text }); }} onBack={() => setDialog(null)} />
       )}
+      {dialog?.type === 'undo' && <Ask ref={asked} question={t('undoAsk')} note={t('leaveEditNote', { pokemon: mon.nickname })} yes={t('undo')} no={t('leaveEditNo')} onYes={() => { setDialog(null); setFoot(null); setNote(''); if (first) settle(first); }} onNo={() => setDialog(null)} />}
       {dialog?.type === 'leave' && <Ask ref={asked} question={t('leaveEdit')} note={t('leaveEditNote', { pokemon: mon.nickname })} yes={t('leaveEditYes')} no={t('leaveEditNo')} onYes={() => onClose()} onNo={() => setDialog(null)} />}
     </div>
   );
