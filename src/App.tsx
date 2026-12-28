@@ -147,7 +147,7 @@ export default function App() {
       return;
     }
     // Configurações abrem de Start e Biblioteca (F1); Esc fecha.
-    if (command === 'menu') {
+    if (command === 'menu' && !(settingsOpen && settingsMenu.current?.typing())) {
       setSettingsOpen(open => !open);
       return;
     }

@@ -6,6 +6,36 @@ Cada item fica num destes grupos: **Adicionado** (coisa nova), **Alterado** (fun
 
 ## Em andamento
 
+### Adicionado
+
+- **Abertura nova**, com o visual do resto do launcher: a região aparece ao fundo, e os treinadores entram em ordem sorteada, sem começar sempre pelo Red.
+- **Bank: procurar.** F, ou apertar o analógico direito, abre as condições: espécie, tipos, golpe, habilidade, natureza, item, bola, sexo e brilhante. Quem combina fica aceso; os outros, apagados.
+- **Bank: opções da caixa.** No nome da caixa ou numa casa vazia: mudar o nome, ordenar por número, nome ou data de captura (só a caixa ou todas) e procurar.
+- **Bank: soltar Pokémon**, um ou vários, com pergunta antes.
+- Bank, com os cheats ligados: copiar um Pokémon ou os selecionados, e mudar o dinheiro do jogo. O dinheiro também muda na mochila do menu de pausa.
+- **Teclado na tela** para apelidos e nomes de caixa pelo controle.
+- **Pokédex: formas alternativas e versão brilhante.** Tipos, atributos, altura e peso acompanham a forma.
+- Pokédex: Enter (A no controle) entra na ficha, para rolar até o fim sem mouse.
+- **Brilliant Diamond:** resolução, sombras e detalhe das texturas no menu de pausa, valendo na hora.
+- **Discord:** mostra o jogo aberto no seu perfil. Vem desligado e pede um código que se cria de graça no site do Discord; o caminho está no guia.
+
+### Alterado
+
+- Esc e B não saem mais do Mapa, do Bank e da Pokédex. Para trocar de tela, Q e E (LB e RB).
+- Bank: o quadro do meio usa sempre as cores do jogo do Pokémon, e a ficha abre com uma animação suave para editar.
+- Bank: uma palavra só para cada coisa: "mover" (antes pegar, mandar e pôr) e "selecionar" (antes marcar).
+- Editor: Guardar e Desfazer tudo mostram a tecla e podem ser alcançados com as setas. Desfazer pergunta antes.
+- Editor: o analógico direito rola as listas e leva a seleção junto.
+- O quadro da quantidade de itens ficou pequeno, ao lado do item, sem escurecer a tela.
+- Pokédex: os filtros continuam ao trocar de jogo. X mostra o brilhante, G a outra descrição e R os filtros (X, View e Y no controle).
+- Ícone do programa redesenhado, o mesmo na janela, na barra de tarefas e nos avisos, também com um jogo aberto.
+
+### Corrigido
+
+- Editor: os EVs podem ser mudados pelo controle.
+- Brilliant Diamond: depois de passar por janela com F11, a tela cheia ficava com a imagem borrada, inclusive nas aberturas seguintes.
+- Pokédex: ao trocar de jogo, a ficha mostrava por um instante lugares de outros jogos.
+
 ## 0.8.0 (27/12/2026)
 
 ### Adicionado

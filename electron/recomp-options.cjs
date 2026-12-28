@@ -236,9 +236,8 @@ const HISUI = [
 const SINNOH = [
   choice('graphics', 'screen_scale', { '=0.5': '50%', '=0.75': '75%', '=1': 'lvl_screen' }, { fallback: '1', own: true }),
   choice('graphics', 'fps', { '=30': '30 fps', '=60': '60 fps', '=120': '120 fps', '=0': 'lvl_screen' }, { fallback: '60', ...next }),
-  choice('graphics', 'shadow_resolution', { '=0': 'lvl_low', '=1': 'lvl_medium', '=2': 'lvl_high', '=3': 'lvl_very_high' }, { fallback: '2', own: true }),
-  choice('graphics', 'bloom', { docked: 'lvl_game', native: 'lvl_soft' }, next),
-  choice('video', 'ui_render', { shipped: 'lvl_game', native: 'lvl_native' }, next),
+  choice('graphics', 'shadow_resolution', { off: 'lvl_off', '=0': 'lvl_low', '=1': 'lvl_medium', '=2': 'lvl_high', '=3': 'lvl_very_high' }, { fallback: '2', own: true }),
+  choice('graphics', 'texture_detail', { '=2': 'lvl_low', '=1': 'lvl_medium', '=0': 'lvl_high' }, { fallback: '0', own: true }),
   toggle('video', 'vsync', { fallback: '1', ...next }),
   choice('gameplay', 'ff_speed', { '=2': '2×', '=3': '3×', '=4': '4×', '=6': '6×', '=8': '8×' }, next),
   choice('gameplay', 'ff_key', { toggle: 'lvl_press_once', hold: 'lvl_hold_down' }, next),

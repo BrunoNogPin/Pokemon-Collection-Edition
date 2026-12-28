@@ -155,6 +155,8 @@ Programas de código aberto (MIT) que montam o jogo no PC a partir da cópia da 
     `saves/brilliant-diamond.sav`; vale o mais novo, e o substituído vai para `saves/backups/launcher`. Por isso `testa-jogo.mjs` se recusa a abri-lo.
   - **Menu de pausa:** a ponte é a `version.dll` (`electron/shim/unity.c`), que o Unity carrega sozinho; ela ignora o `UnityCrashHandler`, que tomava o canal do
     launcher. O estilo do controle e os ajustes vão para o `pc_settings.ini` (`applyPadLayout`; opções `SINNOH`, em `recomp-options.cjs`).
+  - **Imagem:** `launcher.ini`, ao lado do `pc_settings.ini`, traz `screen_scale`, `shadow_resolution` e `texture_detail`, que a ponte aplica pelas funções do Unity (`read_picture`). Testados sem efeito visível neste jogo, e por isso
+    fora do menu: suavização de bordas, filtro de texturas ao longe, distância do cenário, resolução acima da tela e os `bloom*` do programa. O Unity guarda a última resolução no registro: a ponte sempre pede a da tela.
   - **Rede:** o uDPRE abre a partida para a rede da casa e mostra um chat, que o Enter ativa. O launcher abre com `lan=0` e `world=0`, se a pessoa não tiver escolhido (`withoutNetwork`).
   - **Conferido em 27/12/2026, pelo launcher e com cópias:** abertura, menu de pausa, mochila, caixas, Pokédex, F11, volta ao jogo, fechamento e gravação dentro do jogo, que volta para `saves/`.
   - **Falta:** tradução de fã em PT-BR (`Igorhls/uDPR-tradu-o`, feita para o uDPR).
@@ -272,8 +274,9 @@ Segundo os autores dos programas, Shield nunca foi testado, ninguém terminou Sw
 7. Com o card na tela, não há atalho para trocar o save (só em Configurações → Meus jogos).
 8. A linha do tempo tem anos repetidos (dois "2004").
 9. Emerald: numa abertura com a Pokédex do próprio jogo na tela, o menu mostrou "Dados do último save" com a partida já aberta. Visto uma vez, sem confirmar.
-10. Sugestões à espera do autor: soltar (apagar) um Pokémon no Bank; o Bank abrir no jogo escolhido na biblioteca, e não no último usado.
-11. Revisar datas, sinopses e créditos do catálogo (marcados como não verificados).
+10. Sugestões à espera do autor: o Bank abrir no jogo escolhido na biblioteca, e não no último usado; ordenar as caixas também por nível, tipo, brilhantes primeiro e jogo de origem.
+11. Discord: conferir no perfil de verdade, quando o autor criar o código do aplicativo (`electron/discord.cjs`; testado só com um Discord de mentira).
+12. Revisar datas, sinopses e créditos do catálogo (marcados como não verificados).
 
 **Pedidos do `Ideia.txt` ainda abertos**
 
@@ -285,4 +288,4 @@ Segundo os autores dos programas, Shield nunca foi testado, ninguém terminou Sw
 | Box art, letterbox | Adiados pelo autor em 24/12/2026 |
 | Pasta de keys/BIOS nas Configurações | Não feito (o campo sem efeito foi retirado) |
 | Todos os saves em `saves/` | Falta Sun e Moon (Azahar) |
-| Visual de coletânea (`Ideias de Menus/`) | Prévias de ano em destaque, Pokémon ao lado do treinador no Start e dica do menu no carregamento vistas em 25/12/2026: o autor preferiu as telas como estão, por ora |
+| Visual de coletânea (`Ideias de Menus/`) | Prévias de ano em destaque, Pokémon ao lado do treinador no Start e dica do menu no carregamento vistas em 25/12/2026: o autor preferiu as telas como estão, por ora. A abertura e o Start foram refeitos em 27/12/2026 (prévia E2) |

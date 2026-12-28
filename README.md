@@ -51,7 +51,9 @@ Vulkan é uma tecnologia de vídeo que quase toda placa dos últimos dez anos te
 No **Bank**, arraste um Pokémon de um save para outro, até para gerações mais antigas. O launcher avisa antes se algo precisar mudar, como um golpe que não
 existe lá. Também há caixas próprias, sem limite, para guardar quem você quiser.
 
-![Bank, com as caixas do Pokémon Moon e as do launcher](docs/bank.webp)
+Dá para procurar um Pokémon por espécie, tipo, golpe e outras condições, ordenar e renomear as caixas, e soltar quem não quer mais.
+
+![Bank do Pokémon Moon, com uma procura por tipo Voador](docs/bank.webp)
 
 Com os **cheats** ligados, dá também para editar cada Pokémon (nível, natureza, golpes, atributos e muito mais) e criar um do nada numa casa vazia. O launcher
 avisa quando a combinação não seria possível no jogo e guarda uma cópia do save antes.
@@ -67,7 +69,7 @@ O **Mapa** mostra as regiões, 44 lugares famosos e os Pokémon dos seus saves p
 ### Completar a Pokédex
 
 A **Pokédex** soma tudo o que você já capturou em todos os jogos, e conta onde encontrar quem falta. Cada ficha traz a categoria, as descrições dos jogos
-em português (tradução do launcher: eles nunca saíram no idioma), as fraquezas, os atributos e as evoluções.
+em português (tradução do launcher: eles nunca saíram no idioma), as fraquezas, os atributos, as evoluções, as formas alternativas e a versão brilhante.
 
 ![Pokédex somando todos os saves](docs/pokedex.webp)
 
@@ -106,7 +108,10 @@ em português (tradução do launcher: eles nunca saíram no idioma), as fraquez
 | Configurações | F1 | Start |
 | Abrir do início | R | Y |
 | Usar um save que já tenho | S | View (Select) |
-| Outra descrição, na Pokédex | X | View (Select) |
+| Ver a ficha, na Pokédex | Enter | A |
+| Brilhante, na Pokédex | X | X |
+| Filtros, na Pokédex | R | Y |
+| Outra descrição, na Pokédex | G | View (Select) |
 | Rolar listas depressa | Roda do mouse | Analógico direito |
 | Tela cheia | F11 | — |
 | Menu de pausa, dentro do jogo | Esc | Start |
@@ -117,12 +122,28 @@ No **Bank**:
 |---|---|---|
 | Trocar o jogo | W e S | Analógico direito, para cima e para baixo |
 | Trocar a caixa | A e D | Analógico direito, para os lados |
-| Pegar e soltar | Z | Y |
-| Marcar vários | X | X |
+| Mover | Z | Y |
+| Selecionar vários | X | X |
 | Opções do Pokémon ou da caixa | C ou Enter | A |
-| Mandar para o outro lado | V | Pelas opções |
+| Mover para o outro lado | V | Pelas opções |
+| Procurar nas caixas | F | Apertar o analógico direito |
+| Guardar, no editor | V | Y |
+| Desfazer tudo, no editor | Z | View (Select) |
 
 Funciona com qualquer controle que o Windows reconheça. Prefere o A à direita, como na Nintendo? Troque em Configurações.
+
+<details>
+<summary><b>Mostrar no Discord o que estou jogando</b></summary>
+
+O Discord só mostra programas cadastrados por alguém, e o cadastro é seu, de graça:
+
+1. Entre em discord.com/developers/applications com a sua conta e clique em **New Application**. O nome que você der é o que aparece no perfil.
+2. Copie o número **Application ID**.
+3. No launcher, abra Configurações → Tela e controle, cole em **Código do aplicativo do Discord** e ligue **Mostrar no Discord o que estou jogando**.
+
+O Discord precisa estar aberto no mesmo computador. Só vão o nome do jogo e há quanto tempo ele está aberto.
+
+</details>
 
 ## Quais arquivos funcionam
 

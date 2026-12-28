@@ -19,7 +19,7 @@ type SectionId = 'games' | 'cheats' | 'screen' | 'sound' | 'language' | 'engines
 /** main: a seleção está nos cartões das páginas; game: um jogo aberto a partir de Meus jogos; cheatGuide: o que cada cheat faz; look: os temas. */
 type Page = 'main' | 'game' | 'cheatGuide' | 'look' | Exclude<SectionId, 'credits'>;
 
-export interface SettingsHandle { command: (command: Command) => void }
+export interface SettingsHandle { command: (command: Command) => void; /** Uma janela de digitar está aberta, e o Menu é dela. */ typing: () => boolean }
 
 interface SettingsProps {
   ref: Ref<SettingsHandle>;
@@ -253,6 +253,7 @@ export function SettingsScreen({ ref, settings, cards, device, onChange, onClose
   };
 
   useImperativeHandle(ref, () => ({
+    typing: () => typing,
     command(command) {
       if (typing) { entry.current?.command(command); return; }
       const at = sections.findIndex(item => item.id === section);

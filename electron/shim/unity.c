@@ -3,7 +3,7 @@
 // que o Unity pede dessa biblioteca é tratado aqui: vai direto ao Windows (unity.def).
 //   - Start, Esc, F1 e o botão Guia abrem o menu do launcher, com o jogo parado. Segurar Start manda o "+" do jogo;
 //   - LAUNCHER_VOLUME=<0 a 100> e a ordem "volume <n>": o som do jogo;
-//   - LAUNCHER_FRAMES=<arquivo>, relido na ordem "reload": resolução e sombras.
+//   - LAUNCHER_FRAMES=<arquivo>, relido na ordem "reload": resolução, sombras e texturas.
 // Sem o canal do launcher (LAUNCHER_PIPE), não faz nada.
 #pragma GCC diagnostic ignored "-Wunused-function" // o que só as outras pontes usam
 #include "common.h"
@@ -157,12 +157,20 @@ static void toggle_fullscreen(void) {
     else if (size) size(GetSystemMetrics(SM_CXSCREEN) * 3 / 4, GetSystemMetrics(SM_CYSCREEN) * 3 / 4, 3, 0);
 }
 
-/** Nitidez das sombras, de 0 a 3. Sem valor no arquivo, fica a do jogo. Ele a refaz ao trocar de lugar: é conferida de tempos em tempos. */
-static int shadows = -1;
-static void apply_shadows(void) {
-    int (*get)(void) = unity("UnityEngine.QualitySettings::get_shadowResolution");
-    void (*set)(int) = unity("UnityEngine.QualitySettings::set_shadowResolution");
-    if (shadows >= 0 && get && set && get() != shadows) set(shadows);
+/** Ajustes de qualidade do Unity; -1 deixa o do jogo. Ele os refaz ao trocar de lugar: são conferidos de tempos em tempos. */
+static int shadow = -1, texture = -1; // sombra: 0 a 3, e 4 sem nenhuma; textura: quantas vezes o tamanho cai pela metade
+static void keep_quality(const char *name, int wanted) {
+    char full[80];
+    snprintf(full, sizeof full, "UnityEngine.QualitySettings::get_%s", name);
+    int (*get)(void) = unity(full);
+    memcpy(strstr(full, "::get") + 2, "set", 3);
+    void (*set)(int) = unity(full);
+    if (get && set && get() != wanted) set(wanted);
+}
+static void apply_quality(void) {
+    if (shadow >= 0) keep_quality("shadows", shadow == 4 ? 0 : 2);
+    if (shadow >= 0 && shadow < 4) keep_quality("shadowResolution", shadow);
+    if (texture >= 0) keep_quality("masterTextureLimit", texture);
 }
 
 static void read_picture(void) {
@@ -173,13 +181,13 @@ static void read_picture(void) {
     scale = 1;
     while (from && fgets(line, sizeof line, from)) {
         if (!strncmp(line, "screen_scale=", 13)) scale = atof(line + 13);
-        if (!strncmp(line, "shadow_resolution=", 18)) shadows = atoi(line + 18);
+        if (!strncmp(line, "shadow_resolution=", 18)) shadow = !strncmp(line + 18, "off", 3) ? 4 : atoi(line + 18) & 3;
+        if (!strncmp(line, "texture_detail=", 15)) texture = atoi(line + 15) & 3;
     }
     if (from) fclose(from);
     if (scale < 0.25 || scale > 1) scale = 1;
-    if (shadows > 3) shadows = 3;
     if (covers_screen(game) == 1) apply_scale();
-    apply_shadows();
+    apply_quality();
 }
 
 // ---------- Menu ----------
@@ -248,7 +256,7 @@ static void tick(void) {
     static int picture_read;
     static ULONGLONG checked;
     if (playing && !picture_read) { picture_read = 1; read_picture(); }
-    if (playing && GetTickCount64() - checked > 1000) { checked = GetTickCount64(); apply_shadows(); }
+    if (playing && GetTickCount64() - checked > 1000) { checked = GetTickCount64(); apply_quality(); }
     while (next_command(line, sizeof line)) command(line);
     if (take_step(&step) && step.scan == SCAN_F11) toggle_fullscreen();
     watch_window();
