@@ -140,7 +140,7 @@ async function main([command, kind]) {
     }
     git('add', 'package.json', 'package-lock.json', 'CHANGELOG.md');
     git('commit', '--quiet', '-m', `Versão ${next}`, '-m', notes);
-    git('tag', '-a', `v${next}`, '-m', `Versão ${next}`, '-m', notes);
+    git('tag', '-a', '--cleanup=whitespace', `v${next}`, '-m', `Versão ${next}`, '-m', notes);
     console.log(`Versão ${next} pronta neste computador. Nada foi enviado.`);
     return 0;
   }
