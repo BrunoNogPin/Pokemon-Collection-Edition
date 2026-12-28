@@ -6,6 +6,14 @@ Cada item fica num destes grupos: **Adicionado** (coisa nova), **Alterado** (fun
 
 ## Em andamento
 
+### Adicionado
+
+- Página do projeto, em `pagina/`, com a logo, as telas e como instalar.
+
+### Alterado
+
+- O projeto no GitHub agora se chama Pokemon-Collection-Edition. O endereço antigo leva ao novo.
+
 ## 0.11.0 (28/12/2026)
 
 ### Adicionado

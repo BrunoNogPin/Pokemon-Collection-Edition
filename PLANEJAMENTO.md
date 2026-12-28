@@ -248,7 +248,10 @@ Em `.claude/agents/`, com nomes de gente da franquia (escolha do autor):
 | Jenny | Limpa e otimiza o código; fora do Git, só lista as sobras | — |
 | Bill | Fecha uma versão e sobe para o GitHub, só quando o autor manda | `scripts/publica-versao.mjs` |
 
-**GitHub:** `BrunoNogPin/Pokemon-Collection-Launcher` (privado, branch `main`). O script recusa repositório público, arquivo proibido em qualquer commit novo,
+**Página do projeto:** `pagina/index.html`, com as fotos em `pagina/img/` (cópias das de `docs/`). A conta gratuita não libera o GitHub Pages em repositório privado:
+para ir ao ar, a pasta precisa de um repositório público só dela, ou da conta Pro. O repositório do launcher continua privado.
+
+**GitHub:** `BrunoNogPin/Pokemon-Collection-Edition` (privado, branch `main`). O script recusa repositório público, arquivo proibido em qualquer commit novo,
 arquivo acima de 50 MB e alteração sem commit. As duas pontes em `electron/shim/` e o `gerador.exe` são a única exceção à proibição de programas prontos.
 
 ## O que já foi testado de verdade

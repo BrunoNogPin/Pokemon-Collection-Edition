@@ -1,0 +1,196 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Pokémon Collection Edition</title>
+<meta name="description" content="Todos os jogos principais de Pokémon num lugar só: 39 jogos, um mapa para explorar, Bank entre gerações e National Pokédex. Projeto de fã para Windows.">
+<meta name="robots" content="noindex">
+<link rel="icon" href="img/icone.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@500;600;700&family=Barlow:wght@400;600&display=swap">
+<style>
+:root { color-scheme: dark; --sea: #0b2a52; --deep: #071c39; --sun: #ffcb05; --ink: #0c1d33; }
+* { box-sizing: border-box; min-width: 0; }
+html { scroll-behavior: smooth; }
+body { margin: 0; background: var(--deep); color: #fff; font: 1.0625rem/1.6 Barlow, "Segoe UI", system-ui, sans-serif; overflow-x: clip; }
+h1, h2, h3, .button, nav, .count { font-family: "Barlow Semi Condensed", Bahnschrift, "Segoe UI", sans-serif; }
+h1, h2, h3, p, ul, ol { margin: 0; }
+h2 { font-size: clamp(2rem, 4.4vw, 3.1rem); font-weight: 700; line-height: 1.05; text-wrap: balance; }
+h3 { font-size: 1.3rem; font-weight: 700; line-height: 1.2; }
+a { color: inherit; }
+a:focus-visible, summary:focus-visible { outline: 3px solid var(--sun); outline-offset: 3px; }
+img { display: block; max-width: 100%; height: auto; }
+.band { padding: clamp(3.5rem, 7vw, 6.5rem) max(5vw, 1.25rem); }
+.in { max-width: 76rem; margin: 0 auto; }
+.lead { max-width: 38rem; margin-top: 1rem; font-size: 1.15rem; }
+
+.hero { position: relative; display: grid; align-items: center; min-height: min(50rem, 92svh); padding: 5.5rem max(5vw, 1.25rem) 4rem; background: linear-gradient(90deg, rgb(7 28 57 / 0.94) 18%, rgb(7 28 57 / 0.55) 48%, rgb(7 28 57 / 0) 74%), linear-gradient(0deg, var(--deep), transparent 22%), url(img/mundo.webp) 60% 45% / cover var(--sea); }
+nav { position: absolute; inset: 0 0 auto; display: flex; flex-wrap: wrap; gap: 0 1.6rem; padding: 1rem max(5vw, 1.25rem, (100% - 76rem) / 2); font-size: 1.1rem; font-weight: 600; }
+nav a { padding: 0.6rem 0; text-decoration: none; } nav a:hover { text-decoration: underline; text-underline-offset: 0.3em; }
+.hero .in { width: 100%; } .hero h1 img { width: min(30rem, 100%); }
+.hero .lead { max-width: 30rem; margin-top: 1.6rem; font-size: 1.3rem; line-height: 1.4; }
+.buttons { display: flex; flex-wrap: wrap; gap: 0.8rem; margin-top: 1.8rem; }
+.button { display: inline-block; padding: 0.8rem 1.6rem; border-radius: 99px; background: var(--sun); color: var(--ink); font-size: 1.2rem; font-weight: 700; text-decoration: none; }
+.button:hover { background: #ffdb4d; } .button.plain { background: #fff; } .button.plain:hover { background: #dcebff; }
+.small { max-width: 30rem; margin-top: 1.2rem; font-size: 0.95rem; }
+
+.pair { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 8fr); gap: clamp(1.8rem, 4vw, 4rem); align-items: center; }
+.pair.flip { grid-template-columns: minmax(0, 8fr) minmax(0, 5fr); } .pair.flip > img { order: -1; }
+.shot { width: 100%; border-radius: 0.8rem; box-shadow: 0 1.4rem 2.6rem rgb(0 0 0 / 0.32); }
+.points { display: grid; gap: 0.7rem; margin-top: 1.5rem; padding: 0; list-style: none; }
+.points li { padding-left: 1.5rem; background: radial-gradient(circle, currentColor 0.24rem, transparent 0.27rem) 0 0.55em / 0.6rem 0.6rem no-repeat; }
+
+.games { background: #0c3b34; }
+.consoles { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 1.6rem; margin-top: clamp(2.2rem, 4vw, 3.4rem); }
+.consoles .count { display: block; color: #86e8c8; font-size: 3.2rem; font-weight: 700; line-height: 1; }
+.consoles p { margin-top: 0.4rem; font-size: 1rem; line-height: 1.5; }
+.map { background: #12539a; }
+.bank { background: #e4dcfb; color: #221a45; }
+.dex { background: #f7c548; color: #2b1d02; }
+.play { background: var(--deep); }
+.grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 2rem 2.6rem; margin-top: 2.4rem; }
+.grid p { margin-top: 0.4rem; }
+
+.start { background: #fff; color: var(--ink); }
+.steps { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1.6rem; margin-top: 2.4rem; padding: 0; list-style: none; counter-reset: step; }
+.steps li { counter-increment: step; } .steps p { margin-top: 0.4rem; }
+.steps li::before { content: counter(step); display: grid; place-items: center; width: 2.9rem; height: 2.9rem; margin-bottom: 0.9rem; border-radius: 50%; background: #1258a3; color: #fff; font: 700 1.4rem "Barlow Semi Condensed", Bahnschrift, sans-serif; }
+.needs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1.6rem; margin-top: 2.8rem; padding: 1.6rem; border-radius: 0.8rem; background: #e3effc; }
+.warn { margin-top: 2rem; max-width: 46rem; font-weight: 600; }
+footer { background: var(--deep); font-size: 1rem; } footer p { max-width: 48rem; } footer p + p { margin-top: 0.9rem; }
+
+@media (max-width: 860px) {
+  .hero { background: linear-gradient(90deg, rgb(7 28 57 / 0.92) 40%, rgb(7 28 57 / 0.35)), linear-gradient(0deg, var(--deep), transparent 22%), url(img/mundo.webp) 66% 45% / cover var(--sea); }
+  .pair, .pair.flip { grid-template-columns: minmax(0, 1fr); } .pair.flip > img { order: 0; }
+  .consoles, .steps { grid-template-columns: repeat(2, minmax(0, 1fr)); } .grid, .needs { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 600px) {
+  .hero { align-items: end; min-height: 46rem; padding-top: 17rem; background: linear-gradient(0deg, var(--deep) 42%, rgb(7 28 57 / 0.35) 72%, rgb(7 28 57 / 0.5)), url(img/mundo.webp) 55% 0 / auto 32rem no-repeat var(--deep); }
+  .consoles { gap: 1.8rem 1.2rem; } .steps { grid-template-columns: minmax(0, 1fr); }
+}
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+</style>
+</head>
+<body>
+<header class="hero">
+  <nav aria-label="Partes da página"><a href="#jogos">Jogos</a><a href="#mapa">Mapa</a><a href="#bank">Bank</a><a href="#pokedex">Pokédex</a><a href="#instalar">Instalar</a></nav>
+  <div class="in">
+    <h1><img src="img/logo.webp" width="1200" height="562" alt="Pokémon Collection Edition"></h1>
+    <p class="lead">Todos os seus jogos principais de Pokémon num lugar só, do Red ao Legends: Z-A.</p>
+    <div class="buttons">
+      <a class="button" href="https://github.com/BrunoNogPin/Pokemon-Collection-Edition/releases/latest">Baixar para Windows</a>
+      <a class="button plain" href="#jogos">Conhecer</a>
+    </div>
+    <p class="small">O download é fechado: entre no GitHub com uma conta convidada. Sem convite, o link mostra página não encontrada.</p>
+  </div>
+</header>
+
+<main>
+<section class="band games" id="jogos">
+  <div class="in">
+    <div class="pair">
+      <div>
+        <h2>39 jogos, um botão Jogar</h2>
+        <p class="lead">Escolha o jogo e ele abre em tela cheia. Cada um chega com as cores e a cara dele, e mostra a sua equipe, o tempo de jogo e a história.</p>
+      </div>
+      <img class="shot" src="img/jogos.webp" width="1280" height="774" alt="Tela de escolha dos jogos, em Pokémon Legends: Z-A">
+    </div>
+    <div class="consoles">
+      <div><span class="count">7</span><h3>Game Boy e Color</h3><p>Red, Green, Blue, Yellow, Gold, Silver e Crystal</p></div>
+      <div><span class="count">5</span><h3>Game Boy Advance</h3><p>Ruby, Sapphire, Emerald, FireRed e LeafGreen</p></div>
+      <div><span class="count">9</span><h3>Nintendo DS</h3><p>Diamond, Pearl, Platinum, HeartGold, SoulSilver, Black, White, Black 2 e White 2</p></div>
+      <div><span class="count">8</span><h3>Nintendo 3DS</h3><p>X, Y, Omega Ruby, Alpha Sapphire, Sun, Moon, Ultra Sun e Ultra Moon</p></div>
+      <div><span class="count">10</span><h3>Nintendo Switch</h3><p>Let’s Go Pikachu e Eevee, Sword, Shield, Brilliant Diamond, Shining Pearl, Legends: Arceus, Scarlet, Violet e Legends: Z-A</p></div>
+    </div>
+  </div>
+</section>
+
+<section class="band map" id="mapa">
+  <div class="in pair flip">
+    <div>
+      <h2>O mundo todo num mapa só</h2>
+      <p class="lead">As dez regiões, pintadas a partir dos mapas dos jogos, com os Pokémon dos seus saves passeando por elas.</p>
+      <ul class="points">
+        <li>171 cidades, ilhas e lugares famosos, cada um com uma lembrança.</li>
+        <li>Os lugares que você visita ganham uma Poké Ball.</li>
+        <li>54 espécies voadoras planam de asas abertas.</li>
+      </ul>
+    </div>
+    <img class="shot" src="img/mapa-regiao.webp" width="1280" height="774" loading="lazy" alt="Unova de perto, com as cidades para visitar">
+  </div>
+</section>
+
+<section class="band bank" id="bank">
+  <div class="in pair">
+    <div>
+      <h2>Seus Pokémon vão de um jogo para outro</h2>
+      <p class="lead">No Bank, arraste um Pokémon de um save para outro, até para gerações mais antigas.</p>
+      <ul class="points">
+        <li>Caixas próprias, sem limite, para guardar quem você quiser.</li>
+        <li>Aviso antes, se algo precisar mudar na viagem.</li>
+        <li>Uma cópia do save é guardada antes de qualquer mudança.</li>
+        <li>Com os cheats ligados, dá para editar cada Pokémon ou criar um novo.</li>
+      </ul>
+    </div>
+    <img class="shot" src="img/bank.webp" width="1280" height="774" loading="lazy" alt="Bank do Pokémon Moon ao lado das caixas do launcher">
+  </div>
+</section>
+
+<section class="band dex" id="pokedex">
+  <div class="in pair flip">
+    <div>
+      <h2>Uma National Pokédex que soma tudo</h2>
+      <p class="lead">O que você capturou em qualquer jogo conta aqui, e ela mostra onde encontrar quem falta.</p>
+      <ul class="points">
+        <li>Descrições dos jogos traduzidas para o português.</li>
+        <li>Fraquezas, atributos, evoluções e formas alternativas.</li>
+        <li>34 Gigantamax e a versão brilhante de cada um.</li>
+      </ul>
+    </div>
+    <img class="shot" src="img/pokedex.webp" width="1280" height="774" loading="lazy" alt="National Pokédex aberta no Charizard Gigantamax">
+  </div>
+</section>
+
+<section class="band play">
+  <div class="in">
+    <h2>E enquanto você joga</h2>
+    <div class="grid">
+      <div><h3>O mesmo menu de pausa</h3><p>Equipe, mochila, caixas, Pokédex e ajustes no mesmo lugar, em quase todos os jogos.</p></div>
+      <div><h3>Continue de onde parou</h3><p>Feche quando quiser e volte ao mesmo ponto, até o DS e em quase todos os de 3DS.</p></div>
+      <div><h3>Imagem melhor</h3><p>Tela larga no Advance, DS e 3DS, e quadros extras em quase todos os de 3DS e Switch.</p></div>
+      <div><h3>Teclado ou controle</h3><p>Funciona com qualquer controle que o Windows reconheça.</p></div>
+      <div><h3>No seu Discord</h3><p>Com o Discord aberto, o jogo aparece sozinho no seu perfil. Dá para desligar no Menu.</p></div>
+      <div><h3>Do seu jeito</h3><p>Português, inglês, espanhol ou japonês, modo claro ou escuro, e a sua própria música.</p></div>
+    </div>
+  </div>
+</section>
+
+<section class="band start" id="instalar">
+  <div class="in">
+    <h2>Como instalar</h2>
+    <ol class="steps">
+      <li><h3>Extraia o .zip</h3><p>Para uma pasta sua, como Documentos. Não abra de dentro do .zip.</p></li>
+      <li><h3>Abra o programa</h3><p>Se o Windows avisar que não o conhece, clique em “Mais informações” e “Executar assim mesmo”. Ele não tem assinatura digital.</p></li>
+      <li><h3>Ponha seus jogos</h3><p>Na pasta Roms, ao lado do programa. O launcher reconhece cada um pelo conteúdo.</p></li>
+      <li><h3>Aperte Jogar</h3><p>Se faltar algo para o jogo rodar, o launcher oferece instalar.</p></li>
+    </ol>
+    <div class="needs">
+      <div><h3>Game Boy, Advance e DS</h3><p>Qualquer computador recente com Windows 10 ou 11 de 64 bits.</p></div>
+      <div><h3>Nintendo 3DS</h3><p>Placa de vídeo com Vulkan e 1,2 GB livres por jogo.</p></div>
+      <div><h3>Nintendo Switch</h3><p>Placa de vídeo com Vulkan, 16 GB de memória e de 6 a 18 GB livres por jogo (até o dobro durante o preparo).</p></div>
+    </div>
+    <p class="warn">Os jogos não vêm junto. Você usa as cópias que são suas, e o launcher não indica onde conseguir jogos, chaves ou emulador de Switch.</p>
+  </div>
+</section>
+</main>
+
+<footer class="band">
+  <div class="in">
+    <p>Projeto de fã, gratuito e para uso pessoal, sem ligação com Nintendo, Creatures, GAME FREAK ou The Pokémon Company. Pokémon é marca delas, e as artes são dos seus donos.</p>
+    <p>Feito graças a mGBA, FullDex, Azahar, PokeV-Recomp, ZA Recomp, AnotherLetsGoRecomp, PL:A Recomp, SwSh Recomp, PKHeX.Core, PokeAPI, pokesprite, HOMESprites, Real-ESRGAN, SDL, Electron e React.</p>
+  </div>
+</footer>
+</body>
+</html>

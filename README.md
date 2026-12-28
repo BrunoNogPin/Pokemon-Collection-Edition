@@ -21,7 +21,7 @@ menu de pausa em quase todos. Seus Pokémon também ficam juntos, e dá para lev
 Você precisa de um computador com **Windows 10 ou 11 (64 bits)** e de internet na primeira vez.
 
 <!-- só no GitHub -->
-Baixe o arquivo `Pokemon-Collection-Launcher-….zip` da [versão mais recente](https://github.com/BrunoNogPin/Pokemon-Collection-Launcher/releases/latest).
+Baixe o arquivo `Pokemon-Collection-Launcher-….zip` da [versão mais recente](https://github.com/BrunoNogPin/Pokemon-Collection-Edition/releases/latest).
 Os itens "Source code" da mesma página são só o código: não servem para jogar.
 
 <!-- fim -->

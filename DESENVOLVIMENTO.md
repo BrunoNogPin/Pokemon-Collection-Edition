@@ -22,6 +22,7 @@ estão em [`PLANEJAMENTO.md`](PLANEJAMENTO.md); as artes, em [`ASSETS_GUIDE.md`]
 | `src/` | As telas, os textos nos quatro idiomas e o catálogo |
 | `savetool/` | Leitura e alteração dos saves (C#) |
 | `Assets/` | Artes originais |
+| `pagina/` | A página do projeto na internet |
 | `scripts/`, `tests/` | Ferramentas do projeto e testes das telas |
 
 ## Abrir pelo código
