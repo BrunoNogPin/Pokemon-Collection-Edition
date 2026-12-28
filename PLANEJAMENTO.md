@@ -10,7 +10,7 @@
 - `npm test` · `npm run test:e2e` · `npm run test:desktop` · um jogo de verdade: `node scripts/testa-jogo.mjs <jogo> <pasta de trabalho>`
 - ROMs: pasta `Roms/` (reconhecidas pelo cabeçalho) ou em outras pastas somadas no Menu (F1; `paths.romsDirs`). O launcher chama de Menu o que o menu de pausa chama de Configurações.
 
-- **Executável:** `npm run package` monta `release/Pokemon Collection Launcher/` (com o `.exe`) e o `.zip` para um release. Só entram arquivos do
+- **Executável:** `npm run package` monta `release/Pokemon Collection Launcher/` (com o `.exe`) e o `.zip` para um release. Com o launcher aberto, sai só o `.zip`. Só entram arquivos do
   launcher: o script recusa saves, ROMs, motores e músicas. A coleção (`Roms/`, `saves/`, `engines/`, `music/`) é a da pasta mais próxima, subindo a partir
   do `.exe`; sem nenhuma, fica ao lado dele (`electron/folders.cjs`). Por isso o de `release/` já usa a coleção do projeto. As configurações são as mesmas.
   O `.exe` não tem assinatura digital: o Windows avisa na primeira abertura. O `.zip` leva as artes de terceiros: vale para ele a regra do repositório privado.

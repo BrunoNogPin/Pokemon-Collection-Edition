@@ -1,9 +1,14 @@
-# Pokémon Collection Launcher
+<h1 align="center"><img src="docs/logo.webp" width="520" alt="Pokémon Collection Edition"></h1>
 
-**Todos os seus jogos principais de Pokémon num lugar só, do Red ao Legends: Z-A.**
+<p align="center"><b>Todos os seus jogos principais de Pokémon num lugar só, do Red ao Legends: Z-A.</b></p>
 
-Escolha o jogo, aperte Jogar e pronto: ele abre em tela cheia, com o mesmo menu de pausa em quase todos. Seus Pokémon também ficam juntos,
-e dá para levá-los de um jogo para outro.
+O **Pokémon Collection Launcher** junta a sua coleção numa tela só. Escolha o jogo, aperte Jogar e pronto: ele abre em tela cheia, com o mesmo
+menu de pausa em quase todos. Seus Pokémon também ficam juntos, e dá para levá-los de um jogo para outro.
+
+- **Jogos:** 39 jogos, do Game Boy ao Switch, cada um com as cores e a cara dele.
+- **Bank:** leve Pokémon de um save para outro e guarde quantos quiser.
+- **Mapa:** as dez regiões, com 171 lugares para visitar e os seus Pokémon passeando.
+- **National Pokédex:** tudo o que você já capturou, somando todos os jogos.
 
 ![Tela de escolha dos jogos](docs/jogos.webp)
 
@@ -71,7 +76,7 @@ são 171 cidades, ilhas e lugares famosos, cada um com uma lembrança, e os que 
 
 ### Completar a Pokédex
 
-A **Pokédex** soma tudo o que você já capturou em todos os jogos, e conta onde encontrar quem falta. Cada ficha traz a categoria, as descrições dos jogos
+A **National Pokédex** soma tudo o que você já capturou em todos os jogos, e conta onde encontrar quem falta. Cada ficha traz a categoria, as descrições dos jogos
 em português (tradução do launcher: eles nunca saíram no idioma), as fraquezas, os atributos, as evoluções, as formas alternativas, inclusive as Gigantamax, e a versão brilhante.
 
 ![Pokédex somando todos os saves](docs/pokedex.webp)
@@ -82,7 +87,8 @@ em português (tradução do launcher: eles nunca saíram no idioma), as fraquez
 - **Voltar de onde parou:** feche o jogo quando quiser e continue no mesmo ponto (até o DS e em quase todos os de 3DS).
 - **Imagem:** tela larga nos jogos de Advance, DS e 3DS, e quadros extras para mais fluidez no 3DS e no Switch.
 - **Cheats:** vêm desligados. Quem quiser liga em Menu → Cheats, para todos os jogos ou só para um.
-- **Do seu jeito:** português, inglês, espanhol ou japonês, tamanho da interface e a sua própria música de fundo.
+- **Do seu jeito:** português, inglês, espanhol ou japonês, modo claro ou escuro e tamanho da interface.
+- **Música:** cinco faixas próprias, da abertura à Pokédex. Se preferir, ponha as suas na pasta `music`.
 
 <details>
 <summary><b>O que funciona em cada console</b></summary>
@@ -193,7 +199,8 @@ Antes de mexer num save, o launcher guarda uma cópia na pasta `saves/backups`. 
 já tenho". Mesmo assim, guarde uma cópia da pasta `saves` de vez em quando.
 
 **Meus dados vão para a internet?**
-Não. Jogos e saves ficam só no seu computador. A internet serve para baixar os programas que rodam os jogos, das páginas oficiais deles.
+Seus jogos e saves, não: ficam só no seu computador. A internet serve para baixar os programas que rodam os jogos, das páginas oficiais deles.
+Se o Discord estiver aberto, ele recebe o nome do jogo e há quanto tempo você joga. Dá para desligar no Menu.
 
 **Como atualizo o launcher?**
 Feche o programa e copie os arquivos da versão nova por cima dos antigos. Mantenha as pastas `Roms`, `saves`, `engines` e `music`: é nelas que está tudo o que é seu.

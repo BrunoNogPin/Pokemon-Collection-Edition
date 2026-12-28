@@ -22,6 +22,12 @@ const OWN_MUSIC = /^dist[\\/]assets[\\/]musica-\w+\.ogg$/;
 
 const run = script => { if (spawnSync(process.execPath, [path.join(root, 'scripts', script)], { cwd: root, stdio: 'inherit' }).status !== 0) process.exit(1); };
 run('build-savetool.mjs');
+/** O Windows não deixa escrever num programa aberto. */
+function inUse(exe) {
+  if (!fs.existsSync(exe)) return false;
+  try { fs.closeSync(fs.openSync(exe, 'r+')); return false; } catch { return true; }
+}
+
 if (spawnSync('npm run build', { cwd: root, stdio: ['ignore', 'ignore', 'inherit'], shell: true }).status !== 0) process.exit(1);
 
 const temporary = fs.mkdtempSync(path.join(os.tmpdir(), 'launcher-'));
@@ -42,17 +48,23 @@ try {
   fs.copyFileSync(path.join(root, 'scripts', 'LEIA-ME.txt'), path.join(built, 'LEIA-ME.txt'));
   fs.writeFileSync(path.join(built, 'GUIA.html'), buildGuide());
 
-  // Troca o programa sem tocar no que a pessoa tenha posto ao lado do .exe (Roms, saves, engines, music).
-  const target = path.join(release, NAME);
-  fs.mkdirSync(target, { recursive: true });
-  for (const entry of fs.readdirSync(built)) {
-    fs.rmSync(path.join(target, entry), { recursive: true, force: true });
-    fs.cpSync(path.join(built, entry), path.join(target, entry), { recursive: true });
-  }
   const zip = path.join(release, `Pokemon-Collection-Launcher-${version}.zip`);
   fs.rmSync(zip, { force: true });
   const folder = path.join(temporary, NAME);
   fs.renameSync(built, folder); // o .zip sai do que acabou de ser montado, nunca da pasta em uso
   execFileSync('C:/Windows/System32/tar.exe', ['-a', '-cf', zip, '-C', temporary, NAME]);
-  console.log(`${path.join(target, `${NAME}.exe`)}\n${zip} (${Math.round(fs.statSync(zip).size / 1024 / 1024)} MB)`);
+  console.log(`${zip} (${Math.round(fs.statSync(zip).size / 1024 / 1024)} MB)`);
+
+  // Troca o programa sem tocar no que a pessoa tenha posto ao lado do .exe (Roms, saves, engines, music). Aberto, ele fica como está.
+  const target = path.join(release, NAME);
+  const exe = path.join(target, `${NAME}.exe`);
+  if (inUse(exe)) console.log(`O launcher está aberto: ${target} continua na versão anterior. Feche-o e rode de novo, ou extraia o .zip por cima.`);
+  else {
+    fs.mkdirSync(target, { recursive: true });
+    for (const entry of fs.readdirSync(folder)) {
+      fs.rmSync(path.join(target, entry), { recursive: true, force: true });
+      fs.cpSync(path.join(folder, entry), path.join(target, entry), { recursive: true });
+    }
+    console.log(exe);
+  }
 } finally { fs.rmSync(temporary, { recursive: true, force: true }); }

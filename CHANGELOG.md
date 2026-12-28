@@ -13,13 +13,14 @@ Cada item fica num destes grupos: **Adicionado** (coisa nova), **Alterado** (fun
 - Mapa: 54 Pokémon voadores planam de asas abertas, na cor comum e na brilhante.
 - Pokédex: as 34 formas **Gigantamax**, comuns e brilhantes, no mesmo estilo dos outros desenhos.
 - **Cinco músicas próprias:** abertura, Start, jogos e mapa, Bank e Pokédex. As que você puser em `music/` continuam valendo nas abas, no lugar das nossas.
-- Editor do Bank: opção **Alfa** em Legends: Arceus e Legends: Z-A.
+- Editor do Bank: opção **Alfa** em Legends: Arceus e Legends: Z-A (neste, ainda não testada num save de verdade).
 - **Discord:** o que você está jogando aparece sozinho no perfil, com o nome do jogo, sem login e sem configurar nada.
 
 ### Alterado
 
 - A Pokédex do launcher agora se chama **National Pokédex**, e a ficha está maior: imagem, letras e coluna.
 - As barras de rolagem seguem a cor do jogo.
+- O guia ganhou a logo **Pokémon Collection Edition** e um resumo do que o launcher faz.
 - Mapa: sair da aba e voltar deixa você na região em que estava, e um clique numa ilha distante vai direto até ela.
 
 ### Corrigido

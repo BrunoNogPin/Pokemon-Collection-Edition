@@ -26,13 +26,11 @@ export function buildGuide() {
   const marked = new Marked({
     renderer: {
       heading({ tokens, depth, text }) { return `<h${depth} id="${anchor(text)}">${this.parser.parseInline(tokens)}</h${depth}>\n`; },
-      image({ href, text }) {
-        const data = fs.readFileSync(path.join(root, href)).toString('base64');
-        return `<img alt="${text}" src="data:${TYPES[path.extname(href)]};base64,${data}">`;
-      },
     },
   });
-  const body = marked.parse(readme);
+  // Vale para as fotos e para a logo, que no README é uma etiqueta <img>.
+  const body = marked.parse(readme).replace(/(<img [^>]*?src=")([^"]+)"/g, (_, start, file) =>
+    `${start}data:${TYPES[path.extname(file)]};base64,${fs.readFileSync(path.join(root, file)).toString('base64')}"`);
   const targets = new Set([...body.matchAll(/ id="([^"]+)"/g)].map(match => match[1]));
   for (const [, href] of body.matchAll(/<a href="([^"]+)"/g)) {
     if (!href.startsWith('http') && !targets.has(decodeURIComponent(href.slice(1)))) throw new Error(`o guia tem um link que não abre fora do GitHub: ${href}`);
