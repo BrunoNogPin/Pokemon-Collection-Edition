@@ -6,6 +6,8 @@ Cada item fica num destes grupos: **Adicionado** (coisa nova), **Alterado** (fun
 
 ## Em andamento
 
+## 0.10.0 (27/12/2026)
+
 ### Adicionado
 
 - **Modo claro e escuro** em todos os temas, em Menu → Tela e controle. Vale também no menu de pausa dos jogos.
