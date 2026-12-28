@@ -125,8 +125,8 @@ test('G passa ao próximo jogo no lado em uso do Bank', async ({ page }) => {
   await expect(name).toHaveText('Pokémon Emerald');
 });
 
-test('mostra a Pokédex do launcher e filtra os que faltam', async ({ page }) => {
-  await page.keyboard.press('p');
+test('mostra a National Pokédex e filtra os que faltam', async ({ page }) => {
+  await page.getByRole('tab', { name: 'Pokédex' }).click();
   await expect(page.getByTestId('dex-count')).toHaveText('1/2');
   await page.keyboard.press('ArrowRight');
   await expect(page.getByTestId('dex-entry')).toContainText('#25 Pikachu');
@@ -276,7 +276,7 @@ test('mapa: viaja, visita um lugar, lembra dele e abre o jogo certo', async ({ p
   await page.keyboard.press('ArrowRight');
   await expect(map).toHaveAttribute('data-region', 'kanto');
   await page.keyboard.press('Enter');
-  await expect(page.getByTestId('map-sheet')).toContainText('Lugares visitados: 0/5');
+  await expect(page.getByTestId('map-sheet')).toContainText('Lugares vistos neste mapa: 0/20');
   await expect(page.locator('.world-sheet .card').nth(2)).toContainText('Continuar'); // só o FireRed tem save
   await expect(page.locator('.world-sheet .card').first()).toContainText('Não adicionado');
   // As equipes dos dois saves passeiam, cada uma na sua região; um clique mostra o nome, sem sair dali.
@@ -287,17 +287,20 @@ test('mapa: viaja, visita um lugar, lembra dele e abre o jogo certo', async ({ p
   await team.getByRole('button', { name: 'Charizard' }).click();
   await expect(team.getByRole('button', { name: 'Charizard' }).getByText('Nv. 30')).toBeVisible();
   await expect(map).toHaveAttribute('data-zoomed', 'true');
-  await page.keyboard.press('ArrowUp');
+  await page.keyboard.press('a'); // A e D trocam o jogo da lista
   await team.getByRole('button', { name: 'Charizard' }).click(); // e escolhe o jogo dele na lista
   await expect(page.locator('.world-sheet .card').nth(2)).toHaveClass(/is-active/);
-  await page.keyboard.press('ArrowUp'); // o Yellow não tem save: as equipes continuam lá
-  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('a'); // o Yellow não tem save: as equipes continuam lá
+  await page.keyboard.press('d');
   await expect(team).toBeVisible();
+  await page.keyboard.press('ArrowRight'); // as setas vão à cidade mais perto daquele lado, começando pela do meio
+  await expect(page.getByTestId('map-tale')).toContainText('Celadon');
   await page.keyboard.press('ArrowRight');
   await expect(page.getByTestId('map-tale')).toContainText('Silph Co.');
-  await expect(page.getByTestId('map-sheet')).toContainText('Lugares visitados: 1/5');
+  await expect(page.locator('.world-spot.is-active')).toContainText('Silph Co.');
+  await expect(page.getByTestId('map-sheet')).toContainText('Lugares vistos neste mapa: 2/20');
   await page.getByTestId('map-tale').click(); // o cartão leva ao próximo lugar
-  await expect(page.getByTestId('map-sheet')).toContainText('Lugares visitados: 2/5');
+  await expect(page.getByTestId('map-sheet')).toContainText('Lugares vistos neste mapa: 3/20');
   // Esc sai da região, mas não da aba.
   await page.keyboard.press('Escape');
   await expect(map).toHaveAttribute('data-zoomed', 'false');
@@ -307,10 +310,20 @@ test('mapa: viaja, visita um lugar, lembra dele e abre o jogo certo', async ({ p
   await expect(map).toBeHidden();
   // Voltando, o lugar continua visitado, e o Enter leva ao jogo.
   await page.keyboard.press('q');
-  // Um clique no desenho da ilha basta; a lista já vem no FireRed, o único com save.
-  await page.locator('.world-lands [data-region=kanto] > circle').first().click();
+  // Um clique no desenho de uma ilha basta (a primeira ela divide com Johto); a lista já vem no FireRed, o único com save.
+  await page.locator('.world-lands [data-region=kanto] > path').nth(1).click();
   await expect(map).toHaveAttribute('data-region', 'kanto');
-  await expect(page.getByTestId('map-sheet')).toContainText('Lugares visitados: 2/5');
+  await expect(page.getByTestId('map-sheet')).toContainText('Lugares vistos neste mapa: 3/20');
+  // Um clique numa ilha distante vai até ela.
+  await page.keyboard.press('Escape');
+  await page.locator('.world-lands [data-region=paldea] > path').last().click();
+  await expect(page.getByTestId('map-tale')).toContainText('Academia Blueberry');
+  // Sair da aba e voltar deixa a pessoa na mesma região.
+  await page.keyboard.press('e');
+  await page.keyboard.press('q');
+  await expect(map).toHaveAttribute('data-region', 'paldea');
+  await page.keyboard.press('Escape');
+  await page.locator('.world-lands [data-region=kanto] > path').nth(1).click();
   await page.keyboard.press('Enter');
   await expect(page.getByTestId('details')).toContainText('Pokémon FireRed');
 });
@@ -491,7 +504,7 @@ test('Bank: renomeia a caixa, procura e solta um Pokémon', async ({ page }) => 
 });
 
 test('Pokédex: ficha rolada pelo teclado, brilhante e filtro mantido ao trocar de jogo', async ({ page }) => {
-  await page.keyboard.press('p');
+  await page.getByRole('tab', { name: 'Pokédex' }).click();
   await page.keyboard.press('Enter');
   await expect(page.getByTestId('dex-entry')).toHaveAttribute('data-reading', 'true');
   await expect(page.locator('.hints').last()).toContainText('Mudar a forma');
@@ -506,6 +519,6 @@ test('Pokédex: ficha rolada pelo teclado, brilhante e filtro mantido ao trocar 
   await expect(page.locator('.dex-grid li')).toHaveCount(1);
   await page.keyboard.press('ArrowDown');
   await page.keyboard.press('d');
-  await expect(page.getByTestId('dex').getByRole('heading', { level: 2 })).not.toContainText('launcher');
+  await expect(page.getByTestId('dex').getByRole('heading', { level: 2 })).not.toContainText('National');
   await expect(page.locator('.dex-grid li')).toHaveCount(1);
 });

@@ -70,6 +70,7 @@ function createWindow() {
       contextIsolation: true,
       sandbox: true,
       webSecurity: true,
+      autoplayPolicy: 'no-user-gesture-required', // a música da abertura toca antes do primeiro botão
     },
   });
   launcherWindow = window;

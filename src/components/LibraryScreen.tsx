@@ -57,7 +57,7 @@ function hintKeys(device: Device, view: LibraryView, versions: boolean, inRegion
   const stick = (way: string, ...keyboard: string[]) => (device === 'keyboard' ? keyboard : [`R ${way}`]);
   if (view === 'map') return [
     ...(inRegion
-      ? [[['←', '→'], 'hintPlaces'], [['↑', '↓'], 'hintMapGames'], [name([0], 'Enter'), 'hintGoGame'], [name([1], 'Esc'), 'hintWorld']] as [string[], TextKey][]
+      ? [[['←', '→', '↑', '↓'], 'hintPlaces'], [name([6, 7], 'A', 'D'), 'hintMapGames'], [name([0], 'Enter'), 'hintGoGame'], [name([1], 'Esc'), 'hintWorld']] as [string[], TextKey][]
       : [[['←', '→', '↑', '↓'], 'hintTravel'], [name([0], 'Enter'), 'hintRegion']] as [string[], TextKey][]),
     [name([9], 'F1'), 'hintSettings'],
   ];
@@ -92,7 +92,8 @@ export function LibraryScreen({
   const tabs = VIEWS.map(id => ({ id, label: id === 'games' ? t('games') : id === 'map' ? t('map') : id === 'bank' ? 'Bank' : 'Pokédex' }));
   // O mapa abre na região do jogo escolhido.
   const [place, setPlace] = useState({ region: regionOf(group.region), zoomed: false });
-  useEffect(() => { if (view !== 'map') setPlace({ region: regionOf(group.region), zoomed: false }); }, [view, group.region]);
+  // Sair do mapa e voltar deixa a pessoa onde estava; escolher um jogo de outra região leva a ela.
+  useEffect(() => { setPlace({ region: regionOf(group.region), zoomed: false }); }, [group.region]);
   /** Legenda do editor de Pokémon, no Bank, ou da ficha aberta, na Pokédex. */
   const [panelHints, setPanelHints] = useState<Hint[] | null>(null);
   useEffect(() => setPanelHints(null), [view]);

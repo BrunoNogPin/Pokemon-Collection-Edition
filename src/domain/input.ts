@@ -1,6 +1,6 @@
 import type { PadLayout } from './settings';
 
-export type Command = 'left' | 'right' | 'up' | 'down' | 'confirm' | 'back' | 'menu' | 'fullscreen' | 'view' | 'viewBack' | 'restart' | 'dex' | 'select' | 'boxPrevious' | 'boxNext' | 'previousGame' | 'nextGame' | 'options' | 'send' | 'search';
+export type Command = 'left' | 'right' | 'up' | 'down' | 'confirm' | 'back' | 'menu' | 'fullscreen' | 'view' | 'viewBack' | 'restart' | 'select' | 'boxPrevious' | 'boxNext' | 'previousGame' | 'nextGame' | 'options' | 'send' | 'search';
 /** No Bank, WASD faz o do analógico direito (W e S trocam o jogo; A e D, a caixa), e ZXCV cuida dos Pokémon. */
 const BANK_KEYS: Record<string, Command> = { w: 'previousGame', s: 'nextGame', a: 'boxPrevious', d: 'boxNext', z: 'restart', x: 'select', c: 'options', v: 'send', f: 'search' };
 export function keyboardCommand(key: string, bank = false): Command | undefined {
@@ -8,7 +8,7 @@ export function keyboardCommand(key: string, bank = false): Command | undefined 
   const keys: Record<string, Command> = {
     ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'up', ArrowDown: 'down',
     Enter: 'confirm', ' ': 'confirm', Escape: 'back', F1: 'menu', F11: 'fullscreen',
-    b: 'view', B: 'view', v: 'viewBack', V: 'viewBack', g: 'nextGame', G: 'nextGame', r: 'restart', R: 'restart', p: 'dex', P: 'dex', s: 'select', S: 'select', x: 'select', X: 'select',
+    b: 'view', B: 'view', v: 'viewBack', V: 'viewBack', g: 'nextGame', G: 'nextGame', r: 'restart', R: 'restart', s: 'nextGame', S: 'nextGame',
     q: 'viewBack', Q: 'viewBack', e: 'view', E: 'view', a: 'boxPrevious', A: 'boxPrevious', d: 'boxNext', D: 'boxNext',
   };
   return keys[key];
@@ -29,7 +29,7 @@ export function padCommand(pad: PadSnapshot): Command | undefined {
   if (pressed(9)) return 'menu';
   if (pressed(0)) return 'confirm';
   if (pressed(3)) return 'restart';
-  if (pressed(2)) return 'dex';
+  if (pressed(2)) return 'select';
   if (pressed(4)) return 'viewBack';
   if (pressed(5)) return 'view';
   if (pressed(6)) return 'boxPrevious';

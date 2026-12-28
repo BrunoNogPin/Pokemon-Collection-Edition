@@ -19,13 +19,13 @@ afterEach(() => rmSync(root, { recursive: true, force: true }));
 
 describe('cache no disco rápido', () => {
   it('muda a pasta e deixa um atalho: o jogo lê e grava pelo mesmo caminho', async () => {
-    expect(await moveCache(cache, target, () => true, faster)).toBe(true);
+    expect(await moveCache(cache, target, () => true, faster, 0)).toBe(true);
     expect(lstatSync(cache).isSymbolicLink()).toBe(true);
     expect(readFileSync(path.join(cache, 'spirv', 'a.bin'), 'utf8')).toBe('shader');
     writeFileSync(path.join(cache, 'novo.bin'), 'x');
     expect(existsSync(path.join(target, 'novo.bin'))).toBe(true);
     expect(existsSync(`${cache}.antigo`)).toBe(false);
-    expect(await moveCache(cache, target, () => true, faster)).toBe(false);
+    expect(await moveCache(cache, target, () => true, faster, 0)).toBe(false);
   });
   it('não mexe em nada se um jogo abriu no meio, ou se o outro disco não é mais rápido', async () => {
     expect(await moveCache(cache, target, () => false, faster)).toBe(false);
@@ -35,7 +35,7 @@ describe('cache no disco rápido', () => {
     expect(existsSync(target) || existsSync(`${target}.novo`)).toBe(false);
   });
   it('refaz a pasta de destino que sumiu', async () => {
-    await moveCache(cache, target, () => true, faster);
+    await moveCache(cache, target, () => true, faster, 0);
     rmSync(target, { recursive: true });
     repairCache(cache);
     writeFileSync(path.join(cache, 'b.bin'), 'x');

@@ -1,9 +1,8 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import type { PokemonInfo } from '../domain/bridge';
 import { useI18n } from '../domain/i18n';
-import { habitatOf } from '../domain/habitat';
+import { habitatOf, walkerIcon } from '../domain/habitat';
 import { homes, stroll, type Point, type RegionId, type Visitor } from '../domain/world';
-import { PokemonIcon } from './PokemonIcon';
 
 /** Velocidade do passeio, em unidades do mapa por segundo. */
 const SPEED = { land: 13, sea: 10, air: 22 };
@@ -56,7 +55,7 @@ function Walker({ pokemon, index, visitor, taken, onPick }: { pokemon: PokemonIn
     <div ref={element} className="world-walker" data-habitat={visitor.habitat} data-walking={walking} data-right={right}
       style={{ transform: `translate(${x}px, ${y}px)`, transitionDuration: `${seconds}s`, zIndex: Math.round(y), '--late': `${(index % 6) * -0.13}s` } as CSSProperties}>
       <button type="button" tabIndex={-1} className={cheers ? 'is-happy' : ''} aria-label={pokemon.nickname} onClick={event => { event.stopPropagation(); setCheers(cheers + 1); onPick(); }}>
-        <span key={cheers}><i><PokemonIcon pokemon={pokemon} /></i></span>
+        <span key={cheers}><i><img className="pokemon-icon" src={`./sprites/${walkerIcon(pokemon)}.webp`} alt={pokemon.name} /></i></span>
         <strong>{pokemon.nickname}{!pokemon.egg && <small>{t('level')} {pokemon.level}</small>}</strong>
       </button>
     </div>

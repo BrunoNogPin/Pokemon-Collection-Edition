@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { catalog } from './catalog';
-import { filterDex, gameAreas, launcherAreas, NO_FILTERS, type DexSpecies } from './dex';
+import { filterDex, gameAreas, giantMeters, launcherAreas, NO_FILTERS, shownForms, type DexSpecies } from './dex';
+import drawings from './formIcons.json';
 
 const list: DexSpecies[] = [
   { species: 1, name: 'Bulbasaur', state: 'caught', types: [11, 3], height: 70, weight: 69 },
@@ -26,6 +27,18 @@ describe('Pokédex', () => {
     expect([unova.first, unova.species[0], unova.species.length]).toEqual([0, 494, 156]); // Victini é o número 0
     expect(gameAreas('scarlet', 9).map(area => area.species.length)).toEqual([400, 200, 243]);
     expect(gameAreas('shining-pearl', 8).at(-1)?.species).toHaveLength(493);
+  });
+  it('Gigantamax: vêm logo depois da forma comum, com a altura delas, e só onde existem', () => {
+    const [bulbasaur, charmander] = list;
+    const ids = (species: number, giants: boolean) => shownForms({ ...charmander, species, giants }).map(({ id }) => id);
+    expect(ids(6, true).slice(0, 2)).toEqual(['0', 'gmax']);
+    expect(ids(6, false)).not.toContain('gmax');
+    expect(ids(892, true).slice(0, 3)).toEqual(['0', 'gmax', 'gmax1']);
+    expect(shownForms({ ...bulbasaur, giants: true })).toHaveLength(1);
+    expect([giantMeters(6, 'gmax'), giantMeters(892, 'gmax1'), giantMeters(6, '0')]).toEqual([28, 26, undefined]);
+    const drawn = Object.entries(drawings).flatMap(([species, forms]) => forms.filter(id => id.startsWith('gmax')).map(id => giantMeters(Number(species), id)));
+    expect(drawn).toHaveLength(34);
+    expect(drawn.every(meters => meters! >= 14)).toBe(true);
   });
   it('divide a do launcher por região', () => {
     const areas = launcherAreas(1025);

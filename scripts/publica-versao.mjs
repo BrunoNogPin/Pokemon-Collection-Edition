@@ -21,6 +21,8 @@ const FORBIDDEN = [
 ];
 // Exceção autorizada pelo autor em 25/12/2026: as pontes do menu de pausa, geradas do código do projeto (scripts/build-shim.mjs).
 const ALLOWED = new Set(['electron/shim/SDL2.dll', 'electron/shim/SDL3.dll', 'electron/shim/version.dll', 'electron/gerador/gerador.exe']);
+// As músicas do launcher, compostas por scripts/compose-music.py, também são do projeto.
+for (const id of ['abertura', 'start', 'jogos', 'bank', 'pokedex']) { ALLOWED.add(`Assets/_standard/musicas/${id}.ogg`); ALLOWED.add(`public/assets/musica-${id}.ogg`); }
 const MAX_MB = 50; // o GitHub avisa a partir daí e recusa acima de 100
 
 const GH = ['C:/Program Files/GitHub CLI/gh.exe'].find(existsSync) ?? 'gh';

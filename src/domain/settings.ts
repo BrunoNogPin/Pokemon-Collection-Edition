@@ -57,7 +57,7 @@ export interface AppSettings {
   /** Permissão para usar cheats: a de cada jogo ou, sem escolha própria, a geral. */
   cheats: { all: boolean; games: Record<string, boolean> };
   /** Mostrar no Discord o que se joga. */
-  discord: boolean;
+  presence: boolean;
   /** Tamanho dos textos e botões do launcher, em %. Até a versão 0.3 ficava em uiScale, em que o 100 de agora era 80. */
   uiSize: number;
 }
@@ -74,10 +74,9 @@ export function nextCheats(now: 'off' | 'mixed' | 'on', own: AppSettings['cheats
 export const cheatsAllowed = ({ cheats }: Pick<AppSettings, 'cheats'>, gameId: string) => cheats.games[gameId] ?? cheats.all;
 
 /**
- * Número do cadastro do launcher no Discord, um só para todos. Vazio, o Discord só mostra o nome do programa, pela lista
- * de jogos dele; com ele, mostra também o jogo aberto. Não é segredo.
+ * Número do cadastro do launcher no Discord, um só para todos: quem usa não entra em conta nenhuma. Não é segredo.
  */
-export const DISCORD_APP: string = '';
+export const DISCORD_APP = '1587162006081765540';
 export const MAX_FOLDERS = 20;
 
 export const UI_SCALE = { min: 70, max: 200, step: 10 };
@@ -112,7 +111,7 @@ export function defaultSettings(): AppSettings {
     look: 'dynamic',
     tone: 'light',
     cheats: { all: false, games: {} },
-    discord: true,
+    presence: true,
     uiSize: 100,
     audio: { effects: true, music: true, volume: 50 },
     paths: { romsDirs: [], savesDir: 'saves', emulators: {}, roms: {}, biosDir: '' },
@@ -138,7 +137,8 @@ export function parseSettings(raw: unknown): AppSettings {
     if (typeof c.all === 'boolean') out.cheats.all = c.all;
     if (c.games && typeof c.games === 'object') out.cheats.games = Object.fromEntries(Object.entries(c.games).filter(([id, value]) => id.length <= 64 && typeof value === 'boolean'));
   }
-  if (typeof record.discord === 'boolean') out.discord = record.discord;
+  // O "discord" gravado até a 0.10.0 vinha desligado e não valia: agora começa ligado.
+  if (typeof record.presence === 'boolean') out.presence = record.presence;
   if (typeof record.uiSize === 'number' && Number.isFinite(record.uiSize)) out.uiSize = clampScale(record.uiSize);
   // Quem nunca mexeu no tamanho recebe o padrão novo; quem escolheu um continua vendo o mesmo.
   else if (typeof record.uiScale === 'number' && Number.isFinite(record.uiScale) && record.uiScale !== 100) out.uiSize = clampScale(record.uiScale / 0.8);

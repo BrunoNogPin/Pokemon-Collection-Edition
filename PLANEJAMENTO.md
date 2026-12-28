@@ -35,7 +35,8 @@
 | `electron/player.cjs`, `src/player/` | Jogos de GB e GBC, e o menu de pausa |
 | `electron/trainers.cjs`, `savetool/` (C#) | Leitura e alteração dos saves |
 | `src/` | Interface React. Catálogo em `src/data/catalog.json`, textos em `src/domain/i18n*.ts` |
-| `src/domain/world.ts`, `habitat.ts`, `i18nMap.ts` | Aba Mapa: regiões, lugares famosos, contornos, textos e onde cada Pokémon anda (terra, água ou ar). As sombras das regiões não visitadas saem de `node scripts/build-map-shades.mjs` |
+| `src/domain/world.ts`, `places.ts`, `worldLand.ts`, `placeLabels.ts`, `habitat.ts`, `i18nMap.ts` | Aba Mapa: regiões, cidades e lugares (com textos), contornos tirados da pintura, posição dos nomes e onde cada Pokémon anda (terra, água ou ar). As sombras das regiões não visitadas saem de `node scripts/build-map-shades.mjs` |
+| `src/domain/audio.ts`, `scripts/compose-music.py` | Músicas do launcher: uma por tela, compostas em código (`python scripts/compose-music.py` refaz os arquivos de `Assets/_standard/musicas/`) |
 | `Assets/_standard/` | Artes originais: ver [`ASSETS_GUIDE.md`](ASSETS_GUIDE.md) |
 
 `src/data/catalog.json` é gerado de `Pokemon_Main_Core_Games.md` por `npm run catalog:generate`: mude o texto lá, não no JSON.
@@ -266,15 +267,10 @@ Segundo os autores dos programas, Shield nunca foi testado, ninguém terminou Sw
 
 ## Pauta de 28/12/2026 (pedida pelo autor em 27/12/2026)
 
-1. **Discord.** Do jeito da 0.10.0 (adicionar o launcher em "Jogos registrados") ainda não é o que o autor quer. Explorar:
-   - *Cadastro único do launcher no Discord*, feito pelo autor na conta dele, de graça. O número vai em `DISCORD_APP` (`src/domain/settings.ts`) e vale para todo mundo, sem ninguém digitar nada.
-     Aparecem o nome do jogo e o tempo, e dá para somar imagem. O envio já existe (`electron/discord.cjs`), testado só com um Discord de mentira. É o caminho recomendado.
-   - Sem cadastro, o Discord só mostra o nome do programa aberto. Não usar o cadastro de outro projeto.
-   - Antes de mexer: perguntar ao autor o que ele viu no perfil e como quer que apareça.
-2. **Pokédex: aumentar mais um pouco.** Hoje a imagem da ficha tem 14,5rem (`.dex-portrait`, em `src/dex.css`; era 11rem). Confirmar se é só a imagem ou também a coluna da ficha e as letras. Mostrar 2 ou 3 tamanhos antes.
-3. **Músicas próprias.** Hoje o launcher não traz nenhuma: toca só o que a pessoa põe em `music/`. Caminhos: compor em código (notas e timbres nossos, arquivo mínimo, sem depender de licença de ninguém)
-   ou gerar por IA (som mais rico; ler os termos do serviço antes). Não imitar melodias dos jogos. Começar por uma faixa de teste para o Start e outra para a seleção de jogos.
-   Faixas nossas entram no programa, fora de `music/`, que continua da pessoa; `publica-versao.mjs` barra `.ogg`/`.mp3` e precisará de exceção para elas.
+1. **Discord: feito.** Cadastro único do autor, "Pokémon Collection Edition" (número público em `DISCORD_APP`, `src/domain/settings.ts`). Aparece ao abrir o programa, sem login. Conferido com um Discord de verdade.
+   Falta, se o autor quiser: ícone do aplicativo no portal do Discord.
+2. **Pokédex maior: feito** (opção B: coluna de 42rem, imagem de 24rem), com as 34 formas Gigantamax desenhadas no estilo dos ícones (`<número>-gmax.webp`).
+3. **Músicas próprias: feito.** Cinco faixas compostas em código. Tocam no programa; o autor ainda precisa ouvir e aprovar.
 4. **Cópias próprias (fork) dos programas que abrem os jogos.** Consulta ao GitHub em 27/12/2026:
    - Os de Switch (ZA, Scarlet/Violet, Let's Go, Sword/Shield) têm código aberto, licença MIT, e nasceram do mesmo projeto: o LAS Recomp, de peiikai. Uma melhoria na base pode servir a vários.
    - Exceção: o repositório do PL:A Recomp (Legends: Arceus) só tem o leia-me e o programa pronto. Sem achar o código, não dá para trabalhar nele.
@@ -282,7 +278,10 @@ Segundo os autores dos programas, Shield nunca foi testado, ninguém terminou Sw
    - uDPRE é MIT e quase todo em Python.
    - Custo: os projetos mudam toda semana, e cada cópia precisa receber as novidades dos autores. Recomendação: só copiar quando a ponte (`electron/shim/`) não resolver, começando por um, e oferecer a melhoria ao autor original.
    - No GitHub, o fork de um repositório público é público. Para trabalhar em particular, o caminho é uma cópia num repositório privado nosso.
-5. **Fotos do guia:** as de `docs/` são da 0.9.0 e ainda mostram "Configurações" e "Créditos" na legenda. Refazer junto com o tamanho novo da Pokédex.
+   - Situação: o autor pediu para deixar para depois.
+5. **Fotos do guia: feito**, com o mapa, a Pokédex e o Bank novos.
+6. **Mapa: feito.** Pintura nova (`Assets/_standard/mapa/mundo.webp`, 4576 × 2574) a partir dos mapas oficiais. Anistar ficou a nordeste de Kalos, como no mapa do jogo.
+   Mudou a pintura? Refazer o contorno em `worldLand.ts`, conferir `places.ts` e rodar `build-map-shades.mjs` e `npm run assets:sync`.
 
 ## O que falta
 
@@ -296,16 +295,14 @@ Segundo os autores dos programas, Shield nunca foi testado, ninguém terminou Sw
 8. A linha do tempo tem anos repetidos (dois "2004").
 9. Emerald: numa abertura com a Pokédex do próprio jogo na tela, o menu mostrou "Dados do último save" com a partida já aberta. Visto uma vez, sem confirmar.
 10. Sugestões à espera do autor: o Bank abrir no jogo escolhido na biblioteca, e não no último usado; ordenar as caixas também por nível, tipo, brilhantes primeiro e jogo de origem.
-11. Discord: hoje a pessoa adiciona o launcher em "Jogos registrados", sem código, e aparece o nome do launcher. Para aparecer o nome de cada jogo, o Discord exige um cadastro
-    do aplicativo, feito uma vez pelo autor: o número vai em `DISCORD_APP` (`src/domain/settings.ts`) e liga `electron/discord.cjs` para todo mundo. Testado só com um Discord de mentira.
-12. Revisar datas, sinopses e créditos do catálogo (marcados como não verificados).
+11. Revisar datas, sinopses e créditos do catálogo (marcados como não verificados).
 
 **Pedidos do `Ideia.txt` ainda abertos**
 
 | Pedido | Situação |
 |---|---|
 | Fundo para cada jogo | Parcial: um por região |
-| Mapa da região e mapa-múndi | Mapa-múndi feito em 26/12/2026 (aba Mapa), com a equipe de todos os saves passeando, como no Poké Pelago: os de água nadam e os que voam passam por cima do mar (`MapWalkers.tsx`; caminhos em `homes` e `stroll`, de `world.ts`). Mapa próprio de cada região, com cidades e rotas: não feito |
+| Mapa da região e mapa-múndi | Mapa-múndi feito em 26/12/2026 (aba Mapa), com a equipe de todos os saves passeando, como no Poké Pelago: os de água nadam e os que voam passam por cima do mar (`MapWalkers.tsx`; caminhos em `homes` e `stroll`, de `world.ts`). Em 28/12/2026, pintura nova e cidades navegáveis em cada região |
 | Ordenar por região e cronologia | Só por lançamento (região foi removida em 14/10) |
 | Box art, letterbox | Adiados pelo autor em 24/12/2026 |
 | Pasta de keys/BIOS nas Configurações | Não feito (o campo sem efeito foi retirado) |

@@ -1,6 +1,7 @@
 import { readdirSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import forms from './formIcons.json';
+import { GLIDERS, walkerIcon } from './habitat';
 import { iconName } from './icons';
 
 describe('ícones dos Pokémon', () => {
@@ -20,6 +21,15 @@ describe('ícones dos Pokémon', () => {
     expect(iconName({ species: 25 })).toBe('25');
     expect(iconName({ species: 25, form: '1', egg: true })).toBe('egg');
     expect(iconName({ species: 1026 })).toBe('unknown');
+  });
+
+  it('no mapa, quem plana tem o desenho de asas abertas, comum e brilhante', () => {
+    const files = [...GLIDERS].map(species => `${species}.webp`).sort();
+    for (const folder of ['public/sprites/voo', 'public/sprites/voo/shiny']) expect(readdirSync(folder).filter(file => file.endsWith('.webp')).sort()).toEqual(files);
+    expect(walkerIcon({ species: 6 })).toBe('voo/6');
+    expect(walkerIcon({ species: 6, shiny: true })).toBe('voo/shiny/6');
+    expect(walkerIcon({ species: 6, egg: true })).toBe('egg');
+    expect(walkerIcon({ species: 25 })).toBe('25');
   });
 
   it('Vivillon: o desenho da espécie é o Meadow, e o Icy Snow tem o seu', () => {

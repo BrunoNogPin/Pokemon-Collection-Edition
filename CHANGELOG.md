@@ -6,6 +6,30 @@ Cada item fica num destes grupos: **Adicionado** (coisa nova), **Alterado** (fun
 
 ## Em andamento
 
+### Adicionado
+
+- **Mapa novo**, pintado a partir dos mapas oficiais dos jogos, com costas naturais, mais detalhes e as ilhas extras: Sevii, Ilha da Armadura, Tundra da Coroa, Kitakami e Academia Blueberry.
+- Mapa: **171 cidades, ilhas e lugares famosos** para visitar com as setas, cada um com uma lembrança e um Pokémon. Os visitados ganham uma Poké Ball. A e D (ou LT e RT) trocam o jogo da lista.
+- Mapa: 54 Pokémon voadores planam de asas abertas, na cor comum e na brilhante.
+- Pokédex: as 34 formas **Gigantamax**, comuns e brilhantes, no mesmo estilo dos outros desenhos.
+- **Cinco músicas próprias:** abertura, Start, jogos e mapa, Bank e Pokédex. As que você puser em `music/` continuam valendo nas abas, no lugar das nossas.
+- Editor do Bank: opção **Alfa** em Legends: Arceus e Legends: Z-A.
+- **Discord:** o que você está jogando aparece sozinho no perfil, com o nome do jogo, sem login e sem configurar nada.
+
+### Alterado
+
+- A Pokédex do launcher agora se chama **National Pokédex**, e a ficha está maior: imagem, letras e coluna.
+- As barras de rolagem seguem a cor do jogo.
+- Mapa: sair da aba e voltar deixa você na região em que estava, e um clique numa ilha distante vai direto até ela.
+
+### Corrigido
+
+- Uma das fontes dos painéis não carregava no programa.
+
+### Removido
+
+- O botão X do teclado na Pokédex, na seleção de jogos e no mapa.
+
 ## 0.10.0 (27/12/2026)
 
 ### Adicionado

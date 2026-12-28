@@ -66,6 +66,7 @@ static class Editor
         if (pk.Format > 2) fields.AddRange(["nature", "ability", "ball", "metLevel"]);
         if (pk.Format > 1 && pk is not (PB7 or PA8)) fields.Add("item");
         if (pk is ITeraType) fields.Add("tera");
+        if (pk is IAlpha and (PA8 or PA9)) fields.Add("alpha");
         if (Keepable(pk, save).Length > 1) fields.Add("form");
         var (max, total) = Training(pk);
         return new Edited(Write(pk), Reader.Describe(pk, index, true)!, fields.ToArray(), pk.Form, pk.Form < forms.Length ? forms[pk.Form] : null, pk.IsNicknamed,
@@ -161,6 +162,7 @@ static class Editor
             case "item": pk.HeldItem = Math.Clamp(value, 0, save.MaxItemID); break;
             case "ball": pk.Ball = (byte)Math.Clamp(value, 1, save.MaxBallID); break;
             case "tera" when pk is ITeraType tera: tera.SetTeraType((MoveType)Math.Clamp(value, 0, 17)); break;
+            case "alpha" when pk is IAlpha and (PA8 or PA9): SetAlpha(pk, value != 0); break;
             case "iv": SetIvs(pk, at => at == index ? value : null); break;
             case "ivs": SetIvs(pk, _ => value); break;
             case "ev": SetTraining(pk, at => at == index ? value : null); break;
@@ -289,6 +291,20 @@ static class Editor
         if (shiny is { } bright && bright != pk.IsShiny) pk.SetIsShiny(bright);
     }
 
+    static bool IsAlpha(PKM pk) => pk is IAlpha { IsAlpha: true };
+
+    /** Alfa dos Legends: a marca e o tamanho, que nele é sempre o maior. Ao deixar de ser, volta a um tamanho comum. */
+    static void SetAlpha(PKM pk, bool on)
+    {
+        if (pk is not IAlpha marked || marked.IsAlpha == on) return;
+        marked.IsAlpha = on;
+        if (pk is IScaledSize3 size) size.Scale = on ? byte.MaxValue : (byte)128;
+        if (pk is not PA8 arceus) return;
+        (arceus.HeightScalar, arceus.WeightScalar) = on ? (byte.MaxValue, byte.MaxValue) : ((byte)128, (byte)128);
+        arceus.ResetHeight();
+        arceus.ResetWeight();
+    }
+
     static bool FormFollowsGender(PKM pk) => (Species)pk.Species is Species.Meowstic or Species.Indeedee or Species.Oinkologne or Species.Basculegion;
 
     static void SetForm(PKM pk, byte form)
@@ -359,9 +375,9 @@ static class Editor
     {
         if (new LegalityAnalysis(old).Valid) return old;
         var criteria = old.Format < 3 ? EncounterCriteria.Unrestricted : EncounterCriteria.Unrestricted with { Nature = old.Nature, Gender = (Gender)old.Gender, Shiny = old.IsShiny ? Shiny.Always : Shiny.Never };
-        var found = Encounters(save, Owner(save, old), old.Species, old.Form, criteria).ToArray();
-        // Primeiro com tudo; depois abrindo mão dos golpes; por fim, dos atributos de nascença.
-        foreach (var (moves, ivs) in whole ? [(true, true)] : new[] { (true, true), (false, true), (true, false), (false, false) })
+        var found = Encounters(save, Owner(save, old), old.Species, old.Form, criteria, IsAlpha(old)).ToArray();
+        // Primeiro com tudo; depois abrindo mão dos golpes e dos atributos de nascença; por fim, da marca de Alfa.
+        foreach (var (moves, ivs, alpha) in whole ? [(true, true, true)] : new[] { (true, true, true), (false, true, true), (true, false, true), (false, false, true), (true, true, false), (false, false, false) })
         {
             foreach (var pk in found)
             {
@@ -371,6 +387,7 @@ static class Editor
                 if (ivs && !Ivs(made).SequenceEqual(Ivs(old))) continue;
                 if (moves) PutMoves(made, Enumerable.Range(0, 4).Select(old.GetMove).ToArray()); else LevelMoves(made, save);
                 if (made.IsShiny != old.IsShiny) made.SetIsShiny(old.IsShiny);
+                if (alpha) SetAlpha(made, IsAlpha(old));
                 Grow(made);
                 Settle(made);
                 if (!new LegalityAnalysis(made).Valid) continue;
@@ -444,7 +461,7 @@ static class Editor
     }
 
     /** Primeiro os encontros do próprio jogo, dos comuns aos de evento; depois os de outros jogos que chegam até ele. */
-    static IEnumerable<PKM> Encounters(SaveFile save, ITrainerInfo owner, ushort species, byte form, EncounterCriteria criteria)
+    static IEnumerable<PKM> Encounters(SaveFile save, ITrainerInfo owner, ushort species, byte form, EncounterCriteria criteria, bool alpha = false)
     {
         var versions = GameUtil.GetVersionsWithinRange(save.BlankPKM, save.Context).Where(version => version.Context != EntityContext.None).ToArray();
         var own = versions.Where(version => version == save.Version || save.Version.Contains(version)).ToArray();
@@ -456,7 +473,7 @@ static class Editor
             (probe.Species, probe.Form, probe.CurrentLevel) = (species, form, 100);
             probe.Gender = probe.GetSaneGender();
             var found = EncounterMovesetGenerator.GenerateEncounters(probe, save, ReadOnlyMemory<ushort>.Empty, group).Take(400)
-                .OrderBy(Rank).ThenBy(encounter => encounter.Species == species ? 0 : 1).ThenBy(encounter => encounter.LevelMin).Take(MaxTries).ToArray();
+                .OrderBy(encounter => alpha && encounter is not IAlphaReadOnly { IsAlpha: true }).ThenBy(Rank).ThenBy(encounter => encounter.Species == species ? 0 : 1).ThenBy(encounter => encounter.LevelMin).Take(MaxTries).ToArray();
             foreach (var encounter in found)
             {
                 if (clock.ElapsedMilliseconds > 4000) yield break;

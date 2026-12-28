@@ -70,7 +70,7 @@ export function NameEntry({ ref, device, title, value, max, optional, empty, onD
       else if (device === 'keyboard') { if (command === 'confirm') done(); }
       else if (command === 'confirm') press();
       else if (command === 'left' || command === 'right' || command === 'up' || command === 'down') setAt(moveKey(at, command, page));
-      else if (command === 'select' || command === 'dex') erase();
+      else if (command === 'select') erase();
       else if (command === 'restart') add(' ');
       else if (command === 'menu') done();
       else if (tabStep(command)) setPage(turnKeys(page, tabStep(command)));

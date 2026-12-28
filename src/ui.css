@@ -8,6 +8,8 @@
   --ink: #0d1412; --paper: #f4f1e8; --accent: var(--pick); --line: color-mix(in srgb, currentColor 28%, transparent);
 }
 * { box-sizing: border-box; }
+/* Barras de rolagem na cor do jogo. */
+:root, .panel { scrollbar-color: var(--pick) transparent; }
 button { font: inherit; color: inherit; cursor: pointer; }
 .library, .menu, .player { font-family: Bahnschrift, "Segoe UI", system-ui, sans-serif; font-stretch: semi-condensed; font-size: 1.6rem; font-weight: 500; line-height: 1.15; color: #fff; }
 .menu, .library { --shade: color-mix(in srgb, var(--panel) 45%, #000); }

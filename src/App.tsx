@@ -16,10 +16,15 @@ import { applyLook } from './domain/theme';
 import { createStickScroller } from './domain/scroll';
 import { Ask, type AskHandle } from './components/Ask';
 import { LanguageContext, translate } from './domain/i18n';
-import { music, playNavigate } from './domain/audio';
+import { music, playNavigate, type Scene } from './domain/audio';
 import type { PrepareProgress, TrainerCard } from './domain/bridge';
 
+/** Desde quando o launcher está aberto, para o Discord. */
+const openedAt = Date.now();
+
 type Screen = IntroStep | 'start' | 'library';
+
+const VIEW_MUSIC: Record<LibraryView, Scene> = { games: 'jogos', map: 'jogos', bank: 'bank', dex: 'pokedex' };
 
 export default function App() {
   const [saved] = useState(loadSavedState);
@@ -57,8 +62,7 @@ export default function App() {
 
   useEffect(() => { music.configure(settings.audio.music, settings.audio.volume); }, [settings.audio.music, settings.audio.volume]);
   useEffect(() => { void music.refresh(); }, [settingsOpen]);
-  // A música só toca na seleção de jogos: nem na abertura, nem na tela de Start.
-  useEffect(() => { music.setInLibrary(screen === 'library'); }, [screen]);
+  useEffect(() => { music.setScene(screen === 'library' ? VIEW_MUSIC[view] : screen === 'start' ? 'start' : 'abertura'); }, [screen, view]);
   useEffect(() => window.launcher?.onGameClosed(() => music.setGameRunning(false)), []);
 
   // Som ao trocar de jogo, versão ou aba (não toca ao abrir a tela).
@@ -82,14 +86,13 @@ export default function App() {
   }, [selection, reducedMotion, screen, settings]);
 
   // Discord: o jogo aberto ou a tela em que a pessoa está, desde quando.
-  const discordOn = settings.discord && DISCORD_APP !== '';
   const activity = playing ?? (screen === 'library' ? view : 'games');
   useEffect(() => {
-    if (!discordOn) { void window.launcher?.presence(null); return; }
+    if (!settings.presence) { void window.launcher?.presence(null); return; }
     const text = (key: Parameters<typeof translate>[1]) => translate(settings.language, key);
     const place = { games: 'presenceGames', map: 'presenceMap', bank: 'presenceBank', dex: 'presenceDex' } as const;
-    void window.launcher?.presence({ id: DISCORD_APP, details: playing ?? 'Pokémon Collection Launcher', state: text(playing ? 'presencePlaying' : place[activity as LibraryView]), since: playing ? Date.now() : null });
-  }, [discordOn, activity, settings.language]);
+    void window.launcher?.presence({ id: DISCORD_APP, details: playing ?? text(place[activity as LibraryView]), state: playing ? text('presencePlaying') : '', since: playing ? Date.now() : openedAt });
+  }, [settings.presence, activity, settings.language]);
 
   const settingsMenu = useRef<SettingsHandle>(null);
   const panel = useRef<PanelHandle>(null);
@@ -152,15 +155,11 @@ export default function App() {
       setView(current => VIEWS[(VIEWS.indexOf(current) + step) % VIEWS.length]);
       return;
     }
-    if (command === 'dex') {
-      setView(current => (current === 'dex' ? 'games' : 'dex'));
-      return;
-    }
     if (view !== 'games') { panel.current?.command(command); return; }
     if (command === 'back') { setScreen('start'); return; }
     if (command === 'confirm') { play.current?.play(); return; }
     if (command === 'restart') { play.current?.restart(); return; }
-    if (command === 'select' || command === 'nextGame') { importing.current?.pick(); return; }
+    if (command === 'nextGame') { importing.current?.pick(); return; }
     if (command === 'left') setSelection(current => moveGroup(current, -1));
     if (command === 'right') setSelection(current => moveGroup(current, 1));
     if (command === 'up') setSelection(current => moveVersion(current, -1));
@@ -229,8 +228,7 @@ export default function App() {
       }
       for (const command of commands) {
         // Em "Press Start", o Start do controle entra no launcher (F1 continua abrindo as Configurações).
-        // No Bank, o botão da Pokédex seleciona vários, como nos jogos.
-        commandRef.current(command === 'menu' && atStart.current ? 'confirm' : command === 'dex' && inBank.current ? 'select' : command);
+        commandRef.current(command === 'menu' && atStart.current ? 'confirm' : command);
       }
       frame = window.requestAnimationFrame(poll);
     };

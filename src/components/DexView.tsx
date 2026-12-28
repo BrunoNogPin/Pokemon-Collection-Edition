@@ -1,6 +1,6 @@
 import { memo, useEffect, useImperativeHandle, useMemo, useRef, useState, type CSSProperties, type ReactNode, type Ref } from 'react';
 import type { DexEntry, DexEvolution } from '../domain/bridge';
-import { filterDex, initial, NO_FILTERS, ORDERS, placeKey, shownForms, STATUSES, type DexArea, type DexFilters, type DexSpecies } from '../domain/dex';
+import { filterDex, giantMeters, initial, NO_FILTERS, ORDERS, placeKey, shownForms, STATUSES, type DexArea, type DexFilters, type DexSpecies } from '../domain/dex';
 import { isTextKey, useI18n, type TextKey } from '../domain/i18n';
 import { type Command, type Device } from '../domain/input';
 import { flavorsOf, useDexTexts } from '../domain/dexTexts';
@@ -93,6 +93,7 @@ export function DexView({ ref, title, list, areas = NO_AREAS, scopes, scope, onS
   const poseAt = posing.species === species && posing.at < poses.length ? posing.at : 0;
   const form = poses[poseAt];
   const data = form && form.id !== '0' ? form.data : undefined;
+  const giant = chosen && form ? giantMeters(chosen.species, form.id) : undefined;
   const pose = (step: number) => { if (species) setPosing({ species, at: (poseAt + step + poses.length) % poses.length }); };
   useEffect(() => { if (species) onSelect(species); }, [species, onSelect]);
 
@@ -235,7 +236,7 @@ export function DexView({ ref, title, list, areas = NO_AREAS, scopes, scope, onS
             </div>
             {texts?.genus[chosen.species] && <p className="dex-genus" data-testid="dex-genus">{texts.genus[chosen.species]}</p>}
             <p className="dex-state" data-state={chosen.state}>{t(chosen.state === 'caught' ? 'dexIsCaught' : chosen.state === 'seen' ? 'dexIsSeen' : 'dexIsMissing')}</p>
-            {chosen.height ? <p>{((data?.height || chosen.height) / 100).toLocaleString(language)} m · {((data?.weight || chosen.weight || 0) / 10).toLocaleString(language)} kg</p> : null}
+            {giant ? <p>{giant}+ m · ??? kg</p> : chosen.height ? <p>{((data?.height || chosen.height) / 100).toLocaleString(language)} m · {((data?.weight || chosen.weight || 0) / 10).toLocaleString(language)} kg</p> : null}
             {chosen.types && <p className="type-row">{(data?.types ?? chosen.types).map(type => <TypeBadge key={type} type={type} />)}</p>}
             {flavors.length > 0 && (
               <button type="button" tabIndex={-1} className="dex-flavor" data-testid="dex-flavor" onClick={nextFlavor}>
@@ -255,7 +256,7 @@ export function DexView({ ref, title, list, areas = NO_AREAS, scopes, scope, onS
 
 type Translate = ReturnType<typeof useI18n>['t'];
 /** Nome da forma; o PKHeX escreve os sexos só com a letra. */
-const formName = ({ name }: { name: string }, t: Translate) => (name === 'M' ? t('genderMale') : name === 'F' ? t('genderFemale') : !name || name === 'Normal' ? t('dexFormBase') : name.replace(/^([MF])-/, (_, sex: string) => `${t(sex === 'M' ? 'genderMale' : 'genderFemale')} · `));
+const formName = ({ name }: { name: string }, t: Translate) => (name === 'Emax' ? t('dexEternamax') : name.startsWith('Gmax') ? name.replace(/^Gmax-?/, rest => t('dexGigantamax') + (rest.endsWith('-') ? ' · ' : '')) : name === 'M' ? t('genderMale') : name === 'F' ? t('genderFemale') : !name || name === 'Normal' ? t('dexFormBase') : name.replace(/^([MF])-/, (_, sex: string) => `${t(sex === 'M' ? 'genderMale' : 'genderFemale')} · `));
 const poseName = (pose: { name: string; shiny: boolean }, t: Translate) => (pose.shiny ? `${formName(pose, t)} · ${t('dexShiny')}` : formName(pose, t));
 /** Deixa a forma escolhida no meio da fila, sem rolar a ficha. */
 const center = (element: HTMLElement) => { const row = element.parentElement!; row.scrollLeft = element.offsetLeft - row.offsetLeft - (row.clientWidth - element.offsetWidth) / 2; };

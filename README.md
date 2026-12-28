@@ -53,23 +53,26 @@ existe lá. Também há caixas próprias, sem limite, para guardar quem você qu
 
 Dá para procurar um Pokémon por espécie, tipo, golpe e outras condições, ordenar e renomear as caixas, e soltar quem não quer mais.
 
-![Bank do Pokémon Moon, com uma procura por tipo Voador](docs/bank.webp)
+![Bank do Pokémon Moon, com a ficha do Butterfree](docs/bank.webp)
 
 Com os **cheats** ligados, dá também para editar cada Pokémon (nível, natureza, golpes, atributos e muito mais) e criar um do nada numa casa vazia. O launcher
 avisa quando a combinação não seria possível no jogo e guarda uma cópia do save antes.
 
-![Editor de Pokémon, na ficha do Bank](docs/editor.webp)
+![Editor de Pokémon, na ficha do Bank, com a opção Alfa](docs/editor.webp)
 
 ### Ver o mundo todo
 
-O **Mapa** mostra as regiões, 44 lugares famosos e os Pokémon dos seus saves passeando por elas.
+O **Mapa** mostra as dez regiões, baseadas nos mapas dos jogos, com os Pokémon dos seus saves passeando por elas. Entre numa região e vá de cidade em cidade com as setas:
+são 171 cidades, ilhas e lugares famosos, cada um com uma lembrança, e os que você visita ganham uma Poké Ball.
 
 ![Mapa-múndi com todas as regiões](docs/mapa.webp)
+
+![Unova de perto, com as cidades](docs/mapa-regiao.webp)
 
 ### Completar a Pokédex
 
 A **Pokédex** soma tudo o que você já capturou em todos os jogos, e conta onde encontrar quem falta. Cada ficha traz a categoria, as descrições dos jogos
-em português (tradução do launcher: eles nunca saíram no idioma), as fraquezas, os atributos, as evoluções, as formas alternativas e a versão brilhante.
+em português (tradução do launcher: eles nunca saíram no idioma), as fraquezas, os atributos, as evoluções, as formas alternativas, inclusive as Gigantamax, e a versão brilhante.
 
 ![Pokédex somando todos os saves](docs/pokedex.webp)
 
@@ -104,7 +107,6 @@ em português (tradução do launcher: eles nunca saíram no idioma), as fraquez
 | Navegar | Setas | Direcional ou analógico |
 | Confirmar / voltar | Enter / Esc | A / B |
 | Trocar de aba | Q e E | LB e RB |
-| Ficha e Pokédex | P | X |
 | Menu | F1 | Start |
 | Abrir do início | R | Y |
 | Usar um save que já tenho | S | View (Select) |
@@ -112,6 +114,8 @@ em português (tradução do launcher: eles nunca saíram no idioma), as fraquez
 | Mudar a forma ou ver o brilhante, dentro da ficha | ← e → | Direcional ou analógico |
 | Filtros, na Pokédex | R | Y |
 | Outra descrição, na Pokédex | G | View (Select) |
+| Ir de cidade em cidade, no Mapa | Setas | Direcional ou analógico |
+| Trocar o jogo da lista, no Mapa | A e D | LT e RT |
 | Rolar listas depressa | Roda do mouse | Analógico direito |
 | Tela cheia | F11 | — |
 | Menu de pausa, dentro do jogo | Esc | Start |
@@ -135,12 +139,8 @@ Funciona com qualquer controle que o Windows reconheça. Prefere o A à direita,
 <details>
 <summary><b>Mostrar no Discord o que estou jogando</b></summary>
 
-Faça uma vez só, com o launcher aberto:
-
-1. No Discord, abra Configurações → Jogos registrados.
-2. Clique em **Adicione!** e escolha **Pokemon Collection Launcher**.
-
-Dali em diante, seus amigos veem no seu perfil que você está jogando, e há quanto tempo, sempre que o launcher estiver aberto. Por esse caminho o Discord mostra o nome do launcher, não o de cada jogo.
+Não precisa fazer nada: com o Discord aberto neste computador, ele aparece sozinho no seu perfil, com o jogo e há quanto tempo. O launcher não pede conta nem senha.
+Para desligar, vá ao Menu. Se nada aparecer, veja no Discord se Configurações → Privacidade de atividade deixa mostrar a sua atividade.
 
 </details>
 
@@ -220,7 +220,7 @@ Isso acontece quando o save mudou depois, pelo Bank, por um item ou por um save 
 | `Roms` | Seus jogos | São seus: o launcher só lê |
 | `saves` | Seus saves e as caixas do Bank | **Não** |
 | `engines` | Os programas que rodam os jogos e os jogos já preparados | Sim, mas será preciso instalar e preparar de novo |
-| `music` | Músicas suas para a tela de jogos (`.mp3`, `.ogg`, `.wav`, `.m4a` ou `.flac`) | Sim |
+| `music` | Músicas suas, que tocam nas abas no lugar das do launcher (`.mp3`, `.ogg`, `.wav`, `.m4a` ou `.flac`) | Sim |
 
 Em Sun e Moon, o save fica na pasta do Azahar, o programa que roda esses dois jogos.
 

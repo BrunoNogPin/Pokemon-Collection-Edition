@@ -244,6 +244,7 @@ export function MonEditor({ ref, target, device, place, games, onPreview, onHint
       ...(has('item') ? [listed('item', 'item', 'heldItem', mon.item ?? <i>{t('noItem')}</i>, first?.mon.item ?? undefined)] : []),
       ...(has('gender') ? [toggle('gender', 'gender', 'gender', mon.gender ?? 0, t(GENDERS[mon.gender ?? 0] ?? 'genderMale'), first?.mon.gender === undefined ? undefined : t(GENDERS[first.mon.gender] ?? 'genderMale'))] : []),
       ...(has('shiny') ? [toggle('shiny', 'shiny', 'shinyMon', mon.shiny ? 1 : 0, t(mon.shiny ? 'yes' : 'no'), first && t(first.mon.shiny ? 'yes' : 'no'))] : []),
+      ...(has('alpha') ? [toggle('alpha', 'alpha', 'alphaMon', sheet?.alpha ? 1 : 0, t(sheet?.alpha ? 'yes' : 'no'), first && t(first.mon.sheet?.alpha ? 'yes' : 'no'))] : []),
       ...(has('ball') ? [listed('ball', 'ball', 'ball', sheet?.ball, first?.mon.sheet?.ball)] : []),
       ...(has('friendship') ? [numeric('friendship', 'friendship', 'friendship', sheet?.friendship ?? 0, first?.mon.sheet?.friendship, 0, 255, 5)] : []),
     ];

@@ -38,7 +38,7 @@ function repairCache(cache) {
 }
 
 /** Muda a pasta para o disco rápido. canSwap: falso se um jogo abriu no meio da cópia (a mudança fica para a próxima vez). */
-async function moveCache(cache, target, canSwap = () => true, faster = isFaster) {
+async function moveCache(cache, target, canSwap = () => true, faster = isFaster, spare = SPARE_BYTES) {
   const copy = `${target}.novo`;
   const old = `${cache}.antigo`;
   // O launcher pode ter fechado enquanto apagava a cópia velha.
@@ -48,7 +48,7 @@ async function moveCache(cache, target, canSwap = () => true, faster = isFaster)
   await fs.promises.mkdir(path.dirname(target), { recursive: true });
   const size = await sizeOf(cache);
   const disk = await fs.promises.statfs(path.dirname(target));
-  if (disk.bavail * disk.bsize < size + SPARE_BYTES) return false;
+  if (disk.bavail * disk.bsize < size + spare) return false;
   await fs.promises.cp(cache, copy, { recursive: true });
   if (!canSwap() || await sizeOf(copy) !== size) { await fs.promises.rm(copy, { recursive: true, force: true }); return false; }
   await fs.promises.rm(target, { recursive: true, force: true });

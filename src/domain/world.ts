@@ -1,11 +1,13 @@
-// Mapa-múndi: onde fica cada região e cada lugar famoso, em unidades do desenho (1600 x 900).
-// Só dados e contas, sem imports além de tipos: scripts/build-map-shades.mjs também usa este arquivo.
+// Mapa-múndi: onde fica cada região, em unidades do desenho (1600 x 900). Os lugares estão em places.ts, e o contorno das ilhas, em worldLand.ts.
+// Só dados e contas: scripts/build-map-shades.mjs também usa este arquivo (daí o ".ts" nos imports).
 import type { Habitat } from './habitat';
+import { PLACES, type Place } from './places.ts';
+import { LAND } from './worldLand.ts';
 
 export type RegionId = 'kanto' | 'johto' | 'hoenn' | 'sinnoh' | 'hisui' | 'unova' | 'kalos' | 'alola' | 'galar' | 'paldea';
 export type Point = readonly [x: number, y: number];
-/** Lugar famoso; o número é o do Pokémon que aparece nele e também o identifica dentro da região. */
-export type Spot = readonly [species: number, x: number, y: number];
+export type Direction = 'left' | 'right' | 'up' | 'down';
+type Shape = readonly Point[];
 
 interface Region {
   /** Onde fica o nome no mapa. */
@@ -14,148 +16,111 @@ interface Region {
   view: Point;
   /** Jogo que empresta as cores. */
   theme: string;
-  /** Contorno das ilhas, simplificado. */
-  land: Point[][];
-  spots: Spot[];
+  /** Contorno das ilhas em que os Pokémon passeiam. */
+  land: readonly Shape[];
+  /** Arquipélagos da região que ficam longe dela, no mapa. */
+  far?: readonly (readonly Shape[])[];
 }
 
 /** A pintura vai além do desenho, para sobrar mar em qualquer formato de janela. */
 export const ART = { x: -240, y: -135, width: 2080, height: 1170 };
 
-const HOKKAIDO: Point[][] = [
-  [[1200, 130], [1265, 95], [1330, 55], [1390, 75], [1465, 95], [1500, 150], [1455, 205], [1400, 215], [1350, 250], [1290, 230], [1235, 220], [1190, 180]],
-  [[1510, 65], [1550, 50], [1575, 85], [1540, 110]],
-];
-const HONSHU: Point[] = [[1330, 335], [1400, 318], [1470, 335], [1520, 380], [1515, 440], [1535, 490], [1490, 525], [1462, 470], [1430, 475], [1420, 520], [1370, 530], [1320, 500], [1270, 545], [1215, 530], [1195, 485], [1150, 470], [1160, 400], [1215, 355], [1280, 370]];
+/** Kanto e Johto dividem a mesma ilha: a primeira das terras de Johto. */
+const HONSHU = LAND.johto[0];
 
 export const REGIONS: Record<RegionId, Region> = {
-  kanto: {
-    pin: [1440, 332], view: [1425, 455], theme: 'red',
-    land: [HONSHU, [[1395, 570], [1430, 565], [1440, 592], [1408, 600]]],
-    spots: [[137, 1432, 411], [105, 1493, 397], [151, 1473, 524], [150, 1419, 583], [149, 1335, 361]],
-  },
-  johto: {
-    pin: [1205, 562], view: [1195, 460], theme: 'gold',
-    land: [HONSHU, [[1075, 470], [1097, 465], [1102, 485], [1080, 490]], [[1108, 510], [1130, 505], [1136, 526], [1112, 530]], [[1062, 515], [1082, 511], [1086, 530], [1066, 535]], [[1088, 550], [1108, 546], [1113, 564], [1092, 568]]],
-    spots: [[250, 1227, 402], [130, 1261, 390], [52, 1232, 507], [249, 1088, 521], [25, 1312, 416]],
-  },
-  hoenn: {
-    pin: [1050, 790], view: [1150, 725], theme: 'emerald',
-    land: [[[965, 660], [1030, 620], [1100, 630], [1140, 665], [1130, 715], [1155, 755], [1120, 790], [1060, 800], [1000, 785], [950, 730]], [[1210, 655], [1250, 645], [1275, 675], [1255, 705], [1215, 700]], [[1285, 745], [1325, 735], [1340, 765], [1300, 780]], [[1190, 815], [1215, 810], [1222, 832], [1195, 838]]],
-    spots: [[323, 1057, 686], [382, 1243, 669], [386, 1315, 748], [384, 1206, 800]],
-  },
-  sinnoh: {
-    pin: [1395, 228], view: [1365, 155], theme: 'platinum', land: HOKKAIDO,
-    spots: [[483, 1367, 90], [480, 1289, 104], [481, 1234, 176], [482, 1439, 180], [485, 1544, 80]],
-  },
-  hisui: {
-    pin: [1262, 62], view: [1345, 155], theme: 'legends-arceus', land: HOKKAIDO,
-    spots: [[493, 1367, 90], [487, 1337, 150], [481, 1234, 176]],
-  },
-  unova: {
-    pin: [285, 462], view: [285, 300], theme: 'black2',
-    land: [[[150, 250], [205, 175], [290, 160], [345, 190], [420, 185], [430, 250], [395, 300], [440, 345], [415, 420], [352, 425], [325, 365], [290, 372], [272, 440], [195, 425], [170, 360], [120, 320]]],
-    spots: [[582, 402, 345], [519, 307, 397], [637, 227, 317], [643, 193, 208]],
-  },
-  kalos: {
-    pin: [865, 572], view: [800, 480], theme: 'x',
-    land: [[[722, 408], [785, 372], [850, 378], [915, 410], [945, 470], [925, 545], [870, 580], [800, 585], [745, 610], [700, 600], [712, 530], [660, 490], [668, 440]]],
-    spots: [[695, 819, 415], [676, 703, 480], [448, 662, 421], [716, 775, 545], [678, 915, 493]],
-  },
-  alola: {
-    pin: [300, 803], view: [285, 712], theme: 'sun',
-    land: [[[130, 650], [180, 625], [215, 655], [195, 700], [145, 705]], [[255, 610], [300, 600], [320, 640], [285, 665], [250, 645]], [[330, 690], [390, 665], [440, 700], [420, 760], [355, 765], [320, 735]], [[205, 760], [250, 740], [280, 775], [245, 810], [200, 800]]],
-    spots: [[793, 262, 698], [785, 175, 649], [758, 284, 630], [791, 383, 710], [789, 242, 772]],
-  },
-  galar: {
-    pin: [740, 262], view: [722, 195], theme: 'sword',
-    land: [[[690, 50], [745, 45], [765, 95], [735, 130], [770, 165], [775, 220], [810, 262], [798, 318], [735, 340], [665, 334], [640, 292], [675, 250], [650, 205], [665, 150], [645, 100]]],
-    spots: [[879, 721, 75], [6, 716, 132], [884, 711, 194], [890, 702, 310]],
-  },
-  paldea: {
-    pin: [610, 806], view: [660, 700], theme: 'scarlet',
-    land: [[[545, 625], [610, 585], [690, 590], [750, 605], [785, 650], [768, 712], [735, 765], [690, 812], [610, 808], [550, 760], [532, 690]]],
-    spots: [[1007, 654, 698], [906, 659, 772], [978, 586, 651], [939, 762, 686]],
-  },
+  kanto: { pin: [1420, 512], view: [1400, 405], theme: 'red', land: [HONSHU, ...LAND.kanto], far: [LAND.sevii] },
+  johto: { pin: [1160, 512], view: [1170, 405], theme: 'gold', land: LAND.johto },
+  hoenn: { pin: [1100, 805], view: [1170, 735], theme: 'emerald', land: LAND.hoenn },
+  sinnoh: { pin: [1300, 293], view: [1310, 158], theme: 'platinum', land: LAND.sinnoh },
+  hisui: { pin: [1390, 205], view: [1310, 158], theme: 'legends-arceus', land: LAND.sinnoh },
+  unova: { pin: [210, 250], view: [230, 262], theme: 'black2', land: LAND.unova },
+  kalos: { pin: [820, 585], view: [808, 556], theme: 'x', land: LAND.kalos },
+  alola: { pin: [205, 846], view: [225, 738], theme: 'sun', land: LAND.alola },
+  galar: { pin: [714, 245], view: [735, 215], theme: 'sword', land: LAND.galar },
+  paldea: { pin: [548, 846], view: [548, 775], theme: 'scarlet', land: LAND.paldea, far: [LAND.kitakami, LAND.blueberry] },
 };
 export const REGION_IDS = Object.keys(REGIONS) as RegionId[];
 /** Região do mapa pelo nome que ela tem no catálogo. */
 export const regionOf = (name: string) => name.toLowerCase() as RegionId;
 
-/** Kanto e Johto dividem a mesma ilha: cada uma usa a sua metade. */
+/** Cada uma usa a sua metade da ilha. */
 export const HALVES: Partial<Record<RegionId, string>> = {
-  johto: 'M1000,250H1318L1300,600H1000Z',
-  kanto: 'M1318,250H1600V640H1300Z',
+  johto: 'M1000,250H1293V530H1000Z',
+  kanto: 'M1293,250H1600V900H1293Z',
 };
 
 const at = <T,>(list: readonly T[], index: number) => list[(index + list.length) % list.length];
 
-function smooth(points: readonly Point[]): string {
+/** Curva fechada que passa pelos pontos. */
+export function smooth(points: readonly Point[]): string {
   return points.reduce((path, point, index) => {
     const [before, next, after] = [at(points, index - 1), at(points, index + 1), at(points, index + 2)];
     return `${path}C${point[0] + (next[0] - before[0]) / 6},${point[1] + (next[1] - before[1]) / 6} ${next[0] - (after[0] - point[0]) / 6},${next[1] - (after[1] - point[1]) / 6} ${next}`;
   }, `M${points[0]}`) + 'Z';
 }
 
-/** Recorta a costa. O "sorteio" é sempre o mesmo: a pintura do mapa foi feita sobre este contorno. */
-function rough(points: readonly Point[], seed: number): Point[] {
-  let state = seed;
-  const random = () => (state = (state * 16807) % 2147483647) / 2147483647 - 0.5;
-  let result = [...points];
-  for (const bend of [16, 8]) {
-    result = result.flatMap((from, index): Point[] => {
-      const to = at(result, index + 1);
-      const reach = Math.min(bend, Math.hypot(to[0] - from[0], to[1] - from[1]) / 3) * 2;
-      return [from, [Math.round((from[0] + to[0]) / 2 + random() * reach), Math.round((from[1] + to[1]) / 2 + random() * reach)]];
-    });
-  }
-  return result;
-}
+/** Contorno de toda a terra da região, em caminhos de SVG. */
+export const coast = (id: RegionId): string[] => [REGIONS[id].land, ...REGIONS[id].far ?? []].flat().map(smooth);
 
-/** Contorno das ilhas de uma região, em caminhos de SVG. */
-export function coast(id: RegionId): string[] {
-  return REGIONS[id].land.map((points, index) => {
-    // A ilha de Kanto e Johto foi desenhada como a primeira de Kanto; as ilhotas de Johto contam do zero. Hisui é Sinnoh.
-    const owner = points === HONSHU ? 'kanto' : id === 'hisui' ? 'sinnoh' : id;
-    const order = id === 'johto' && owner === 'johto' ? index - 1 : index;
-    return smooth(rough(points, owner.length * 991 + order * 77 + owner.charCodeAt(0)));
-  });
-}
-
-/** Retângulo que contém as ilhas da região, com uma sobra: é o tamanho da sombra dela. */
-export function landBox(id: RegionId) {
-  const points = REGIONS[id].land.flat();
+function boxOf(shapes: readonly Shape[]) {
+  const points = shapes.flat();
   const edge = (axis: 0 | 1, pick: (...values: number[]) => number) => pick(...points.map(point => point[axis]));
   const [x, y] = [edge(0, Math.min) - 24, edge(1, Math.min) - 24];
   return { x, y, width: edge(0, Math.max) + 24 - x, height: edge(1, Math.max) + 24 - y };
 }
+/** Retângulo que contém as ilhas da região, com uma sobra. */
+export const landBox = (id: RegionId) => boxOf(REGIONS[id].land);
+/** As sombras da região: a dela e a de cada arquipélago distante, com o nome do arquivo. */
+export const shades = (id: RegionId) => [REGIONS[id].land, ...REGIONS[id].far ?? []].map((shapes, index) => ({ name: index ? `${id}-${index}` : id, shapes, box: boxOf(shapes) }));
 
 // Atalhos onde a região mais perto não é a que a pessoa espera.
-const SHORTCUTS: Partial<Record<RegionId, Partial<Record<'left' | 'right' | 'up' | 'down', RegionId>>>> = {
+const SHORTCUTS: Partial<Record<RegionId, Partial<Record<Direction, RegionId>>>> = {
   hisui: { down: 'sinnoh' }, hoenn: { right: 'kanto' }, sinnoh: { up: 'hisui' },
 };
 
 /** Próxima região naquela direção; a mesma, se não houver nenhuma. */
-export function travel(from: RegionId, direction: 'left' | 'right' | 'up' | 'down'): RegionId {
+export function travel(from: RegionId, direction: Direction): RegionId {
   const shortcut = SHORTCUTS[from]?.[direction];
   if (shortcut) return shortcut;
+  return REGION_IDS[nearest(REGIONS[from].pin, REGION_IDS.map(id => REGIONS[id].pin), direction, 20)] ?? from;
+}
+
+/** Ponto mais perto naquela direção; -1, se não houver nenhum. */
+function nearest([x, y]: Point, points: readonly Point[], direction: Direction, gap: number): number {
   const [dx, dy] = { left: [-1, 0], right: [1, 0], up: [0, -1], down: [0, 1] }[direction];
-  const [x, y] = REGIONS[from].pin;
-  let best = from;
+  let best = -1;
   let bestScore = Infinity;
-  for (const id of REGION_IDS) {
-    const [px, py] = REGIONS[id].pin;
+  points.forEach(([px, py], index) => {
     const ahead = (px - x) * dx + (py - y) * dy;
     const aside = Math.abs((px - x) * dy) + Math.abs((py - y) * dx);
-    if (id === from || ahead < 20 || aside > ahead * 2.2) continue;
+    if (ahead < gap || aside > ahead * 2.2) return;
     const score = ahead + aside * 1.8;
-    if (score < bestScore) { bestScore = score; best = id; }
-  }
+    if (score < bestScore) { bestScore = score; best = index; }
+  });
   return best;
 }
 
+/** Próximo lugar da região naquela direção; o mesmo, se não houver nenhum. Sem lugar escolhido (-1), começa no mais perto do meio. */
+export function nextPlace(id: RegionId, index: number, direction: Direction): number {
+  const points = PLACES[id].map(({ x, y }): Point => [x, y]);
+  const away = (point: Point) => apart(point, [REGIONS[id].view]);
+  if (index < 0) return points.reduce((near, point, at) => (away(point) < away(points[near]) ? at : near), 0);
+  const next = nearest(points[index], points, direction, 3);
+  return next < 0 ? index : next;
+}
+
+/** Lugar que fica na ilha clicada, se ela for de um arquipélago distante; shape é a posição do contorno em coast(). */
+export function placeOnIsle(id: RegionId, shape: number): number {
+  const isle = (REGIONS[id].far ?? []).flat()[shape - REGIONS[id].land.length];
+  if (!isle) return -1;
+  const { x, y, width, height } = boxOf([isle]);
+  const away = (place: Place) => Math.hypot(place.x - x - width / 2, place.y - y - height / 2);
+  return PLACES[id].reduce((near, place, at) => (away(place) < away(PLACES[id][near]) ? at : near), 0);
+}
+
 /** Posição e zoom do mapa numa janela. Perto, a região fica do lado oposto ao da lista de jogos. */
-export function camera(width: number, height: number, id: RegionId, zoomed: boolean, spot?: Spot) {
+export function camera(width: number, height: number, id: RegionId, zoomed: boolean, spot?: Pick<Place, 'x' | 'y'>) {
   const [x, y] = REGIONS[id].view;
   // De longe, o mundo inteiro cabe na janela; em formatos muito largos ou altos, vale o quanto a pintura cobre.
   let scale = Math.max(Math.min(width / 1800, height / 1012), width / ART.width, height / ART.height);
@@ -167,7 +132,10 @@ export function camera(width: number, height: number, id: RegionId, zoomed: bool
     focus = [onRight(id) ? 0.69 : 0.32, 0.47];
     if (spot) {
       scale *= 1.18;
-      center = [x * 0.35 + spot[1] * 0.65, y * 0.2 + spot[2] * 0.8];
+      // Perto do meio, a câmera só se inclina para o lugar; os arquipélagos distantes ela segue de vez.
+      const far = Math.min(1, Math.max(0, Math.hypot(spot.x - x, spot.y - y) - 180) / 120);
+      const follow = (from: number, to: number, share: number) => from + (to - from) * (share + (1 - share) * far);
+      center = [follow(x, spot.x, 0.65), follow(y, spot.y, 0.8)];
       focus = [focus[0], 0.42];
     }
   }
@@ -181,11 +149,11 @@ export function camera(width: number, height: number, id: RegionId, zoomed: bool
 /** A região fica na metade direita do mapa: a lista de jogos abre à esquerda. */
 export const onRight = (id: RegionId) => REGIONS[id].view[0] > 1000;
 
-/** Folga entre um Pokémon que passeia e a costa: cobre o recorte da pintura, que foge um pouco do contorno. */
-const SHORE = 13;
-const EDGE: Point[] = [[0, 0], [SHORE, 0], [-SHORE, 0], [0, SHORE], [0, -SHORE], [9, 9], [-9, 9], [9, -9], [-9, -9]];
+/** Folga entre um Pokémon que passeia e a costa. */
+const SHORE = 7;
+const EDGE: Point[] = [[0, 0], [SHORE, 0], [-SHORE, 0], [0, SHORE], [0, -SHORE], [5, 5], [-5, 5], [5, -5], [-5, -5]];
 
-function inside(land: readonly Point[], x: number, y: number): boolean {
+function inside(land: Shape, x: number, y: number): boolean {
   let odd = false;
   land.forEach(([ax, ay], index) => {
     const [bx, by] = at(land, index + 1);
@@ -199,7 +167,7 @@ export const walkable = (id: RegionId, [x, y]: Point): boolean => REGIONS[id].la
 
 const apart = (point: Point, others: readonly Point[]) => Math.min(...others.map(other => Math.hypot(point[0] - other[0], point[1] - other[1])));
 /** No lado da ilha que é da região: Kanto e Johto dividem a mesma. */
-const ownSide = (id: RegionId, x: number) => !(id === 'kanto' && x < 1330) && !(id === 'johto' && x > 1290);
+const ownSide = (id: RegionId, x: number) => !(id === 'kanto' && x < 1300) && !(id === 'johto' && x > 1286);
 
 /** Até onde os de água se afastam da costa da região. */
 const OFFSHORE = 46;
@@ -210,24 +178,34 @@ function nearLand(id: RegionId, x: number, y: number): boolean {
     return Math.hypot(x - ax - part * (bx - ax), y - ay - part * (by - ay)) < OFFSHORE;
   }));
 }
+/** Toda a terra do mapa, cada ilha com o seu retângulo (já com 24 de sobra): só as que têm o ponto por perto entram na conta. */
+const ISLANDS = REGION_IDS.filter(id => id !== 'hisui').flatMap(id => shades(id)).flatMap(({ shapes }) => shapes).map(land => ({ land, box: boxOf([land]) }));
+const onLand = (x: number, y: number) => ISLANDS.some(({ land, box }) => x > box.x && x < box.x + box.width && y > box.y && y < box.y + box.height
+  && EDGE.some(([dx, dy]) => inside(land, x + dx, y + dy)));
+/** Ilhas grandes da região, onde dá para dar uma volta: ninguém que anda começa numa ilhota. */
+const MAINLAND = Object.fromEntries(REGION_IDS.map(id => {
+  const sizes = REGIONS[id].land.map(land => { const { width, height } = boxOf([land]); return (width - 48) * (height - 48); });
+  return [id, REGIONS[id].land.filter((_, index) => sizes[index] > Math.max(...sizes) * 0.45)];
+})) as unknown as Record<RegionId, readonly Shape[]>;
 /** Mar aberto perto da região, longe da areia de qualquer ilha. */
-export const swimmable = (id: RegionId, [x, y]: Point): boolean => ownSide(id, x) && x > 10 && x < 1590 && y > 20 && y < 885 && nearLand(id, x, y)
-  && REGION_IDS.every(other => REGIONS[other].land.every(land => EDGE.every(([dx, dy]) => !inside(land, x + dx, y + dy))));
+export const swimmable = (id: RegionId, [x, y]: Point): boolean => ownSide(id, x) && x > 10 && x < 1590 && y > 20 && y < 885 && !onLand(x, y) && nearLand(id, x, y);
 
 /** Quem pisa aqui tapa um lugar famoso, e o clique num iria para o outro. */
-const hides = (id: RegionId, [x, y]: Point) => REGIONS[id].spots.some(([, sx, sy]) => Math.abs(x - sx) < 17 && y > sy - 8 && y < sy + 27);
-/** Castelos e torres que ficam sobre a água, e o nome da região. */
-const inTheWay = (id: RegionId, [x, y]: Point) => REGIONS[id].spots.some(([, sx, sy]) => Math.hypot(x - sx, y - sy) < 30)
+const hides = (id: RegionId, [x, y]: Point) => PLACES[id].some(place => Math.abs(x - place.x) < 9 && y > place.y - 5 && y < place.y + 15);
+/** Os lugares que ficam sobre a água, e o nome da região. */
+const inTheWay = (id: RegionId, [x, y]: Point) => PLACES[id].some(place => Math.hypot(x - place.x, y - place.y) < 20)
   || REGION_IDS.some(other => Math.abs(x - REGIONS[other].pin[0]) < 60 && y > REGIONS[other].pin[1] - 14 && y < REGIONS[other].pin[1] + 40);
-const free = (id: RegionId, point: Point, habitat: Habitat) => (habitat === 'sea' ? swimmable(id, point) && !inTheWay(id, point)
-  : habitat === 'air' ? ownSide(id, point[0]) : walkable(id, point) && !hides(id, point));
+const free = (id: RegionId, point: Point, habitat: Habitat) => (habitat === 'sea' ? !inTheWay(id, point) && swimmable(id, point)
+  : habitat === 'air' ? ownSide(id, point[0]) : !hides(id, point) && walkable(id, point));
 
 function somewhere(id: RegionId, habitat: Habitat, random: () => number): Point {
   const { x, y, width, height } = landBox(id);
   const beyond = habitat === 'sea' ? 26 : 0;
-  for (;;) {
+  for (let attempt = 0; ; attempt++) {
     const point: Point = [Math.round(x - beyond + random() * (width + beyond * 2)), Math.round(y - beyond + random() * (height + beyond * 2))];
-    if (free(id, point, habitat) && !(habitat === 'air' && hides(id, point))) return point;
+    // Nas ilhas pequenas quase todo canto tem uma cidade: depois de procurar bastante, vale o chão que houver.
+    if (attempt > 3000 && walkable(id, point)) return point;
+    if (free(id, point, habitat) && !(habitat === 'air' && hides(id, point)) && (habitat !== 'land' || MAINLAND[id].some(land => inside(land, ...point)))) return point;
   }
 }
 
@@ -247,11 +225,16 @@ export function homes(visitors: readonly Visitor[], random = Math.random): Point
 /** Próximo passeio em linha reta, sem sair do chão ou do mar, passar na frente de um lugar nem parar em cima de outro; o mesmo lugar, se não houver caminho. */
 export function stroll({ region, habitat }: Visitor, from: Point, others: readonly Point[], random = Math.random): Point {
   const longest = habitat === 'air' ? 170 : 110;
-  for (let attempt = 0; attempt < 40; attempt++) {
-    const to = somewhere(region, habitat, random);
+  const { x, y, width, height } = landBox(region);
+  for (let attempt = 0; attempt < 120; attempt++) {
+    // Procura em volta dele: sorteando na região toda, quase tudo cairia longe demais.
+    const to: Point = [Math.round(from[0] + (random() * 2 - 1) * longest), Math.round(from[1] + (random() * 2 - 1) * longest)];
+    if (habitat === 'air' && (to[0] < x || to[0] > x + width || to[1] < y || to[1] > y + height || hides(region, to))) continue;
+    if (!free(region, to, habitat)) continue;
     const distance = Math.hypot(to[0] - from[0], to[1] - from[1]);
-    // Com a ilha cheia, basta um pouco de folga.
-    if (distance < 18 || distance > longest || apart(to, others) < (attempt < 20 ? 32 : 20)) continue;
+    // Com a ilha cheia, basta um pouco de folga e um passeio mais curto.
+    const roomy = attempt < 60;
+    if (distance < (roomy ? 18 : 10) || distance > longest || apart(to, others) < (roomy ? 32 : 16)) continue;
     const steps = Math.ceil(distance / 2);
     if (Array.from({ length: steps }, (_, step) => step / steps).every(part => free(region, [from[0] + (to[0] - from[0]) * part, from[1] + (to[1] - from[1]) * part], habitat))) return to;
   }

@@ -50,6 +50,25 @@ describe.skipIf(!existsSync(path.resolve('tools/savetool/savetool.exe')))('edito
     expect(moves).not.toContain(57);
   });
 
+  it('Alfa: só nos dois Legends, liga e desliga, e avisa sem impedir', async () => {
+    const make = async (madeFor: string, ...more: object[]) => {
+      const first = await editPokemon(root, { ...at, index: 12, madeFor, changes: [{ op: 'species', value: 25 }] });
+      return more.length === 0 ? first : editPokemon(root, { ...at, index: 12, madeFor, draft: first.draft, changes: more });
+    };
+    for (const [index, game] of [[13, 'legends-arceus'], [14, 'legends-za']] as const) {
+      const on = await make(game, { op: 'alpha', value: 1 });
+      expect(on).toMatchObject({ ok: true, mon: { sheet: { alpha: true } } });
+      expect(on.fields).toContain('alpha');
+      expect(await make(game, { op: 'alpha', value: 1 }, { op: 'alpha', value: 0 })).toMatchObject({ mon: { sheet: { alpha: false } } });
+      expect(await keepPokemon(root, { ...at, index, madeFor: game, draft: on.draft })).toMatchObject({ ok: true });
+      expect(await editPokemon(root, { ...at, index, species: 25, madeFor: undefined, changes: [] })).toMatchObject({ mon: { sheet: { alpha: true } } });
+      // Acertar mantém a marca: há um encontro de Alfa para ele.
+      const fixed = await make(game, { op: 'alpha', value: 1 }, { op: 'repair' });
+      expect(fixed.ok ? fixed.mon.sheet.alpha : fixed.error).toBe(true);
+    }
+    expect((await make('scarlet')).fields).not.toContain('alpha');
+  });
+
   it('recusa um pedido sem sentido ou de uma casa que mudou', async () => {
     expect((await editPokemon(root, { ...at, gameId: '../x', changes: [] })).ok).toBe(false);
     expect((await editPokemon(root, { ...at, species: 6, changes: [] })).ok).toBe(false);

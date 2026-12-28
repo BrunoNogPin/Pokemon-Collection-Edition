@@ -7,7 +7,9 @@ import { groupTexts, useI18n, type TextKey } from '../domain/i18n';
 import { WORLD_TEXTS } from '../domain/i18nMap';
 import type { AppSettings } from '../domain/settings';
 import { loadPlaces, savePlaces } from '../domain/storage';
-import { ART, camera, coast, HALVES, landBox, onRight, regionOf, REGION_IDS, REGIONS, travel, type RegionId } from '../domain/world';
+import { PLACES, placeText } from '../domain/places';
+import { labels } from '../domain/placeLabels';
+import { ART, camera, coast, HALVES, nextPlace, onRight, placeOnIsle, regionOf, REGION_IDS, REGIONS, shades, travel, type RegionId } from '../domain/world';
 import type { PanelHandle } from './BankPanel';
 import { Icon } from './Icon';
 import { useList } from './useList';
@@ -48,7 +50,8 @@ export function MapPanel({ ref, settings, cards, selection, place: { region, zoo
   const [spotIndex, setSpotIndex] = useState(-1);
   const [visited, setVisited] = useState(loadPlaces);
   const [size, setSize] = useState({ width: window.innerWidth, height: window.innerHeight });
-  const { spots, theme } = REGIONS[region];
+  const { theme } = REGIONS[region];
+  const spots = PLACES[region];
   const spot = zoomed ? spots[spotIndex] : undefined;
   const groups = groupsOf[region];
   const [row, setRow] = useState(() => Math.max(groups.findIndex(group => group.id === selection.groupId), 0));
@@ -80,7 +83,7 @@ export function MapPanel({ ref, settings, cards, selection, place: { region, zoo
     return { id, name: groupTexts(language, groupsOf[id][0]).region, progress, unvisited: cards !== null && progress !== 'champion' && progress !== 'started' };
   }), [language, groupProgress, cards]);
   const current = regions.find(entry => entry.id === region)!;
-  const texts = WORLD_TEXTS[language][region];
+  const names = useMemo(() => spots.map((_, index) => placeText(language, region, index).name), [spots, language, region]);
   const placeId = (species: number) => `${region}-${species}`;
 
   // Ao entrar, a lista começa no jogo já escolhido, no primeiro com save ou no primeiro que a pessoa tem.
@@ -93,13 +96,13 @@ export function MapPanel({ ref, settings, cards, selection, place: { region, zoo
     setSpotIndex(-1);
     onPlace(next);
   };
-  const visit = (index: number) => {
-    const next = wrap(index, spots.length);
+  const visit = (index: number, id = region) => {
+    const next = wrap(index, PLACES[id].length);
     setSpotIndex(next);
-    const id = placeId(spots[next][0]);
-    if (visited.includes(id)) return;
-    setVisited([...visited, id]);
-    savePlaces([...visited, id]);
+    const seen = `${id}-${PLACES[id][next].species}`;
+    if (visited.includes(seen)) return;
+    setVisited([...visited, seen]);
+    savePlaces([...visited, seen]);
   };
   // Vale a versão que a pessoa já escolheu, a não ser que só outra dela esteja na coleção.
   const versionOf = (group: ReleaseGroup) => {
@@ -127,10 +130,9 @@ export function MapPanel({ ref, settings, cards, selection, place: { region, zoo
         if (command === 'confirm') go({ region, zoomed: true });
         if (command === 'left' || command === 'right' || command === 'up' || command === 'down') go({ region: travel(region, command), zoomed: false });
       } else {
-        if (command === 'left') visit(spotIndex < 0 ? -1 : spotIndex - 1);
-        if (command === 'right') visit(spotIndex + 1);
-        if (command === 'up') setRow(wrap(row - 1, groups.length));
-        if (command === 'down') setRow(wrap(row + 1, groups.length));
+        if (command === 'left' || command === 'right' || command === 'up' || command === 'down') visit(nextPlace(region, spotIndex, command));
+        if (command === 'boxPrevious') setRow(wrap(row - 1, groups.length));
+        if (command === 'boxNext') setRow(wrap(row + 1, groups.length));
         if (command === 'confirm') open(groups[row]);
       }
     },
@@ -138,16 +140,19 @@ export function MapPanel({ ref, settings, cards, selection, place: { region, zoo
 
   const view = camera(size.width, size.height, region, zoomed, spot);
   const side = onRight(region) ? 'left' : 'right';
+  // O tamanho das letras segue o da janela (rem), e o mapa, o da câmera: os nomes se arrumam para esse tanto.
+  const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
+  const zoom = camera(size.width, size.height, region, true, spots[0]).scale / rem;
+  const sides = useMemo(() => labels(spots, names, zoom), [spots, names, zoom]);
   const status = current.progress === 'champion' ? 'mapChampion' : current.progress === 'started' ? 'mapStarted' : 'mapUnvisited';
   return (
     <section className="world-map" data-testid="map" data-region={region} data-zoomed={zoomed} data-past={region === 'hisui'} aria-label={t('map')} style={{ '--inverse': 1 / view.scale } as CSSProperties}>
       <div className="world" style={{ transform: `translate(${view.x}px, ${view.y}px) scale(${view.scale})` }} onClick={() => zoomed && go({ region, zoomed: false })}>
         <div className="world-art">
           <img src="./assets/mapa-mundo.webp" alt="" style={{ left: ART.x, top: ART.y, width: ART.width, height: ART.height }} />
-          {regions.filter(({ id, unvisited }) => unvisited && id !== 'hisui').map(({ id }) => {
-            const { x, y, width, height } = landBox(id);
-            return <img key={id} className={`world-shade ${id === region ? 'is-active' : ''}`} src={`./assets/mapa-sombra-${id}.webp`} alt="" style={{ left: x, top: y, width, height }} />;
-          })}
+          {regions.filter(({ id, unvisited }) => unvisited && id !== 'hisui').flatMap(({ id }) => shades(id).map(({ name, box: { x, y, width, height } }) => (
+            <img key={name} className={`world-shade ${id === region ? 'is-active' : ''}`} src={`./assets/mapa-sombra-${name}.webp`} alt="" style={{ left: x, top: y, width, height }} />
+          )))}
         </div>
         <svg className="world-lands" viewBox="0 0 1600 900">
           {REGION_IDS.filter(id => id !== 'hisui').map(id => (
@@ -155,12 +160,13 @@ export function MapPanel({ ref, settings, cards, selection, place: { region, zoo
               event.stopPropagation();
               // Sinnoh e Hisui são a mesma terra: o clique fica na que já está escolhida.
               const target = id === 'sinnoh' && region === 'hisui' ? region : id;
+              const isle = placeOnIsle(target, Number((event.target as Element).getAttribute('data-shape')));
               if (zoomed && target === region) setSpotIndex(-1);
               else go({ region: target, zoomed: true });
+              if (isle >= 0) visit(isle, target);
             }}>
               {HALVES[id] && <clipPath id={`half-${id}`}><path d={HALVES[id]} /></clipPath>}
-              {coasts[id].map(path => <path key={path} d={path} />)}
-              {REGIONS[id].spots.map(([species, x, y]) => <circle key={species} cx={x} cy={y} r="24" />)}
+              {coasts[id].map((path, shape) => <path key={path} data-shape={shape} d={path} />)}
             </g>
           ))}
         </svg>
@@ -175,9 +181,9 @@ export function MapPanel({ ref, settings, cards, selection, place: { region, zoo
             {progress === 'champion' ? <Icon name="cup" /> : <i data-unvisited={unvisited} />}{name}
           </button>
         ))}
-        {spots.map(([species, x, y], index) => (
-          <button key={placeId(species)} type="button" tabIndex={-1} className={`world-spot ${index === spotIndex ? 'is-active' : ''}`} data-visited={visited.includes(placeId(species))}
-            title={texts.spots[index][0]} aria-label={texts.spots[index][0]} style={{ left: x, top: y }} onClick={event => { event.stopPropagation(); visit(index); }}><i /></button>
+        {spots.map(({ species, kind, x, y }, index) => (
+          <button key={placeId(species)} type="button" tabIndex={-1} className={`world-spot ${index === spotIndex ? 'is-active' : ''}`} data-kind={kind} data-label={sides[index]} data-visited={visited.includes(placeId(species))}
+            aria-label={names[index]} style={{ left: x, top: y }} onClick={event => { event.stopPropagation(); visit(index); }}><i /><b>{names[index]}</b></button>
         ))}
       </div>
       <div className="world-veil" />
@@ -187,8 +193,9 @@ export function MapPanel({ ref, settings, cards, selection, place: { region, zoo
           <section className="world-sheet" data-side={side} data-testid="map-sheet" key={region}>
             <header style={{ backgroundImage: `url(./${gameArt(theme).background})` }}>
               <h2>{current.name}</h2>
-              <p>{texts.place}</p>
-              <p>{t('mapPlaces', { count: spots.filter(([species]) => visited.includes(placeId(species))).length, total: spots.length })}</p>
+              <p>{WORLD_TEXTS[language][region]}</p>
+              <p>{t('mapPlaces', { count: spots.filter(({ species }) => visited.includes(placeId(species))).length, total: spots.length })}</p>
+              <p className="world-key"><i />{t('mapCity')}<i data-kind="spot" />{t('mapFamous')}<i data-visited="true" />{t('mapSeen')}</p>
               {here.length > 0 && <p>{t('mapTeam', { game: here.map(team => team.title).join(', ') })}</p>}
             </header>
             <div className="cards" ref={list}>
@@ -205,9 +212,9 @@ export function MapPanel({ ref, settings, cards, selection, place: { region, zoo
             </div>
           </section>
           {spot && (
-            <button type="button" tabIndex={-1} className="world-tale" data-side={side === 'left' ? 'right' : 'left'} data-testid="map-tale" key={spot[0]} onClick={() => visit(spotIndex + 1)}>
-              <SpeciesIcon species={spot[0]} name="" />
-              <span><strong>{texts.spots[spotIndex][0]}</strong>{texts.spots[spotIndex][1]}</span>
+            <button type="button" tabIndex={-1} className="world-tale" data-side={side === 'left' ? 'right' : 'left'} data-testid="map-tale" key={spot.species} onClick={() => visit(spotIndex + 1)}>
+              <SpeciesIcon species={spot.species} name="" />
+              <span><strong>{names[spotIndex]}</strong>{placeText(language, region, spotIndex).memory}</span>
               <i aria-hidden="true">›</i>
             </button>
           )}
@@ -223,7 +230,7 @@ export function MapPanel({ ref, settings, cards, selection, place: { region, zoo
             <p className="world-mascots">{groups.map(group => <img key={group.id} src={gameArt(group.games[0].id).mascot} alt="" />)}</p>
             <div>
               <h2>{current.name}</h2>
-              <p>{texts.place} · {t(groups.length === 1 ? 'mapReleaseOne' : 'mapReleases', { count: groups.length })}{cards && ` · ${t(status)}`}</p>
+              <p>{WORLD_TEXTS[language][region]} · {t(groups.length === 1 ? 'mapReleaseOne' : 'mapReleases', { count: groups.length })}{cards && ` · ${t(status)}`}</p>
             </div>
           </div>
         </>

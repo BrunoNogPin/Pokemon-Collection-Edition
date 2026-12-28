@@ -17,6 +17,8 @@ const CONTENT = ['dist', 'electron', 'src/data', 'tools/savetool/savetool.exe', 
 const LEFT_OUT = /electron[\\/](shim|gerador)[\\/].+\.(c|h|comp|def|txt)$|\.map$|[\\/]\.montado$/;
 /** Nada disso pode sair daqui, mesmo que alguém deixe uma cópia numa das pastas acima. */
 const PERSONAL = /\.(sav|dsv|gba?|gbc|nds|3ds|cci|cxi|cia|nsp|xci|nup|keys|ss\d|mp3|flac|ogg|wav)$|(^|[\\/])(Roms|saves|engines|music)([\\/]|$)/i;
+/** As músicas do próprio launcher (scripts/compose-music.py). */
+const OWN_MUSIC = /^dist[\\/]assets[\\/]musica-\w+\.ogg$/;
 
 const run = script => { if (spawnSync(process.execPath, [path.join(root, 'scripts', script)], { cwd: root, stdio: 'inherit' }).status !== 0) process.exit(1); };
 run('build-savetool.mjs');
@@ -28,7 +30,7 @@ try {
   for (const item of CONTENT) fs.cpSync(path.join(root, item), path.join(stage, item), { recursive: true, filter: file => !LEFT_OUT.test(file) });
   // O mesmo "name" do projeto: o executável usa as configurações que a pessoa já tem.
   fs.writeFileSync(path.join(stage, 'package.json'), JSON.stringify({ name, version, description, main: 'electron/main.cjs' }, null, 2));
-  const personal = fs.readdirSync(stage, { recursive: true }).filter(file => PERSONAL.test(file));
+  const personal = fs.readdirSync(stage, { recursive: true }).filter(file => PERSONAL.test(file) && !OWN_MUSIC.test(file));
   if (personal.length > 0) throw new Error(`Arquivos pessoais no pacote:\n${personal.join('\n')}`);
 
   const { version: electronVersion } = JSON.parse(fs.readFileSync(path.join(root, 'node_modules/electron/package.json'), 'utf8'));

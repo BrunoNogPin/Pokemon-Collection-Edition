@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { PadReader, padFamily, type PadState, padCommand, scaleShortcut } from './input';
+import { keyboardCommand, PadReader, padFamily, type PadState, padCommand, scaleShortcut } from './input';
 
 const XBOX = 'Xbox 360 Controller (XInput STANDARD GAMEPAD)';
 const SONY = 'DualSense Wireless Controller (STANDARD GAMEPAD Vendor: 054c Product: 0ce6)';
@@ -55,6 +55,12 @@ describe('abas e tamanho', () => {
   it('LB volta uma aba e RB avança', () => {
     expect(padCommand(pad(4))).toBe('viewBack');
     expect(padCommand(pad(5))).toBe('view');
+  });
+  it('a Pokédex só abre pela aba: nem X nem P levam a ela', () => {
+    expect(padCommand(pad(2))).toBe('select');
+    expect(keyboardCommand('p')).toBeUndefined();
+    expect(keyboardCommand('x')).toBeUndefined();
+    expect(keyboardCommand('x', true)).toBe('select');
   });
   it('Ctrl + e Ctrl − mudam o tamanho, sem Ctrl não', () => {
     const key = (name: string, ctrlKey = true) => scaleShortcut({ key: name, ctrlKey, metaKey: false, altKey: false });

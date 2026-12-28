@@ -1,3 +1,5 @@
+import { iconName } from './icons';
+
 /** Onde cada Pokémon passeia no mapa: quem é de água nada, quem voa ou flutua fica no ar, e os outros andam em terra. */
 export type Habitat = 'land' | 'sea' | 'air';
 
@@ -18,5 +20,16 @@ const AIR = new Set([
   723, 731, 732, 733, 738, 741, 742, 743, 764, 774, 789, 790, 792, 793, 797, 800, 803, 804, 806, 821, 822, 823, 845, 854, 855, 873, 885, 886, 887, 890,
   905, 931, 940, 941, 951, 962, 969, 973, 987, 993,
 ]);
+
+/** Os que têm desenho planando, em public/sprites/voo: no mapa, usam esse. */
+export const GLIDERS = new Set([
+  6, 16, 17, 18, 21, 123, 149, 163, 164, 177, 178, 198, 225, 276, 277, 279, 357, 396, 397, 398, 430, 441, 519, 520, 521, 566, 567, 580, 581, 627, 628, 629,
+  630, 643, 644, 661, 662, 663, 701, 722, 723, 731, 732, 733, 741, 821, 822, 823, 845, 931, 940, 941, 962, 973,
+]);
+/** Figura no mapa: quem voa plana de asas abertas, desde que a forma dele não tenha um desenho só dela. */
+export function walkerIcon(pokemon: { species: number; form?: string | null; shiny?: boolean; egg?: boolean }): string {
+  const name = iconName(pokemon);
+  return GLIDERS.has(pokemon.species) && !pokemon.egg && !name.includes('-') ? `voo/${name}` : name;
+}
 
 export const habitatOf = (species: number, egg = false): Habitat => (egg ? 'land' : SEA.has(species) ? 'sea' : AIR.has(species) ? 'air' : 'land');

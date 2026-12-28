@@ -4,7 +4,7 @@ import type { TextKey } from './i18n';
 import { drawnForms } from './icons';
 
 export type DexState = 'caught' | 'seen' | 'none';
-export interface DexSpecies { species: number; name: string; state: DexState; types?: number[]; stats?: number[]; height?: number; weight?: number; forms?: DexForm[] }
+export interface DexSpecies { species: number; name: string; state: DexState; types?: number[]; stats?: number[]; height?: number; weight?: number; forms?: DexForm[]; /** Nesta Pokédex existem as formas Gigantamax (Sword, Shield e a do launcher). */ giants?: boolean }
 /** Uma lista da Pokédex (Kanto, Costa de Kalos, Nacional...); first é o número do primeiro. */
 export interface DexArea { id: string; label: TextKey; species: number[]; first: number }
 
@@ -59,13 +59,24 @@ export function launcherAreas(last: number): DexArea[] {
 
 /** Forma à mostra na ficha; id é o do desenho. */
 export interface ShownForm { id: string; name: string; data?: DexForm }
-/** As formas com desenho próprio, a comum primeiro. O nome vazio é o da comum. */
-export function shownForms({ species, forms }: DexSpecies): ShownForm[] {
+/** Eternamax não é Gigantamax, mas aparece junto. */
+const ETERNATUS = 890;
+/** Altura mínima das formas Gigantamax e da Eternamax, em metros, como nos jogos; o peso eles não dizem. Urshifu tem duas: a de um golpe e a de vários. */
+const GIANT_METERS: Record<number, number | readonly number[]> = {
+  3: 24, 6: 28, 9: 25, 12: 17, 25: 21, 52: 33, 68: 25, 94: 20, 99: 19, 131: 24, 133: 18, 143: 35, 569: 21, 809: 25, 812: 28, 815: 27, 818: 40, 823: 14, 826: 14, 834: 24, 839: 42, 841: 24, 842: 24,
+  844: 22, 849: 24, 851: 75, 858: 26, 861: 32, 869: 30, 879: 23, 884: 43, 890: 100, 892: [29, 26],
+};
+export const giantMeters = (species: number, id: string): number | undefined => (id.startsWith('gmax') ? [GIANT_METERS[species]].flat()[Number(id.slice(4))] : undefined);
+/** As formas com desenho próprio, a comum primeiro e as gigantes logo depois, para não sumirem no fim de uma fila comprida. O nome vazio é o da comum; "Gmax" e "Emax" a tela traduz. */
+export function shownForms({ species, forms, giants }: DexSpecies): ShownForm[] {
   const drawn = drawnForms(species);
+  const giant = drawn.filter(id => giants && id.startsWith('gmax'));
   const known = new Map((forms ?? []).map(form => [String(form.form), form]));
   const base = known.get('0');
   return [
     { id: '0', name: base?.name ?? '', data: base },
+    // Com mais de uma (Urshifu), o nome leva o da forma de onde vem.
+    ...giant.map((id, index) => ({ id, name: species === ETERNATUS ? 'Emax' : giant.length > 1 ? `Gmax-${known.get(String(index))?.name ?? index + 1}` : 'Gmax', data: known.get(species === ETERNATUS ? '1' : String(index)) ?? base })),
     ...drawn.filter(id => id === 'f' || known.has(id)).map(id => ({ id, name: id === 'f' ? 'F' : known.get(id)!.name.replace(/^\*/, ''), data: known.get(id === 'f' ? '1' : id) })),
   ];
 }

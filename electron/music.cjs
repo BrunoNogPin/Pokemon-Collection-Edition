@@ -1,4 +1,4 @@
-// Música de fundo: arquivos que o próprio usuário coloca na pasta music/ (nunca incluídos no projeto).
+// Música de fundo: arquivos que a própria pessoa coloca na pasta music/ (nunca incluídos no projeto; as músicas do launcher ficam em assets/).
 const path = require('node:path');
 const fs = require('node:fs');
 

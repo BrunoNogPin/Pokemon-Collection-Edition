@@ -41,7 +41,7 @@ export function DexPanel({ ref, settings, device, cards, onHints }: { ref: Ref<P
     const seen = new Set(game ? overview?.seen[game.id] : Object.values(overview?.seen ?? {}).flat());
     const old = game ? overview?.oldTypes[game.generation] : undefined;
     return (overview?.species ?? []).map(item => ({
-      ...item, forms: overview?.forms?.[item.species]?.filter(form => !game || form.games.includes(game.id)), types: old?.[item.species] ?? item.types, state: caught.has(item.species) ? 'caught' : seen.has(item.species) ? 'seen' : 'none',
+      ...item, giants: !game || game.id === 'sword' || game.id === 'shield', forms: overview?.forms?.[item.species]?.filter(form => !game || form.games.includes(game.id)), types: old?.[item.species] ?? item.types, state: caught.has(item.species) ? 'caught' : seen.has(item.species) ? 'seen' : 'none',
     }));
   }, [overview, game]);
   const last = overview?.species.at(-1)?.species ?? 0;

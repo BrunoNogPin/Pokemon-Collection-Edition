@@ -11,7 +11,7 @@ Assets/_incoming/  →  assets:enhance  →  Assets/_enhanced/  →  assets:stan
 - `Assets/_incoming/` — entrada dos arquivos novos. Esvaziar depois de integrar.
 - `Assets/_enhanced/` — intermediários do enhance; podem ser apagados. O `enhance-manifest.json` fica: é o cache.
 - `Assets/_needs-attention/` — JPG sem transparência que precisa de recorte à mão (Photopea, GIMP) e volta para `_incoming/` em PNG.
-- `Assets/_standard/` — **os originais do projeto**, em `logo/`, `mascote/`, `trainers/`, `background/`, `itens-menu/`, `mapa/`, `icones-home/` e `icones-itens/`.
+- `Assets/_standard/` — **os originais do projeto**, em `logo/`, `mascote/`, `trainers/`, `background/`, `itens-menu/`, `mapa/`, `icones-home/` (com as Gigantamax, `<número>-gmax.webp`), `voando/` (os que planam no mapa), `musicas/` e `icones-itens/`.
 - `Assets/_standard/refinado/` — logos e Pokémon de capa com o acabamento comum, feitos de `_standard/` por `node scripts/refine-assets.mjs [nome…]`: mesma
   nitidez, recorte sem franja branca nem serrilhado e letras de versão iguais em Red, Green e Blue. O sync usa estes quando existem.
 - `public/assets/` — gerada (fora do Git). Não editar à mão: o que não está na lista do sync é apagado.
@@ -56,7 +56,7 @@ O `standardize` só reduz; quem amplia é o enhance. O sync corta a sobra transp
 - **Arte nova:** ponha em `_incoming/` (fundos com `bg-` no início do nome), rode `npm run assets:process`, acrescente a linha em
   `sync-assets.mjs` e a entrada em `art.ts` ou `trainers.ts`, e rode `npm test`.
 - **Usar o arquivo como veio, sem IA:** entrada `"skip": true` com o SHA-256 dele em `enhance-manifest.json` (hoje: Eevee e Pikachu de Let's Go, a pedido do autor).
-- **Mapa-múndi:** troque `mapa/mundo.webp`, rode `node scripts/build-map-shades.mjs` e `npm run assets:sync`. Os lugares ficam em `src/domain/world.ts`.
+- **Mapa-múndi:** troque `mapa/mundo.webp`, rode `node scripts/build-map-shades.mjs` e `npm run assets:sync`. Se a costa mudou, refaça o contorno em `src/domain/worldLand.ts`. Os lugares ficam em `src/domain/places.ts`.
 - **Charizard, Venusaur, Ho-Oh, Lugia e Suicune** foram repintados em 26/12/2026 no acabamento do Blastoise, a pedido do autor: mesma pose e mesmo traço.
 
 ## Enhance por IA (`npm run assets:enhance`)

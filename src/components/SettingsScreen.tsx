@@ -3,7 +3,7 @@ import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, u
 import type { EngineInfo, TrainerCard } from '../domain/bridge';
 import { catalog } from '../domain/catalog';
 import { CHEAT_GUIDE, cheatsIn, cheatText } from '../domain/cheatGuide';
-import { cheatsAllowed, DISCORD_APP, EMULATOR_SLOTS, MAX_FOLDERS, nextCheats, nextScale, type AppSettings, type Language } from '../domain/settings';
+import { cheatsAllowed, EMULATOR_SLOTS, MAX_FOLDERS, nextCheats, nextScale, type AppSettings, type Language } from '../domain/settings';
 import { tabStep, type Command, type Device } from '../domain/input';
 import { music } from '../domain/audio';
 import { saveMessage } from '../domain/saveMessages';
@@ -197,9 +197,7 @@ export function SettingsScreen({ ref, settings, cards, device, onChange, onClose
       { id: 'tone', label: t('tone'), value: t(settings.tone === 'dark' ? 'toneDark' : 'toneLight'), change: () => set({ tone: settings.tone === 'dark' ? 'light' : 'dark' }) },
       { id: 'ui-scale', label: t('uiScale'), value: `${settings.uiSize}%`, change: step => onChange({ ...settings, uiSize: nextScale(settings.uiSize, step) }) },
       { id: 'pad-layout', label: t('padLayout'), value: t(settings.padLayout === 'nintendo' ? 'padNintendo' : 'padStandard'), change: () => onChange({ ...settings, padLayout: settings.padLayout === 'nintendo' ? 'standard' : 'nintendo' }) },
-      DISCORD_APP
-        ? { id: 'discord', group: true, label: t('discord'), value: onOff(settings.discord), change: () => set({ discord: !settings.discord }) }
-        : { id: 'discord', group: true, label: t('discordHow'), value: t('discordOnce') },
+      { id: 'discord', group: true, label: t('discord'), value: onOff(settings.presence), change: () => set({ presence: !settings.presence }) },
       { id: 'mode', group: true, label: t('fullscreen'), value: onOff(fullscreen), change: () => setGraphics({ screenMode: fullscreen ? 'windowed' : 'fullscreen' }) },
       {
         id: 'resolution', label: t('resolution'), value: settings.graphics.resolution, disabled: fullscreen,
@@ -300,7 +298,7 @@ export function SettingsScreen({ ref, settings, cards, device, onChange, onClose
     cheatGuide: guided && `${cheatText(guided.id, settings.language)}${guided.games.length === games.length ? '' : ` ${t('cheatWhere', { games: titles(guided.games) })}`}`,
     game: t(selected === 'cheats' ? 'cheatsGameNote' : 'gameNote'),
     look: t(tried === 'dynamic' ? 'lookDynamicNote' : tried === 'classic' ? 'lookClassicNote' : 'lookFixedNote', { games: tried === 'dynamic' || tried === 'classic' ? '' : titles(SKINS[tried]) }),
-    screen: page === 'screen' && selected === 'discord' ? t(DISCORD_APP ? 'discordNote' : 'discordHowNote') : page === 'screen' && (selected === 'look' || selected === 'tone') ? t(selected === 'look' ? 'lookNote' : 'toneNote') : page === 'screen' && selected === 'pad-layout' ? t(settings.padLayout === 'nintendo' ? 'padNintendoNote' : 'padStandardNote') : undefined,
+    screen: page === 'screen' && selected === 'discord' ? t('discordNote') : page === 'screen' && (selected === 'look' || selected === 'tone') ? t(selected === 'look' ? 'lookNote' : 'toneNote') : page === 'screen' && selected === 'pad-layout' ? t(settings.padLayout === 'nintendo' ? 'padNintendoNote' : 'padStandardNote') : undefined,
     sound: t('musicNote', { count: tracks }),
     engines: t(bridge ? 'enginesNote' : 'desktopAvailable'),
   };

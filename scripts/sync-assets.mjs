@@ -135,7 +135,10 @@ const assets = [
 
   // Mapa-múndi: a pintura e a sombra de cada região ainda não visitada (scripts/build-map-shades.mjs)
   ['mapa/mundo.webp', 'mapa-mundo.webp'],
-  ...['kanto', 'johto', 'hoenn', 'sinnoh', 'unova', 'kalos', 'alola', 'galar', 'paldea'].map(id => [`mapa/sombra-${id}.webp`, `mapa-sombra-${id}.webp`]),
+  ...['kanto', 'johto', 'hoenn', 'sinnoh', 'unova', 'kalos', 'alola', 'galar', 'paldea', 'kanto-1', 'paldea-1', 'paldea-2'].map(id => [`mapa/sombra-${id}.webp`, `mapa-sombra-${id}.webp`]),
+
+  // Músicas próprias, uma por tela (scripts/compose-music.py)
+  ...['abertura', 'start', 'jogos', 'bank', 'pokedex'].map(id => [`musicas/${id}.ogg`, `musica-${id}.ogg`]),
 ];
 
 /** Maior lado de um Pokémon ou logo: enche uma tela 4K na altura em que aparecem. Os fundos ficam inteiros. */
@@ -154,7 +157,7 @@ async function prepare([source, destination]) {
   if (done && Math.abs(done.mtimeMs - mtimeMs) < 2) return;
   // Pokémon, treinadores e as marcas da abertura: corta a sobra transparente para todos centralizarem e terem a mesma escala.
   const isArt = /^(mascote|trainers)\/|(developer-logo|anniversary)\.png$/.test(source);
-  if (from === refined || (!isArt && from.endsWith('.webp'))) {
+  if (from === refined || (!isArt && /\.(webp|ogg)$/.test(from))) {
     await copyFile(from, to);
     await utimes(to, atime, mtime);
     return;
@@ -196,14 +199,17 @@ await mkdir(path.join(spritesDir, 'shiny'), { recursive: true });
 for (const folder of [spritesDir, path.join(spritesDir, 'shiny')]) {
   await Promise.all((await readdir(folder)).filter(file => file.endsWith('.png')).map(file => unlink(path.join(folder, file))));
 }
-await cp(path.join(root, 'Assets', '_standard', 'icones-home'), spritesDir, {
-  recursive: true,
-  preserveTimestamps: true,
-  filter: async (from, to) => { // só o que mudou
-    const [source, copy] = await Promise.all([stat(from), stat(to).catch(() => null)]);
-    return source.isDirectory() || copy?.size !== source.size || Math.abs(copy.mtimeMs - source.mtimeMs) > 2000;
-  },
-});
+// Em sprites/voo ficam os que voam, planando, para o mapa.
+for (const [folder, target] of [['icones-home', spritesDir], ['voando', path.join(spritesDir, 'voo')]]) {
+  await cp(path.join(root, 'Assets', '_standard', folder), target, {
+    recursive: true,
+    preserveTimestamps: true,
+    filter: async (from, to) => { // só o que mudou
+      const [source, copy] = await Promise.all([stat(from), stat(to).catch(() => null)]);
+      return source.isDirectory() || copy?.size !== source.size || Math.abs(copy.mtimeMs - source.mtimeMs) > 2000;
+    },
+  });
+}
 
 // Ícones dos itens (mochila), com o nome que domain/items.ts calcula: items/potion.png, items/poke-ball.png.
 // Nestas pastas do pacote o arquivo só tem parte do nome ("master", "red"); a pasta completa, no fim ou no começo.

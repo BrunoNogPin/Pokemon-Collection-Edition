@@ -51,13 +51,12 @@ const TABLE = {
 
   dexSheet: ['Ver a ficha', 'See the sheet', 'Ver la ficha', 'くわしく見る'],
   dexShiny: ['Brilhante', 'Shiny', 'Variocolor', '色ちがい'],
+  dexGigantamax: ['Gigantamax', 'Gigantamax', 'Gigamax', 'キョダイマックス'],
+  dexEternamax: ['Eternamax', 'Eternamax', 'Dinamax Infinito', 'ムゲンダイマックス'],
   dexFormBase: ['Forma comum', 'Common form', 'Forma común', 'ふつうのすがた'],
 
   discord: ['Mostrar no Discord o que estou jogando', 'Show what I am playing on Discord', 'Mostrar en Discord a qué juego', 'プレイ中のゲームをDiscordに表示'],
-  discordNote: ['Seus amigos veem o nome do jogo e há quanto tempo você joga. Precisa do Discord aberto neste computador.', 'Your friends see the name of the game and how long you have been playing. Discord must be open on this computer.', 'Tus amigos ven el nombre del juego y cuánto llevas jugando. Discord debe estar abierto en este ordenador.', 'ゲーム名とプレイ時間がフレンドに表示されます。このパソコンでDiscordを開いておく必要があります。'],
-  discordHow: ['Aparecer no Discord', 'Show up on Discord', 'Aparecer en Discord', 'Discordに表示する'],
-  discordOnce: ['veja como, abaixo', 'see how, below', 'mira cómo, abajo', '方法は下に表示'],
-  discordHowNote: ['Com o launcher aberto, vá ao Discord: Configurações → Jogos registrados → Adicione!, e escolha Pokemon Collection Launcher. Dali em diante, seus amigos veem que você está jogando sempre que ele estiver aberto.', 'With the launcher open, go to Discord: Settings → Registered Games → Add it!, and choose Pokemon Collection Launcher. From then on, your friends see that you are playing whenever it is open.', 'Con el launcher abierto, ve a Discord: Ajustes → Juegos registrados → ¡Añádelo!, y elige Pokemon Collection Launcher. Desde entonces, tus amigos ven que estás jugando siempre que esté abierto.', 'ランチャーを開いたまま、Discordの設定 → 登録済みのゲーム → 追加 で Pokemon Collection Launcher を選んでください。以後、開いている間はフレンドに表示されます。'],
+  discordNote: ['Seus amigos veem o jogo aberto e há quanto tempo você joga. Não pede conta nem senha: basta o Discord aberto neste computador.', 'Your friends see the open game and how long you have been playing. No account or password needed: just have Discord open on this computer.', 'Tus amigos ven el juego abierto y cuánto llevas jugando. No pide cuenta ni contraseña: basta con tener Discord abierto en este ordenador.', 'ゲーム名とプレイ時間がフレンドに表示されます。このパソコンでDiscordを開いておく必要があります。'],
   presencePlaying: ['Jogando', 'Playing', 'Jugando', 'プレイ中'],
   presenceGames: ['Escolhendo um jogo', 'Choosing a game', 'Eligiendo un juego', 'ゲームを選んでいます'],
   presenceMap: ['Viajando pelo mapa', 'Traveling the map', 'Viajando por el mapa', 'マップを見ています'],

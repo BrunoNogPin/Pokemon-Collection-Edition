@@ -1,5 +1,5 @@
 /* Pokédex do launcher e do menu de pausa. */
-.dex { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr) 33rem; gap: 1.6rem; min-width: 0; min-height: 0; }
+.dex { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr) 42rem; gap: 1.6rem; min-width: 0; min-height: 0; }
 .dex > .panel { display: flex; flex-direction: column; gap: 0.9rem; }
 .dex > .panel > header { margin: 0; }
 .dex-filters { position: relative; z-index: 2; display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem; }
@@ -23,32 +23,34 @@
 .dex-grid .is-active small { font-weight: 700; }
 .dex-empty { grid-column: 1 / -1; padding: 1rem; }
 .dex-state[data-state="caught"] { color: var(--head, var(--pick)); }
-.mon .dex-stats div { display: grid; grid-template-columns: 8.2rem 1fr 3rem; align-items: center; gap: 0.7rem; padding: 0.3rem 0; border: 0; font-size: 1.35rem; }
+.mon .dex-stats div { display: grid; grid-template-columns: 9.4rem 1fr 3.4rem; align-items: center; gap: 0.7rem; padding: 0.3rem 0; border: 0; font-size: 1.55rem; }
 .dex-stats i { display: block; height: 0.6rem; border-radius: 1rem; background: var(--pick); transform: scaleX(var(--fill)); transform-origin: left; transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1); }
 .dex-stats dd:first-of-type { overflow: hidden; }
-.mon.dex-mon > .dex-genus { margin-top: 0.1rem; font-size: 1.45rem; opacity: 0.8; }
+.mon.dex-mon > p { font-size: 1.55rem; }
+.dex-mon h3 { font-size: 2.3rem; }
+.mon.dex-mon > .dex-genus { margin-top: 0.1rem; font-size: 1.6rem; opacity: 0.8; }
 .dex-mon[data-reading] { outline: 0.3rem solid var(--pick); outline-offset: -0.3rem; }
 .dex-forms { width: 100%; margin-top: 0.6rem; }
 .dex-forms > div { display: flex; gap: 0.4rem; justify-content: safe center; overflow-x: auto; scrollbar-width: none; }
-.dex-forms button { position: relative; flex: none; width: 4.5rem; height: 4.2rem; padding: 0.2rem; border: 0.18rem solid transparent; border-radius: 0.55rem; background: color-mix(in srgb, currentColor 9%, transparent); }
+.dex-forms button { position: relative; flex: none; width: 5.4rem; height: 5rem; padding: 0.2rem; border: 0.18rem solid transparent; border-radius: 0.55rem; background: color-mix(in srgb, currentColor 9%, transparent); }
 .dex-forms button[aria-pressed="true"] { border-color: var(--pick); background: color-mix(in srgb, var(--pick) 26%, transparent); }
 .dex-forms img { width: 100%; height: 100%; }
 .dex-forms i { position: absolute; right: 0.1rem; top: 0; font-size: 1.05rem; font-style: normal; }
-.dex-forms small { display: block; margin-top: 0.4rem; font-size: 1.25rem; opacity: 0.85; }
-.dex-portrait .pokemon-icon { display: block; width: 14.5rem; height: 14.5rem; margin: -1.6rem 0 -0.4rem; animation: dex-pop 0.3s cubic-bezier(0.22, 1, 0.36, 1) both; }
+.dex-forms small { display: block; margin-top: 0.4rem; font-size: 1.4rem; opacity: 0.85; }
+.dex-portrait .pokemon-icon { display: block; width: 24rem; height: 24rem; max-width: 100%; object-fit: contain; margin: -0.6rem 0 -0.4rem; animation: dex-pop 0.3s cubic-bezier(0.22, 1, 0.36, 1) both; }
 /* Lendo a ficha, ele comemora: dois pulinhos e uma pausa. */
 .dex-mon[data-reading] .dex-portrait { transform-origin: 50% 90%; animation: dex-cheer 2.4s 0.3s ease-in-out infinite; }
 .dex-flavor { width: 100%; margin-top: 0.8rem; padding: 0.8rem 1rem; border: 0; border-radius: 0.55rem; background: color-mix(in srgb, currentColor 9%, transparent); line-height: 1.35; text-align: left; }
-.dex-flavor q { display: block; min-height: 5.6rem; font-size: 1.4rem; quotes: none; animation: dex-text 0.3s ease both; }
-.dex-flavor small { display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; margin-top: 0.5rem; font-size: 1.15rem; }
+.dex-flavor q { display: block; min-height: 6.2rem; font-size: 1.55rem; quotes: none; animation: dex-text 0.3s ease both; }
+.dex-flavor small { display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; margin-top: 0.5rem; font-size: 1.3rem; }
 .dex-flavor small b { min-width: 0; color: var(--head, var(--pick)); font-weight: 600; }
 .dex-flavor small span { flex: none; }
 .dex-flavor .key { min-width: 1.9rem; padding: 0.15rem 0.5rem; font-size: 1rem; }
 .mon .dex-matchups { margin-top: 0.8rem; }
-.mon .dex-matchups div { display: grid; grid-template-columns: 8.2rem 1fr; align-items: start; gap: 0.7rem; padding: 0.35rem 0; border: 0; font-size: 1.35rem; }
+.mon .dex-matchups div { display: grid; grid-template-columns: 9.4rem 1fr; align-items: start; gap: 0.7rem; padding: 0.35rem 0; border: 0; font-size: 1.55rem; }
 .dex-matchups dt { padding-top: 0.2rem; }
 .mon .dex-matchups dd { display: flex; flex-wrap: wrap; gap: 0.35rem; text-align: left; }
-.dex-matchups .type-badge { padding: 0.25rem 0.7rem; font-size: 1.1rem; }
+.dex-matchups .type-badge { padding: 0.25rem 0.75rem; font-size: 1.25rem; }
 .type-badge b { margin-left: 0.4rem; font-weight: 700; }
 @keyframes dex-pop { from { opacity: 0; transform: translateY(0.8rem) scale(0.8); } }
 @keyframes dex-cheer {
@@ -60,7 +62,7 @@
 }
 @keyframes dex-text { from { opacity: 0; transform: translateX(0.6rem); } }
 .dex-stats dd:first-of-type { border-radius: 1rem; background: color-mix(in srgb, currentColor 12%, transparent); }
-.dex-facts { width: 100%; font-size: 1.35rem; line-height: 1.4; text-align: left; }
-.dex-facts h4 { margin-top: 1.1rem; color: var(--head, var(--pick)); font-size: 1.4rem; font-weight: 600; }
+.dex-facts { width: 100%; font-size: 1.55rem; line-height: 1.4; text-align: left; }
+.dex-facts h4 { margin-top: 1.1rem; color: var(--head, var(--pick)); font-size: 1.6rem; font-weight: 600; }
 .dex-facts p { margin-top: 0.4rem; }
-.mon .dex-facts li { margin-top: 0.4rem; padding: 0.5rem 0.75rem; font-size: 1.35rem; }
+.mon .dex-facts li { margin-top: 0.4rem; padding: 0.5rem 0.75rem; font-size: 1.55rem; }
