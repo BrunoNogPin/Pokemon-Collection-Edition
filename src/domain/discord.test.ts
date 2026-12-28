@@ -43,10 +43,11 @@ it('se apresenta, mostra o jogo, troca o texto e some ao desligar', async () => 
   await expect.poll(() => got.length).toBe(2);
   expect(got[0]).toEqual({ kind: 0, content: { v: 1, client_id: ID } });
   expect(got[1].content.args?.activity).toEqual({ details: 'Pokémon Emerald', state: 'Jogando', timestamps: { start: 1_700_000_000 } });
-  // Várias mudanças seguidas: só a última vai.
+  // Várias mudanças seguidas: as do meio não vão, e a última sempre chega. A primeira pode ir, se o intervalo já tiver passado.
   for (const details of ['Bank', 'Pokédex', 'Mapa']) presence!.set({ id: ID, details, state: 'No launcher' });
-  await expect.poll(() => got.length).toBe(3);
-  expect(got[2].content.args?.activity.details).toBe('Mapa');
+  const shown = () => got.slice(2).map(message => message.content.args?.activity.details);
+  await expect.poll(() => shown().at(-1)).toBe('Mapa');
+  expect(shown()).not.toContain('Pokédex');
   presence!.set(null);
   await expect.poll(() => ended).toBe(true);
 });
