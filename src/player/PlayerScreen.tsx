@@ -59,7 +59,7 @@ export function PlayerScreen() {
         const game = await window.player.game();
         setPadLayout(game.padLayout);
         applyScale(game.uiSize);
-        applyLook(game.look);
+        applyLook(game.look, game.tone);
         setLanguage(game.language);
         setTitle(catalog.flatMap(group => group.games).find(entry => entry.id === game.gameId)?.title ?? '');
         document.documentElement.lang = game.language;

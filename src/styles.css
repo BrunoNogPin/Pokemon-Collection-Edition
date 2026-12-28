@@ -171,7 +171,7 @@ button[tabindex="-1"]:focus { outline: none; }
 .bank .slot.is-selected { box-shadow: inset 0 0 0 0.25rem #63d98f; }
 .bank .slot.is-selected:not(.is-active) { background: rgba(63, 181, 106, 0.4); }
 .bank .slot.is-faded > * { opacity: 0.16; }
-.bank .slot.is-found:not(.is-active) { background: color-mix(in srgb, var(--pick) 34%, transparent); box-shadow: inset 0 0 0 0.2rem var(--pick); }
+.bank .slot.is-found:not(.is-active, .is-selected) { background: color-mix(in srgb, var(--pick) 34%, transparent); box-shadow: inset 0 0 0 0.2rem var(--pick); }
 .bank .slot.is-lifted > .pokemon-icon { opacity: 0.25; }
 .bank.is-holding { cursor: grabbing; }
 /* A caixa entra pelo lado para onde se virou; quem chega cai na casa e ela brilha. */
@@ -204,7 +204,9 @@ button[tabindex="-1"]:focus { outline: none; }
 
 /* ---------- Configurações e Créditos ---------- */
 .app > .menu { z-index: 10; background: var(--shade); animation: intro-in 0.25s ease both; }
+.app > .menu[data-tone="light"] { background: color-mix(in srgb, var(--panel) 42%, #d3e4de); }
 .credits-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(36rem, 1fr)); gap: 0.7rem 2.4rem; align-content: start; min-height: 0; overflow-y: auto; scrollbar-width: thin; }
+.panel.is-reading { outline: 0.25rem solid var(--pick); }
 .credits-list h3 { grid-column: 1 / -1; margin-top: 0.8rem; color: var(--head, var(--pick)); font-size: 1.5rem; font-weight: 600; }
 .credits-list p { font-size: 1.35rem; line-height: 1.4; }
 .credits-list small { font-size: inherit; opacity: 0.7; }

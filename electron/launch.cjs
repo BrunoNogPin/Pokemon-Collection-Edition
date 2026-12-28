@@ -43,9 +43,8 @@ const isFolder = file => { try { return fs.statSync(file).isDirectory(); } catch
 
 /** ROMs disponíveis: escolhidas à mão nas Configurações valem mais que as encontradas nas pastas. */
 function availableRoms(root, paths) {
-  const directories = [path.join(root, 'Roms')];
-  const custom = text(paths?.romsDir);
-  if (custom && path.isAbsolute(custom)) directories.unshift(custom);
+  const extra = Array.isArray(paths?.romsDirs) ? paths.romsDirs.filter(folder => text(folder) && path.isAbsolute(folder)) : [];
+  const directories = [...extra, path.join(root, 'Roms')];
   const roms = scanRoms(directories);
   for (const [gameId, file] of Object.entries(paths?.roms ?? {})) {
     const platform = platformOf(gameId);
@@ -131,7 +130,7 @@ function planLaunch(root, request) {
 
   const rom = availableRoms(root, paths)[gameId];
   if (!rom && gameId in recomp.GAMES) return fail('SWITCH_FILE_MISSING', 'Falta o arquivo .nup deste jogo.');
-  if (!rom) return fail('ROM_MISSING', 'ROM não encontrada. Coloque-a na pasta Roms ou escolha o arquivo nas Configurações (F1).');
+  if (!rom) return fail('ROM_MISSING', 'ROM não encontrada. Coloque-a na pasta Roms ou escolha o arquivo no Menu (F1).');
 
   const saves = savesDirectory(root, paths);
   const save = saveFile(root, paths, gameId, rom);
@@ -140,7 +139,7 @@ function planLaunch(root, request) {
   const open = platform === 'switch' && !SWITCH_EXTENSIONS.includes(path.extname(rom).toLowerCase());
   if (custom && !open) {
     if (path.extname(custom).toLowerCase() !== '.exe' || !isFile(custom)) {
-      return fail('EMULATOR_PATH_INVALID', 'O emulador informado nas Configurações não foi encontrado.');
+      return fail('EMULATOR_PATH_INVALID', 'O emulador escolhido no Menu não foi encontrado.');
     }
     return { ok: true, engine: path.basename(custom, '.exe'), executable: custom, args: [rom], rom, saves };
   }

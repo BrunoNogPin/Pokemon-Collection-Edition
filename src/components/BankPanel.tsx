@@ -316,16 +316,14 @@ export function BankPanel({ ref, settings, cards, gameId, device, onHints, onSav
   };
   /** Onde estão os que combinam, para a linha de baixo. */
   const results = () => {
-    const list = panels.flatMap(({ gameId: owner }) => {
+    const [here, across] = [cursor.side, otherSide(cursor.side)].map(side => {
+      const { gameId: owner } = panels[side];
       const data = saves[owner];
       const inBoxes = (data?.boxes ?? []).map((box, index) => ({ number: index + 1, count: box.mons.filter(mon => found(mon, terms)).length })).filter(({ count }) => count > 0);
       const inParty = data?.party?.filter(mon => found(mon, terms)).length ?? 0;
-      return [
-        inBoxes.length > 0 && t('searchFound', { count: inBoxes.reduce((sum, { count }) => sum + count, 0), game: placeName(owner), boxes: inBoxes.map(({ number }) => number).join(', ') }),
-        inParty > 0 && t('searchFoundParty', { count: inParty, game: placeName(owner) }),
-      ].filter(Boolean);
+      return { total: inBoxes.reduce((sum, { count }) => sum + count, inParty), boxes: inBoxes.map(({ number }) => number).join(', ') };
     });
-    return `${list.length > 0 ? `${list.join(' · ')}.` : t('searchFoundNone')} ${t('searchLeave')}`;
+    return [t('searchFound', { count: here.total }), here.boxes && t('searchBoxes', { boxes: here.boxes }), across.total > 0 && t('searchAcross', { count: across.total })].filter(Boolean).join(' · ');
   };
 
   const groupAt = (point: Cursor): Group | null => {

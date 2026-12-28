@@ -6,7 +6,7 @@ import { type Command, type Device } from '../domain/input';
 import { flavorsOf, useDexTexts } from '../domain/dexTexts';
 import { themed } from '../domain/theme';
 import { matchups } from '../domain/typeChart';
-import { keyNames } from './ui';
+import { keyNames, type Hint } from './ui';
 import { useList } from './useList';
 import { SpeciesIcon } from './PokemonIcon';
 import { TypeBadge, typeNames } from './TypeBadge';
@@ -40,6 +40,8 @@ interface DexProps {
   /** Ficha do escolhido; undefined enquanto carrega. */
   entry: DexEntry | undefined;
   onSelect: (species: number) => void;
+  /** Legenda enquanto se lê a ficha; null volta à da tela. */
+  onHints: (hints: Hint[] | null) => void;
   /** Sem ele, voltar só limpa os filtros. */
   onBack?: () => void;
   /** Informação extra abaixo da ficha. */
@@ -51,7 +53,7 @@ interface Filter { id: string; label: string; value: string; options: Option[]; 
 type Numbered = DexSpecies & { number: number };
 
 /** Grade de Pokémon com a ficha do escolhido ao lado; usada no launcher e dentro dos jogos. */
-export function DexView({ ref, title, list, areas = NO_AREAS, scopes, scope, onScope, note, device, themeId, generation, flavorsFrom = NO_GAMES, entry, onSelect, onBack, children }: DexProps) {
+export function DexView({ ref, title, list, areas = NO_AREAS, scopes, scope, onScope, note, device, themeId, generation, flavorsFrom = NO_GAMES, entry, onSelect, onHints, onBack, children }: DexProps) {
   const { language, t } = useI18n();
   const [filters, setFilters] = useState<DexFilters>(NO_FILTERS);
   const [areaId, setAreaId] = useState('');
@@ -59,9 +61,8 @@ export function DexView({ ref, title, list, areas = NO_AREAS, scopes, scope, onS
   /** Filtro em foco no alto da tela, a grade ou a ficha do lado. */
   const [focus, setFocus] = useState(GRID);
   const sheet = useRef<HTMLElement>(null);
-  /** Brilhante e forma à mostra; a forma volta à comum quando o Pokémon muda. */
-  const [shiny, setShiny] = useState(false);
-  const [posing, setPosing] = useState({ species: 0, id: '0' });
+  /** Forma à mostra, na ordem da fila; volta à comum quando o Pokémon muda. */
+  const [posing, setPosing] = useState({ species: 0, at: 0 });
   /** Quem estava escolhido ao trocar de Pokédex, para continuar nele. */
   const kept = useRef(0);
   const [open, setOpen] = useState<{ filter: string; index: number } | null>(null);
@@ -87,10 +88,12 @@ export function DexView({ ref, title, list, areas = NO_AREAS, scopes, scope, onS
     setIndex(Math.max(0, same));
   }, [shown]);
   useEffect(() => { sheet.current?.scrollTo({ top: 0 }); }, [species]);
-  const forms = useMemo(() => (chosen ? shownForms(chosen) : []), [chosen]);
-  const form = forms.find(item => posing.species === species && item.id === posing.id) ?? forms[0];
+  // Cada forma seguida da versão brilhante dela.
+  const poses = useMemo(() => (chosen ? shownForms(chosen).flatMap(form => [{ ...form, shiny: false }, { ...form, shiny: true }]) : []), [chosen]);
+  const poseAt = posing.species === species && posing.at < poses.length ? posing.at : 0;
+  const form = poses[poseAt];
   const data = form && form.id !== '0' ? form.data : undefined;
-  const pose = (step: number) => { if (species && forms.length > 1) setPosing({ species, id: forms[(forms.indexOf(form) + step + forms.length) % forms.length].id }); };
+  const pose = (step: number) => { if (species) setPosing({ species, at: (poseAt + step + poses.length) % poses.length }); };
   useEffect(() => { if (species) onSelect(species); }, [species, onSelect]);
 
   const texts = useDexTexts(language);
@@ -128,8 +131,7 @@ export function DexView({ ref, title, list, areas = NO_AREAS, scopes, scope, onS
     available[0].choose(scopes[(next + scopes.length) % scopes.length].id);
   };
 
-  useImperativeHandle(ref, () => ({
-    command(command) {
+  const command = (command: Command) => {
       const stepFor = (columns: number) => ({ left: -1, right: 1, up: -columns, down: columns })[command as string];
       if (open && opened) {
         const step = stepFor(columnsOf(options.current));
@@ -139,7 +141,6 @@ export function DexView({ ref, title, list, areas = NO_AREAS, scopes, scope, onS
         return;
       }
       if (command === 'nextGame') { nextFlavor(); return; }
-      if (command === 'select' || command === 'dex') { setShiny(!shiny); return; }
       if (command === 'restart') { setFocus(focus >= 0 ? GRID : 0); return; }
       if ((command === 'boxPrevious' || command === 'boxNext') && scopes) { stepScope(command === 'boxNext' ? 1 : -1); return; }
       if (focus >= 0) {
@@ -161,8 +162,22 @@ export function DexView({ ref, title, list, areas = NO_AREAS, scopes, scope, onS
       else if (command === 'confirm') { if (chosen) setFocus(SHEET); }
       else if (command === 'up' && now < columns) setFocus(0);
       else if (step && now + step >= 0 && now + step < shown.length) setIndex(now + step);
-    },
-  }));
+  };
+  useImperativeHandle(ref, () => ({ command }));
+
+  // Lendo a ficha, a legenda da tela passa a ser a dela.
+  const latest = useRef(command);
+  latest.current = command;
+  const onSheet = focus === SHEET && chosen !== undefined;
+  const moreFlavors = flavors.length > 1;
+  useEffect(() => {
+    onHints(!onSheet ? null : [
+      { keys: ['↑', '↓'], label: t('hintScroll') },
+      { keys: ['←', '→'], label: t('hintForm') },
+      ...(moreFlavors ? [{ keys: keyNames(device, [8], ['G']), label: t('hintFlavor'), onClick: () => latest.current('nextGame') }] : []),
+      { keys: keyNames(device, [1], ['Esc']), label: t('back'), onClick: () => latest.current('back') },
+    ]);
+  }, [onSheet, moreFlavors, device, language, onHints]);
 
   return (
     <section className="dex" {...(themeId ? themed(themeId) : {})} data-testid="dex">
@@ -205,22 +220,19 @@ export function DexView({ ref, title, list, areas = NO_AREAS, scopes, scope, onS
       </div>
         {chosen && (
           <aside ref={sheet} className="panel mon dex-mon" data-testid="dex-entry" data-reading={focus === SHEET || undefined}>
-            {focus === SHEET && <p className="dex-tip">{t(forms.length > 1 ? 'dexSheetTip' : 'dexSheetScroll')} · <kbd className="key">{keyNames(device, [1], ['Esc'])[0]}</kbd> {t('back')}</p>}
-            <SpeciesIcon key={`${chosen.species} ${form?.id} ${shiny}`} species={chosen.species} name={chosen.name} form={form?.id} shiny={shiny} />
-            <button type="button" tabIndex={-1} className="dex-shiny" data-testid="dex-shiny" aria-pressed={shiny} onClick={() => setShiny(!shiny)}><kbd className="key">{keyNames(device, [2], ['X'])[0]}</kbd> ✨ {t('dexShiny')}</button>
+            <div className="dex-portrait"><SpeciesIcon key={`${chosen.species} ${poseAt}`} species={chosen.species} name={chosen.name} form={form.id} shiny={form.shiny} /></div>
             <h3>#{chosen.number} {chosen.name}</h3>
-            {forms.length > 1 && (
-              <div className="dex-forms" data-testid="dex-forms">
-                <div>
-                  {forms.map(item => (
-                    <button key={item.id} type="button" tabIndex={-1} title={formName(item, t)} className={item === form ? 'is-on' : ''} ref={element => { if (item === form && element) center(element); }} onClick={() => setPosing({ species: chosen.species, id: item.id })}>
-                      <SpeciesIcon species={chosen.species} name={formName(item, t)} form={item.id} shiny={shiny} />
-                    </button>
-                  ))}
-                </div>
-                <small>{formName(form, t)} · {forms.indexOf(form) + 1}/{forms.length}</small>
+            <div className="dex-forms" data-testid="dex-forms">
+              <div>
+                {poses.map((item, at) => (
+                  <button key={at} type="button" tabIndex={-1} title={poseName(item, t)} aria-pressed={at === poseAt} ref={element => { if (at === poseAt && element) center(element); }} onClick={() => setPosing({ species: chosen.species, at })}>
+                    <SpeciesIcon species={chosen.species} name={poseName(item, t)} form={item.id} shiny={item.shiny} />
+                    {item.shiny && <i aria-hidden="true">✨</i>}
+                  </button>
+                ))}
               </div>
-            )}
+              <small>{poseName(form, t)} · {poseAt + 1}/{poses.length}</small>
+            </div>
             {texts?.genus[chosen.species] && <p className="dex-genus" data-testid="dex-genus">{texts.genus[chosen.species]}</p>}
             <p className="dex-state" data-state={chosen.state}>{t(chosen.state === 'caught' ? 'dexIsCaught' : chosen.state === 'seen' ? 'dexIsSeen' : 'dexIsMissing')}</p>
             {chosen.height ? <p>{((data?.height || chosen.height) / 100).toLocaleString(language)} m · {((data?.weight || chosen.weight || 0) / 10).toLocaleString(language)} kg</p> : null}
@@ -244,6 +256,7 @@ export function DexView({ ref, title, list, areas = NO_AREAS, scopes, scope, onS
 type Translate = ReturnType<typeof useI18n>['t'];
 /** Nome da forma; o PKHeX escreve os sexos só com a letra. */
 const formName = ({ name }: { name: string }, t: Translate) => (name === 'M' ? t('genderMale') : name === 'F' ? t('genderFemale') : !name || name === 'Normal' ? t('dexFormBase') : name.replace(/^([MF])-/, (_, sex: string) => `${t(sex === 'M' ? 'genderMale' : 'genderFemale')} · `));
+const poseName = (pose: { name: string; shiny: boolean }, t: Translate) => (pose.shiny ? `${formName(pose, t)} · ${t('dexShiny')}` : formName(pose, t));
 /** Deixa a forma escolhida no meio da fila, sem rolar a ficha. */
 const center = (element: HTMLElement) => { const row = element.parentElement!; row.scrollLeft = element.offsetLeft - row.offsetLeft - (row.clientWidth - element.offsetWidth) / 2; };
 

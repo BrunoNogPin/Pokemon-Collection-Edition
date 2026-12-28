@@ -30,6 +30,19 @@ describe('troca de controle', () => {
     expect(reader.update([pad(0, XBOX, 0)], 3100).commands).toEqual(['confirm']);
   });
 
+  it('segurando, as setas andam sem parar e o analógico anda mais depressa', () => {
+    const count = (state: PadState) => {
+      const reader = new PadReader();
+      let moves = 0;
+      for (let now = 0; now <= 1500; now += 16) moves += reader.update([state], now).commands.length;
+      return moves;
+    };
+    const arrows = count(pad(0, XBOX, 15));
+    const stick = count({ ...pad(0, XBOX), axes: [1, 0] });
+    expect(arrows).toBeGreaterThan(10);
+    expect(stick).toBeGreaterThan(arrows * 1.8);
+  });
+
   it('não repete o comando do mesmo controle listado duas vezes', () => {
     const reader = new PadReader();
     const result = reader.update([pad(0, XBOX, 0), pad(1, SONY, 0)], 1000);

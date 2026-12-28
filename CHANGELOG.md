@@ -6,6 +6,31 @@ Cada item fica num destes grupos: **Adicionado** (coisa nova), **Alterado** (fun
 
 ## Em andamento
 
+### Adicionado
+
+- **Modo claro e escuro** em todos os temas, em Menu → Tela e controle. Vale também no menu de pausa dos jogos.
+- **Mais de uma pasta de jogos:** em Menu → Meus jogos dá para somar outras pastas e remover cada uma depois. A pasta escolhida na versão anterior continua valendo.
+- Menu → Meus jogos: abrir a pasta de jogos e a pasta de saves, com o caminho de cada uma à vista.
+- Pokédex: o Pokémon comemora enquanto a ficha dele é lida.
+
+### Alterado
+
+- As Configurações do launcher agora se chamam **Menu**, e os Créditos ficam só lá.
+- **Controle:** segurando uma seta, a seleção anda sem parar; pelo analógico, anda mais depressa, como no teclado.
+- Pokédex: a versão brilhante de cada forma fica na mesma fila das formas, a imagem está maior, e os comandos da ficha aparecem na parte de baixo da tela.
+- Bank: avisos de selecionados e encontrados mais curtos.
+- Discord: não pede mais código. O Menu mostra como adicionar o launcher uma vez em Jogos registrados.
+
+### Corrigido
+
+- Bank: um Pokémon encontrado na busca agora mostra a marca de selecionado.
+- Bank: golpe vazio não aparece mais como "(None)" nem fica na tela ao passar para outro Pokémon.
+
+### Removido
+
+- O atalho do brilhante na Pokédex, os Créditos na seleção de jogos e a linha de Cheats em Meus jogos, que já tem página própria.
+- Escolher outra pasta de saves. Quem já tinha escolhido uma continua com ela e pode voltar à padrão.
+
 ## 0.9.0 (27/12/2026)
 
 ### Adicionado

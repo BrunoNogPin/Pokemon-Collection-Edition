@@ -22,6 +22,18 @@ describe('configurações do launcher', () => {
     expect(parsed.paths.emulators.gba).toBe('C:/emu/mgba.exe');
   });
 
+  it('a pasta de jogos da versão anterior continua valendo, agora numa lista', () => {
+    const dirs = (paths: object) => parseSettings({ schemaVersion: 1, paths }).paths.romsDirs;
+    expect(dirs({ romsDir: 'C:/roms' })).toEqual(['C:/roms']);
+    expect(dirs({ romsDirs: ['C:/a', 'D:/b', 'C:/a', 3, ''] })).toEqual(['C:/a', 'D:/b']);
+    expect(dirs({})).toEqual([]);
+  });
+
+  it('modo claro ou escuro: quem já usava um tema escuro continua no escuro', () => {
+    const tone = (settings: object) => parseSettings({ schemaVersion: 1, ...settings }).tone;
+    expect([tone({}), tone({ look: 'classic' }), tone({ look: 'classic', tone: 'light' }), tone({ tone: 'dark' }), tone({ tone: 'roxo' })]).toEqual(['light', 'dark', 'light', 'dark', 'light']);
+  });
+
   it('padrão segue o Ideia.txt (saves na raiz, box americana, PT-BR)', () => {
     const defaults = defaultSettings();
     expect(defaults.language).toBe('pt-BR');

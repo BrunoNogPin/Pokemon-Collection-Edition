@@ -57,14 +57,3 @@ export function CreditsList() {
     </div>
   );
 }
-
-/** Créditos abertos direto, pela tecla C. */
-export function CreditsScreen({ device, onClose }: { device: Device; onClose: () => void }) {
-  const { t } = useI18n();
-  return (
-    <section className="menu menu-single" data-testid="credits" aria-label={t('credits')}>
-      <div className="menu-content"><Panel title={t('credits')}><CreditsList /></Panel></div>
-      <HintBar device={device} hints={[{ keys: keyNames(device, [1], ['Esc']), label: t('close'), onClick: onClose }]} />
-    </section>
-  );
-}

@@ -3,7 +3,7 @@ import type { DexEntry } from '../domain/bridge';
 import { catalog } from '../domain/catalog';
 import { useI18n } from '../domain/i18n';
 import type { Command, Device } from '../domain/input';
-import { HintBar, keyNames } from '../components/ui';
+import { HintBar, keyNames, type Hint } from '../components/ui';
 import { DexPlaces, DexView } from '../components/DexView';
 
 const MAX_PLACES = 6;
@@ -19,6 +19,7 @@ export function GameDex({ ref, gameId, dex, guide, device, onBack }: {
   onBack: () => void;
 }) {
   const { t } = useI18n();
+  const [sheetHints, setSheetHints] = useState<Hint[] | null>(null);
   const [entries, setEntries] = useState<DexEntry[] | null>(null);
   const [species, setSpecies] = useState(0);
   useEffect(() => { void guide().then(next => setEntries(next ?? [])); }, [guide]);
@@ -32,7 +33,7 @@ export function GameDex({ ref, gameId, dex, guide, device, onBack }: {
   if (!entries) return <section className="menu"><p className="card-empty">{t('bankMoving')}</p></section>;
   return (
     <section className="menu menu-dex" data-page="dex">
-    <DexView ref={ref} list={list} device={device} generation={generation} flavorsFrom={flavorsFrom} entry={entry} onSelect={select} onBack={onBack}>
+    <DexView ref={ref} list={list} device={device} generation={generation} flavorsFrom={flavorsFrom} entry={entry} onSelect={select} onHints={setSheetHints} onBack={onBack}>
       {entry && (
         <div className="dex-facts">
           <h4>{t('dexWhere')}</h4>
@@ -42,7 +43,7 @@ export function GameDex({ ref, gameId, dex, guide, device, onBack }: {
         </div>
       )}
     </DexView>
-      <HintBar device={device} hints={[{ keys: keyNames(device, [0], ['Enter']), label: t('dexSheet') }, { keys: keyNames(device, [2], ['X']), label: t('dexShiny') }, { keys: keyNames(device, [3], ['R']), label: t('hintFilters') }, { keys: keyNames(device, [8], ['G']), label: t('hintFlavor') }, { keys: keyNames(device, [1], ['Esc']), label: t('back'), onClick: onBack }]} />
+      <HintBar device={device} hints={sheetHints ?? [{ keys: keyNames(device, [0], ['Enter']), label: t('dexSheet') }, { keys: keyNames(device, [3], ['R']), label: t('hintFilters') }, { keys: keyNames(device, [8], ['G']), label: t('hintFlavor') }, { keys: keyNames(device, [1], ['Esc']), label: t('back'), onClick: onBack }]} />
     </section>
   );
 }

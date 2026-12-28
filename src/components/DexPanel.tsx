@@ -6,6 +6,7 @@ import { useI18n } from '../domain/i18n';
 import type { Device } from '../domain/input';
 import type { AppSettings } from '../domain/settings';
 import type { PanelHandle } from './BankPanel';
+import type { Hint } from './ui';
 import { DexPlaces, DexView } from './DexView';
 
 const DETAIL_DELAY_MS = 90; // só busca a ficha quando a seleção para
@@ -15,7 +16,7 @@ const LAUNCHER = 'launcher';
 const games = catalog.flatMap(group => group.games.map(game => ({ ...game, generation: group.generation })));
 
 /** Pokédex do launcher, que junta as caixas e todos os saves, ou a de um jogo só. */
-export function DexPanel({ ref, settings, device, cards }: { ref: Ref<PanelHandle>; settings: AppSettings; device: Device; cards: Record<string, TrainerCard> | null }) {
+export function DexPanel({ ref, settings, device, cards, onHints }: { ref: Ref<PanelHandle>; settings: AppSettings; device: Device; cards: Record<string, TrainerCard> | null; onHints: (hints: Hint[] | null) => void }) {
   const { t } = useI18n();
   const [overview, setOverview] = useState<DexOverview | null>(null);
   const [scope, setScope] = useState(LAUNCHER);
@@ -61,7 +62,7 @@ export function DexPanel({ ref, settings, device, cards }: { ref: Ref<PanelHandl
     <DexView
       ref={ref} themeId={game?.id} title={game?.title ?? t('launcherDex')} list={list} areas={areas} device={device} generation={game?.generation} flavorsFrom={flavorsFrom} entry={entries.at(-1)?.entry}
       scopes={scopes} scope={scope} onScope={setScope} note={game && cards && !cards[game.id] ? t('dexNoSave') : undefined}
-      onSelect={select}
+      onSelect={select} onHints={onHints}
     >
       <div className="dex-facts">
         {!game && owners.length > 0 && <><h4>{t('dexOwners')}</h4><p>{owners.map(entry => entry.version).join(' · ')}</p></>}

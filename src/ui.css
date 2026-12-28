@@ -117,7 +117,6 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .menu[data-narrow="true"] .row > strong[data-change] { width: auto; }
 .side-title { flex: none; padding: 0.8rem; border-radius: 2.4rem; background: color-mix(in srgb, var(--panel) 88%, transparent); text-align: center; font-size: 1.6rem; font-weight: 500; }
 .menu-dex > .dex { grid-column: 1 / -1; }
-.menu-single > .menu-content { grid-column: 1 / -1; }
 
 /* Ficha em dois cartões. */
 .menu[data-sheet="true"] .menu-content { width: 35rem; }

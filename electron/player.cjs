@@ -41,7 +41,7 @@ function servePlayer() {
 }
 
 /** Abre o jogo e resolve quando a janela aparece. onClosed recebe o código de saída. */
-async function openPlayer(plan, { gameId, title, language, padLayout, uiSize, look, fullscreen, keep, resume, cheats, onFullscreen }, onClosed) {
+async function openPlayer(plan, { gameId, title, language, padLayout, uiSize, look, tone, fullscreen, keep, resume, cheats, onFullscreen }, onClosed) {
   backupSave(plan.save);
   const window = new BrowserWindow({
     width: 1280,
@@ -64,7 +64,7 @@ async function openPlayer(plan, { gameId, title, language, padLayout, uiSize, lo
   });
   // Sem menu: Alt e os atalhos do Electron não atrapalham o jogo.
   window.removeMenu();
-  const current = { window, plan, gameId, language, padLayout, uiSize, look, keep, resume, cheats: cheats === true, code: 0, stateKept: false };
+  const current = { window, plan, gameId, language, padLayout, uiSize, look, tone, keep, resume, cheats: cheats === true, code: 0, stateKept: false };
   session = current;
   window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   window.webContents.on('will-navigate', event => event.preventDefault());
@@ -116,13 +116,13 @@ function handle(channel, listener) {
 }
 
 function registerPlayerChannels(root) {
-  handle('player:game', ({ plan, gameId, language, padLayout, uiSize, look, window, keep, resume, cheats }) => ({
+  handle('player:game', ({ plan, gameId, language, padLayout, uiSize, look, tone, window, keep, resume, cheats }) => ({
     cheats,
     gameId,
     language,
     padLayout,
     uiSize,
-    look,
+    look, tone,
     fullscreen: window.isFullScreen(),
     extension: path.extname(plan.rom).toLowerCase(),
     rom: fs.readFileSync(plan.rom),

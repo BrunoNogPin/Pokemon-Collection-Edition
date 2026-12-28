@@ -1,6 +1,6 @@
 import type { PadLayout } from './settings';
 
-export type Command = 'left' | 'right' | 'up' | 'down' | 'confirm' | 'back' | 'menu' | 'fullscreen' | 'view' | 'viewBack' | 'credits' | 'restart' | 'dex' | 'select' | 'boxPrevious' | 'boxNext' | 'previousGame' | 'nextGame' | 'options' | 'send' | 'search';
+export type Command = 'left' | 'right' | 'up' | 'down' | 'confirm' | 'back' | 'menu' | 'fullscreen' | 'view' | 'viewBack' | 'restart' | 'dex' | 'select' | 'boxPrevious' | 'boxNext' | 'previousGame' | 'nextGame' | 'options' | 'send' | 'search';
 /** No Bank, WASD faz o do analógico direito (W e S trocam o jogo; A e D, a caixa), e ZXCV cuida dos Pokémon. */
 const BANK_KEYS: Record<string, Command> = { w: 'previousGame', s: 'nextGame', a: 'boxPrevious', d: 'boxNext', z: 'restart', x: 'select', c: 'options', v: 'send', f: 'search' };
 export function keyboardCommand(key: string, bank = false): Command | undefined {
@@ -8,7 +8,7 @@ export function keyboardCommand(key: string, bank = false): Command | undefined 
   const keys: Record<string, Command> = {
     ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'up', ArrowDown: 'down',
     Enter: 'confirm', ' ': 'confirm', Escape: 'back', F1: 'menu', F11: 'fullscreen',
-    b: 'view', B: 'view', v: 'viewBack', V: 'viewBack', g: 'nextGame', G: 'nextGame', c: 'credits', C: 'credits', r: 'restart', R: 'restart', p: 'dex', P: 'dex', s: 'select', S: 'select', x: 'select', X: 'select',
+    b: 'view', B: 'view', v: 'viewBack', V: 'viewBack', g: 'nextGame', G: 'nextGame', r: 'restart', R: 'restart', p: 'dex', P: 'dex', s: 'select', S: 'select', x: 'select', X: 'select',
     q: 'viewBack', Q: 'viewBack', e: 'view', E: 'view', a: 'boxPrevious', A: 'boxPrevious', d: 'boxNext', D: 'boxNext',
   };
   return keys[key];
@@ -61,17 +61,23 @@ export class BankStick {
   }
 }
 
+/** Segurando: as setas do controle andam sem parar; o analógico corre, como uma tecla segurada. */
+const ARROWS = { wait: 320, repeat: 80 };
+const STICK = { wait: 260, repeat: 30 };
+/** O comando vem de uma das setas do controle, e não do analógico. */
+const onArrows = (pad: PadSnapshot) => [12, 13, 14, 15].some(index => pad.buttons[index]?.pressed);
+
 export class PadRepeater {
   private previous: Command | undefined;
   private nextRepeat = 0;
-  update(command: Command | undefined, now: number): Command | undefined {
+  update(command: Command | undefined, now: number, pace = ARROWS): Command | undefined {
     if (command !== this.previous) {
       this.previous = command;
-      this.nextRepeat = now + 420;
+      this.nextRepeat = now + pace.wait;
       return command;
     }
     if (command && ['left', 'right', 'up', 'down'].includes(command) && now >= this.nextRepeat) {
-      this.nextRepeat = now + 160;
+      this.nextRepeat = now + pace.repeat;
       return command;
     }
   }
@@ -151,7 +157,7 @@ export class PadReader {
       }
       state.pressed = pressed;
 
-      const emitted = state.repeater.update(command, now);
+      const emitted = state.repeater.update(command, now, onArrows(pad) ? ARROWS : STICK);
       if (!emitted) continue;
       if (emitted === this.last.command && this.last.pad !== key && now - this.last.at < DUPLICATE_MS) continue;
       this.last = { command: emitted, pad: key, at: now };

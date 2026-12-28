@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const { spawn } = require('node:child_process');
 const { ROM_EXTENSIONS, SWITCH_EXTENSIONS, NUP_EXTENSION } = require('./roms.cjs');
 const { engineExecutable, listEngines, installEngine } = require('./engines.cjs');
-const { availableRoms, fileProblem, planLaunch, unprepared, gameIds } = require('./launch.cjs');
+const { availableRoms, fileProblem, planLaunch, savesDirectory, unprepared, gameIds } = require('./launch.cjs');
 const { applyPlugAndPlay, applyGbaSettings, adoptGbaSave, adoptDsSave, lendFollowers } = require('./fulldex-config.cjs');
 const { registerPlayerScheme, servePlayer, registerPlayerChannels, openPlayer } = require('./player.cjs');
 const { readCards, readBoxes, warmBoxes, readDex, readGuide, keepGuideIn, warmGuide, movePokemon, editPokemon, pokemonChoices, keepPokemon, editBoxes, importSave } = require('./trainers.cjs');
@@ -159,7 +159,7 @@ handle('dialog:choose-rom', async (window, request) => {
 
 handle('launcher:library', (_window, paths) => {
   const roms = availableRoms(root, paths);
-  return { engines: listEngines(root), roms, unprepared: unprepared(root, roms, paths) };
+  return { engines: listEngines(root), roms, unprepared: unprepared(root, roms, paths), folders: { roms: path.join(root, 'Roms'), saves: savesDirectory(root, paths) } };
 });
 
 handle('dialog:choose-folder', async window => {
@@ -170,11 +170,12 @@ handle('dialog:choose-program', async window => {
   const result = await dialog.showOpenDialog(window, { properties: ['openFile'], filters: [{ name: 'Emulador', extensions: ['exe'] }] });
   return result.filePaths[0] ?? null;
 });
-handle('launcher:open-roms-folder', async () => {
-  const directory = path.join(root, 'Roms');
+const openFolder = async directory => {
   fs.mkdirSync(directory, { recursive: true });
   return (await shell.openPath(directory)) === '';
-});
+};
+handle('launcher:open-roms-folder', () => openFolder(path.join(root, 'Roms')));
+handle('launcher:open-saves-folder', (_window, paths) => openFolder(savesDirectory(root, paths)));
 
 // Card do treinador e Bank. Com um jogo aberto os saves não são alterados: o jogo gravaria por cima.
 keepGuideIn(path.join(app.getPath('userData'), 'pokedex'));
@@ -201,10 +202,7 @@ handle('launcher:import-save', async (window, request) => {
 handle('launcher:resumable', (_window, paths) => listResumable(root, paths));
 handle('launcher:list-music', () => listMusic(root));
 handle('launcher:read-music', (_window, name) => readMusic(root, name));
-handle('launcher:open-music-folder', async () => {
-  fs.mkdirSync(musicDirectory(root), { recursive: true });
-  return (await shell.openPath(musicDirectory(root))) === '';
-});
+handle('launcher:open-music-folder', () => openFolder(musicDirectory(root)));
 
 handle('launcher:install-engine', async (_window, engineId) => {
   if (isSmoke) return { ok: false, error: { message: 'Indisponível no modo de teste.' } };
@@ -293,7 +291,7 @@ handle('launcher:launch-game', async (window, request) => {
   /** Menu do launcher nos jogos do FullDex e de Switch. Se algo falhar, o jogo abre com o menu dele. */
   const openMenu = async (engine, extra) => {
     if (!plan.save) return;
-    try { overlay = await openOverlay(root, { gameId: request.gameId, engine, rom: plan.rom, save: plan.save, saves: plan.saves, ...extra }, { language: request.language, title, keep, cheats: request.cheats === true, padLayout: request.padLayout, uiSize: request.uiSize, look: request.look, onReady: leave, onLeaving: comeBack, isFullscreen, onFullscreen: setFullscreen }); }
+    try { overlay = await openOverlay(root, { gameId: request.gameId, engine, rom: plan.rom, save: plan.save, saves: plan.saves, ...extra }, { language: request.language, title, keep, cheats: request.cheats === true, padLayout: request.padLayout, uiSize: request.uiSize, look: request.look, tone: request.tone, onReady: leave, onLeaving: comeBack, isFullscreen, onFullscreen: setFullscreen }); }
     catch (error) { console.error('[menu]', error); }
   };
   try {

@@ -15,6 +15,7 @@ contextBridge.exposeInMainWorld('launcher', {
   chooseFolder: () => ipcRenderer.invoke('dialog:choose-folder'),
   chooseProgram: () => ipcRenderer.invoke('dialog:choose-program'),
   openRomsFolder: () => ipcRenderer.invoke('launcher:open-roms-folder'),
+  openSavesFolder: paths => ipcRenderer.invoke('launcher:open-saves-folder', paths),
   trainers: request => ipcRenderer.invoke('launcher:trainers', request),
   boxes: request => ipcRenderer.invoke('launcher:boxes', request),
   movePokemon: request => ipcRenderer.invoke('launcher:move-pokemon', request),

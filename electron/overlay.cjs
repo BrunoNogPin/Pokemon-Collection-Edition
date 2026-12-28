@@ -59,7 +59,7 @@ function writeAutomatic({ file, format }, data) {
  * onReady: o jogo já aparece. onLeaving: ele vai fechar.
  * isFullscreen e onFullscreen: a tela cheia, que é uma só para o launcher e os jogos.
  */
-async function openOverlay(root, game, { language, title, keep, cheats, padLayout, uiSize, look, onReady, onLeaving, isFullscreen, onFullscreen }) {
+async function openOverlay(root, game, { language, title, keep, cheats, padLayout, uiSize, look, tone, onReady, onLeaving, isFullscreen, onFullscreen }) {
   const isSwitch = game.engine === 'switch';
   // Switch: as mudanças valem na hora, e não há estados do launcher.
   const { readOptions, writeOptions, readVolume, writeVolume } = isSwitch ? recompOptions : fulldexOptions;
@@ -329,7 +329,7 @@ async function openOverlay(root, game, { language, title, keep, cheats, padLayou
     },
     guide: () => (state.guide ??= readGuide(root, { language, gameIds: [game.gameId] })),
     connected: link.connected,
-    info: { title, cheats: cheats === true, gameId: game.gameId, engine: game.engine, language, padLayout, uiSize, look },
+    info: { title, cheats: cheats === true, gameId: game.gameId, engine: game.engine, language, padLayout, uiSize, look, tone },
     /** O jogo fechou. Se é para reabri-lo, com as mudanças já gravadas, devolve 'same' (no mesmo ponto) ou 'fresh' (do início). */
     ended: async code => {
       const next = code !== 0 ? null : state.fresh ? 'fresh' : state.reopening ? 'same' : null;

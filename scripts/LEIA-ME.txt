@@ -4,7 +4,7 @@ Português
 Guia completo, com fotos: abra GUIA.html, nesta pasta.
 1. Extraia a pasta inteira para um lugar seu, como Documentos. Não abra de dentro do .zip.
 2. Abra "Pokemon Collection Launcher.exe".
-3. No primeiro uso, ponha os seus jogos na pasta Roms: o botão que a abre fica em Configurações.
+3. No primeiro uso, ponha os seus jogos na pasta Roms: o botão que a abre fica no Menu (F1).
 Os saves ficam na pasta "saves", ao lado do programa. Para trocar de versão, substitua os arquivos e mantenha
 as pastas Roms, saves, engines e music.
 Se o Windows avisar que não conhece o programa: "Mais informações" e depois "Executar assim mesmo".

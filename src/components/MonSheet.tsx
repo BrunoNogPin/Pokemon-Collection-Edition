@@ -156,7 +156,7 @@ function Battle({ mon }: { mon: PokemonInfo }) {
       {mon.moves && mon.moves.length > 0 && (
         <section>
           <h4>{t('moves')}</h4>
-          <ul className="sheet-moves">{mon.moves.map(move => <Move key={move.name} move={move} format={sheet?.format ?? 9} />)}</ul>
+          <ul className="sheet-moves">{mon.moves.map((move, index) => <Move key={index} move={move} format={sheet?.format ?? 9} />)}</ul>
         </section>
       )}
     </>

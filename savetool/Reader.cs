@@ -68,7 +68,7 @@ static partial class Reader
             Ability = pk.Format > 2 && pk.Ability > 0 ? strings.Ability[pk.Ability] : null,
             Moves = Enumerable.Range(0, 4).Select(pk.GetMove)
                 .Select((move, i) => new MoveSlot(strings.Move[move], MoveInfo.GetType(move, pk.Context), Pp(pk, i).Now, pk.GetMovePP(move, Pp(pk, i).Ups), move))
-                .Where(move => move.MaxPp > 0).ToArray(),
+                .Where(move => move.Id > 0 && move.MaxPp > 0).ToArray(), // no Legends: Z-A, a vaga sem golpe também tem PP
             Gender = pk.Format == 1 ? 2 : pk.Gender,
             Types = Dex.Types(pk.PersonalInfo, pk.Format),
             Sheet = Sheet(pk),

@@ -6,9 +6,8 @@ import { Opening, type IntroHandle, type IntroStep } from './components/IntroScr
 import { LibraryScreen, VIEWS, type LibraryView } from './components/LibraryScreen';
 import type { PanelHandle } from './components/BankPanel';
 import { SettingsScreen, type SettingsHandle } from './components/SettingsScreen';
-import { CreditsScreen } from './components/CreditsScreen';
 import type { PlayHandle } from './components/PlayAction';
-import { nextScale, type AppSettings } from './domain/settings';
+import { DISCORD_APP, nextScale, type AppSettings } from './domain/settings';
 import { GameOpen } from './components/GameOpen';
 import { findGame, PreparedAsk, PreparingNote } from './components/Preparing';
 import type { ImportHandle } from './components/TrainerCard';
@@ -30,7 +29,6 @@ export default function App() {
   const [view, setView] = useState<LibraryView>('games');
   const [settings, setSettings] = useState<AppSettings>(loadSettings);
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [creditsOpen, setCreditsOpen] = useState(false);
   const [leaving, setLeaving] = useState(false);
   const [device, setDevice] = useState<Device>('keyboard');
   const saveTimer = useRef<number>(0);
@@ -48,7 +46,7 @@ export default function App() {
   ))), []);
 
   useEffect(() => applyScale(settings.uiSize), [settings.uiSize]);
-  useMemo(() => applyLook(settings.look), [settings.look]); // antes de desenhar as telas, que já saem com ele
+  useMemo(() => applyLook(settings.look, settings.tone), [settings.look, settings.tone]); // antes de desenhar as telas, que já saem com ele
   setPadLayout(settings.padLayout); // antes de desenhar: os nomes dos botões dependem dele
 
   // Com um jogo aberto o launcher fica parado em segundo plano: nada aqui reage a teclado, mouse ou controle.
@@ -84,14 +82,14 @@ export default function App() {
   }, [selection, reducedMotion, screen, settings]);
 
   // Discord: o jogo aberto ou a tela em que a pessoa está, desde quando.
-  const { on: discordOn, id: discordId } = settings.discord;
+  const discordOn = settings.discord && DISCORD_APP !== '';
   const activity = playing ?? (screen === 'library' ? view : 'games');
   useEffect(() => {
     if (!discordOn) { void window.launcher?.presence(null); return; }
     const text = (key: Parameters<typeof translate>[1]) => translate(settings.language, key);
     const place = { games: 'presenceGames', map: 'presenceMap', bank: 'presenceBank', dex: 'presenceDex' } as const;
-    void window.launcher?.presence({ id: discordId, details: playing ?? 'Pokémon Collection Launcher', state: text(playing ? 'presencePlaying' : place[activity as LibraryView]), since: playing ? Date.now() : null });
-  }, [discordOn, discordId, activity, settings.language]);
+    void window.launcher?.presence({ id: DISCORD_APP, details: playing ?? 'Pokémon Collection Launcher', state: text(playing ? 'presencePlaying' : place[activity as LibraryView]), since: playing ? Date.now() : null });
+  }, [discordOn, activity, settings.language]);
 
   const settingsMenu = useRef<SettingsHandle>(null);
   const panel = useRef<PanelHandle>(null);
@@ -133,21 +131,10 @@ export default function App() {
     }
     if (leaving) { ask.current?.command(command); return; }
     if (finishedPreparing) { prepared.current?.command(command); return; }
-    if (creditsOpen) {
-      if (command === 'back' || command === 'credits') setCreditsOpen(false);
-      // Tela só de leitura: cima e baixo rolam o texto.
-      if (command === 'up' || command === 'down') root.current?.querySelector('.credits-list')?.scrollBy({ top: command === 'up' ? -120 : 120 });
-      return;
-    }
     // Editando um Pokémon, tudo é do editor: trocar de tela perderia as mudanças.
     if (screen === 'library' && view === 'bank' && !settingsOpen && panel.current?.editing?.()) { panel.current.command(command); return; }
-    if (command === 'credits') {
-      setSettingsOpen(false);
-      setCreditsOpen(true);
-      return;
-    }
     // Configurações abrem de Start e Biblioteca (F1); Esc fecha.
-    if (command === 'menu' && !(settingsOpen && settingsMenu.current?.typing())) {
+    if (command === 'menu') {
       setSettingsOpen(open => !open);
       return;
     }
@@ -178,7 +165,7 @@ export default function App() {
     if (command === 'right') setSelection(current => moveGroup(current, 1));
     if (command === 'up') setSelection(current => moveVersion(current, -1));
     if (command === 'down') setSelection(current => moveVersion(current, 1));
-  }, [screen, view, settingsOpen, creditsOpen, leaving, playing, finishedPreparing]);
+  }, [screen, view, settingsOpen, leaving, playing, finishedPreparing]);
 
   // Voltando de um jogo: o botão que confirmou "Fechar jogo" não pode valer como Jogar.
   const focusedAt = useRef(-Infinity);
@@ -212,18 +199,16 @@ export default function App() {
     };
     window.addEventListener('keydown', handler);
     return () => window.removeEventListener('keydown', handler);
-  }, [handleCommand, screen, settingsOpen, creditsOpen]);
+  }, [handleCommand, screen, settingsOpen]);
 
   // Controles (Gamepad API): lê todos, então dá para trocar de um para outro a qualquer momento.
   const reader = useRef(new PadReader());
   const commandRef = useRef(handleCommand);
   commandRef.current = handleCommand;
   const inBank = useRef(false);
-  inBank.current = screen === 'library' && view === 'bank' && !settingsOpen && !creditsOpen;
-  const inDex = useRef(false);
-  inDex.current = screen === 'library' && view === 'dex' && !settingsOpen && !creditsOpen;
+  inBank.current = screen === 'library' && view === 'bank' && !settingsOpen;
   const atStart = useRef(false);
-  atStart.current = screen === 'start' && !settingsOpen && !creditsOpen && !leaving;
+  atStart.current = screen === 'start' && !settingsOpen && !leaving;
   useEffect(() => {
     let frame = 0;
     const scroll = createStickScroller();
@@ -244,8 +229,8 @@ export default function App() {
       }
       for (const command of commands) {
         // Em "Press Start", o Start do controle entra no launcher (F1 continua abrindo as Configurações).
-        // No Bank, o botão da Pokédex seleciona vários, como nos jogos; na própria Pokédex, mostra o brilhante.
-        commandRef.current(command === 'menu' && atStart.current ? 'confirm' : command === 'dex' && (inBank.current || inDex.current) ? 'select' : command);
+        // No Bank, o botão da Pokédex seleciona vários, como nos jogos.
+        commandRef.current(command === 'menu' && atStart.current ? 'confirm' : command === 'dex' && inBank.current ? 'select' : command);
       }
       frame = window.requestAnimationFrame(poll);
     };
@@ -274,11 +259,10 @@ export default function App() {
     if (!preparing) return;
     setPreparing(null);
     setSettingsOpen(false);
-    setCreditsOpen(false);
     setScreen('library');
     openGame(findGame(preparing.gameId).groupId, preparing.gameId);
   };
-  const shownGame = screen === 'library' && view === 'games' && !settingsOpen && !creditsOpen ? selection.versions[selection.groupId] : null;
+  const shownGame = screen === 'library' && view === 'games' && !settingsOpen ? selection.versions[selection.groupId] : null;
 
   return (
     <LanguageContext.Provider value={settings.language}>
@@ -315,7 +299,6 @@ export default function App() {
           device={device}
           onChange={setSettings}
           onClose={() => setSettingsOpen(false)}
-          onCredits={() => { setSettingsOpen(false); setCreditsOpen(true); }}
         />
       )}
       {preparing && !preparing.done && !playing && (screen === 'start' || screen === 'library') && shownGame !== preparing.gameId && <PreparingNote progress={preparing} />}
@@ -324,7 +307,6 @@ export default function App() {
       )}
       {playing && <GameOpen title={playing} />}
       {leaving && <Ask ref={ask} question={translate(settings.language, 'leaveLauncher')} note={preparing && !preparing.done ? translate(settings.language, 'leavePreparing', { game: findGame(preparing.gameId).title }) : undefined} yes={translate(settings.language, 'leaveNow')} onYes={quit} onNo={() => setLeaving(false)} />}
-      {creditsOpen && <CreditsScreen device={device} onClose={() => setCreditsOpen(false)} />}
     </div>
     </LanguageContext.Provider>
   );

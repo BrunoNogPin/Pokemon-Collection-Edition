@@ -47,22 +47,30 @@ export type Look = 'dynamic' | 'classic' | Skin;
 export const LOOKS: readonly Look[] = ['dynamic', 'classic', ...Object.keys(SKINS) as Skin[]];
 export const isLook = (value: unknown): value is Look => value === 'dynamic' || value === 'classic' || isSkin(value);
 
-const DARK = new Set<string>(['ds5', 'gen9', 'za']);
+export type Tone = 'light' | 'dark';
+/** Temas que nasceram escuros, de antes de existir a escolha. */
+export const wasDark = (look: Look) => ['classic', 'ds5', 'gen9', 'za'].includes(look);
 export const skinOf = (gameId = 'launcher') => (Object.keys(SKINS) as Skin[]).find(skin => (SKINS[skin] as readonly string[]).includes(gameId)) ?? 'home';
 
+/** Quase brancos no escolhido: somem no painel claro, e lá usam a cor da seta. */
+const PALE = ['black', 'white'];
+
 let current: Look = 'dynamic';
+let currentTone: Tone = 'light';
 
 /** Cores e desenho de um jogo, para o elemento que envolve a tela dele; sem jogo, os do launcher. */
 export function themed(gameId = 'launcher', look = current) {
   const [panel, pick, cursor] = THEMES[gameId] ?? THEMES.launcher;
-  const skin = isSkin(look) ? look : skinOf(gameId);
-  return { style: { '--panel': panel, '--pick': pick, '--cursor': cursor } as CSSProperties, 'data-skin': skin, 'data-tone': DARK.has(skin) ? 'dark' : 'light' };
+  // O Clássico escuro é o de ui.css, sem desenho próprio; o claro é um tema como os outros.
+  const skin = isSkin(look) ? look : look === 'classic' ? 'classic' : skinOf(gameId);
+  return { style: { '--panel': panel, '--pick': currentTone === 'light' && PALE.includes(gameId) ? cursor : pick, '--cursor': cursor } as CSSProperties, 'data-skin': skin, 'data-tone': currentTone };
 }
 
 /** Tema da página toda; vale para o que for desenhado depois. */
-export function applyLook(look: Look = 'dynamic') {
+export function applyLook(look: Look = 'dynamic', tone: Tone = 'light') {
   current = look;
-  document.documentElement.dataset.look = look === 'classic' ? 'classic' : 'games';
+  currentTone = tone;
+  document.documentElement.dataset.look = look === 'classic' && tone === 'dark' ? 'classic' : 'games';
 }
 
 /** Nomes dos temas fixos, iguais em todos os idiomas. */

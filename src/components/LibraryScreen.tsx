@@ -46,8 +46,8 @@ interface LibraryProps {
 
 /** O que cada legenda faz quando se clica nela (as de setas são só informação). */
 const HINT_COMMANDS: Partial<Record<TextKey, Command>> = {
-  hintOptions: 'options', hintPickUp: 'restart', hintMark: 'select', hintSend: 'send', hintSearch: 'search', dexSheet: 'confirm', dexShiny: 'select', hintFlavor: 'nextGame', hintBox: 'boxNext', hintGame: 'nextGame', hintFilters: 'restart', hintDexGame: 'boxNext',
-  hintBank: 'view', hintRegion: 'confirm', hintGoGame: 'confirm', hintWorld: 'back', hintBack: 'back', cancel: 'back', hintSettings: 'menu', hintPlay: 'confirm', hintCredits: 'credits', hintFullscreen: 'fullscreen',
+  hintOptions: 'options', hintPickUp: 'restart', hintMark: 'select', hintSend: 'send', hintSearch: 'search', dexSheet: 'confirm', hintFlavor: 'nextGame', hintBox: 'boxNext', hintGame: 'nextGame', hintFilters: 'restart', hintDexGame: 'boxNext',
+  hintBank: 'view', hintRegion: 'confirm', hintGoGame: 'confirm', hintWorld: 'back', hintBack: 'back', cancel: 'back', hintSettings: 'menu', hintPlay: 'confirm', hintFullscreen: 'fullscreen',
 };
 
 /** Legenda dos comandos com os botões do aparelho em uso. */
@@ -68,12 +68,12 @@ function hintKeys(device: Device, view: LibraryView, versions: boolean, inRegion
         [stick('↕', 'W', 'S'), 'hintGame'], [stick('↔', 'A', 'D'), 'hintBox'],
         [name([3], 'Z'), 'hintPickUp'], [name([2], 'X'), 'hintMark'], [name([0], 'C'), 'hintOptions'], ...(device === 'keyboard' ? [[['V'], 'hintSend']] : []), [name([11], 'F'), 'hintSearch'],
       ] as [string[], TextKey][]
-      : [[name([0], 'Enter'), 'dexSheet'], [name([2], 'X'), 'dexShiny'], [name([3], 'R'), 'hintFilters'], [name([6, 7], 'A', 'D'), 'hintDexGame'], [name([8], 'G'), 'hintFlavor']] as [string[], TextKey][]),
+      : [[name([0], 'Enter'), 'dexSheet'], [name([3], 'R'), 'hintFilters'], [name([6, 7], 'A', 'D'), 'hintDexGame'], [name([8], 'G'), 'hintFlavor']] as [string[], TextKey][]),
     ...(view === 'bank' ? [[name([1], 'Esc'), 'cancel']] as [string[], TextKey][] : []), [name([9], 'F1'), 'hintSettings'],
   ];
   return [
     [['←', '→'], 'hintRelease'], ...(versions ? [[['↑', '↓'], 'hintVersion']] as [string[], TextKey][] : []), [name([0], 'Enter'), 'hintPlay'], [name([4, 5], 'Q', 'E'), 'hintBank'],
-    ...(device === 'keyboard' ? [[['C'], 'hintCredits'], [['F11'], 'hintFullscreen']] as [string[], TextKey][] : [[name([1]), 'hintBack']] as [string[], TextKey][]),
+    ...(device === 'keyboard' ? [[['F11'], 'hintFullscreen']] as [string[], TextKey][] : [[name([1]), 'hintBack']] as [string[], TextKey][]),
     [name([9], 'F1'), 'hintSettings'],
   ];
 }
@@ -93,9 +93,10 @@ export function LibraryScreen({
   // O mapa abre na região do jogo escolhido.
   const [place, setPlace] = useState({ region: regionOf(group.region), zoomed: false });
   useEffect(() => { if (view !== 'map') setPlace({ region: regionOf(group.region), zoomed: false }); }, [view, group.region]);
-  /** Legenda do editor de Pokémon, enquanto ele está aberto no Bank. */
-  const [editorHints, setEditorHints] = useState<Hint[] | null>(null);
-  useEffect(() => { if (view !== 'bank') setEditorHints(null); }, [view]);
+  /** Legenda do editor de Pokémon, no Bank, ou da ficha aberta, na Pokédex. */
+  const [panelHints, setPanelHints] = useState<Hint[] | null>(null);
+  useEffect(() => setPanelHints(null), [view]);
+  const editing = view === 'bank' && panelHints !== null;
   const theme = view === 'games' ? game.id : view === 'map' ? REGIONS[place.region].theme : undefined;
 
   return (
@@ -105,13 +106,13 @@ export function LibraryScreen({
         : <><Scenery group={group} game={game} index={gameIndex} /><div className="library-overlay" /></>}
 
       <nav className="view-tabs" aria-label={t('hintView')}>
-        <Tabs tabs={tabs} active={view} keys={editorHints ? null : keyNames(device, [4, 5], ['Q', 'E'])} onTab={id => (editorHints ? onCommand('back') : onViewChange(id))} onStep={step => onCommand(step > 0 ? 'view' : 'viewBack')} />
+        <Tabs tabs={tabs} active={view} keys={editing ? null : keyNames(device, [4, 5], ['Q', 'E'])} onTab={id => (editing ? onCommand('back') : onViewChange(id))} onStep={step => onCommand(step > 0 ? 'view' : 'viewBack')} />
       </nav>
 
       {view === 'map' ? <div className="map-space" /> : view === 'bank' ? (
-        <BankPanel ref={panelRef} device={device} onHints={setEditorHints} settings={settings} cards={cards} gameId={game.id} onSavesChanged={onSavesChanged} />
+        <BankPanel ref={panelRef} device={device} onHints={setPanelHints} settings={settings} cards={cards} gameId={game.id} onSavesChanged={onSavesChanged} />
       ) : view === 'dex' ? (
-        <DexPanel ref={panelRef} settings={settings} device={device} cards={cards} />
+        <DexPanel ref={panelRef} settings={settings} device={device} cards={cards} onHints={setPanelHints} />
       ) : (
         <section className="library-body">
           <div>
@@ -169,7 +170,7 @@ export function LibraryScreen({
       )}
       <HintBar
         device={device}
-        hints={editorHints ?? hintKeys(device, view, group.games.length > 1, place.zoomed).map(([keys, label]) => {
+        hints={panelHints ?? hintKeys(device, view, group.games.length > 1, place.zoomed).map(([keys, label]) => {
           const command = HINT_COMMANDS[label];
           return { keys, label: t(label), onClick: command && (() => onCommand(command)) };
         })}

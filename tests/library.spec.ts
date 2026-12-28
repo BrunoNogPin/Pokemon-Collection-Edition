@@ -74,11 +74,43 @@ test('abre as configurações pelo F1 e persiste a escolha', async ({ page }) =>
   await expect(page.getByTestId('settings')).toContainText('Meus jogos');
   await page.keyboard.press('Escape');
   await expect(page.getByTestId('settings')).toBeHidden();
-  // Créditos abrem pela tecla C e fecham com Esc.
+  // Os Créditos ficam só no Menu, e Enter entra neles para ler.
   await page.keyboard.press('c');
-  await expect(page.getByTestId('credits')).toBeVisible();
+  await expect(page.getByTestId('settings')).toBeHidden();
+  await page.keyboard.press('F1');
+  await page.keyboard.press('ArrowUp');
+  await page.keyboard.press('Enter');
+  await expect(page.locator('.credits-list')).toBeVisible();
+  await page.keyboard.press('ArrowDown');
+  await expect.poll(() => page.locator('.credits-list').evaluate(list => list.scrollTop)).toBeGreaterThan(0);
   await page.keyboard.press('Escape');
-  await expect(page.getByTestId('credits')).toBeHidden();
+  await expect(page.getByTestId('settings')).toBeVisible();
+});
+
+test('Menu: várias pastas de jogos, com remover, e modo escuro na hora', async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem('pokemon-collection.visual.v1', JSON.stringify({ schemaVersion: 1, selection: { groupId: 'rel-red-green-blue', versions: {} }, preferences: { reducedMotion: true, skipIntro: true } }));
+    const picks = ['C:\\Um', 'D:\\Dois', 'c:\\um'];
+    Object.assign(window, { launcher: { presence: async () => {}, quit: async () => {}, trainers: async () => ({}), guide: async () => null, resumable: async () => [], onPrepareProgress: () => () => {}, onAskLeave: () => () => {}, listMusic: async () => [], onGameClosed: () => () => {}, onFullscreen: () => () => {}, applyWindow: async () => true, chooseFolder: async () => picks.shift(), library: async () => ({ engines: [], roms: {}, folders: { roms: 'E:\\Roms', saves: 'E:\\saves' } }) } });
+  });
+  await page.reload();
+  await page.getByRole('button', { name: 'Press Start' }).click();
+  await page.keyboard.press('F1');
+  const settings = page.getByTestId('settings');
+  await expect(settings).toContainText('E:\\saves');
+  await page.locator('[data-item=roms-add]').click();
+  await expect(settings).toContainText('C:\\Um');
+  await page.locator('[data-item=roms-add]').click();
+  await expect(settings).toContainText('D:\\Dois');
+  await page.locator('[data-item=roms-add]').click(); // a mesma pasta, escrita de outro jeito
+  await expect(settings).toContainText('já procura nessa pasta');
+  await page.getByText('C:\\Um').click();
+  await expect(settings).not.toContainText('C:\\Um');
+  await expect(settings).toContainText('D:\\Dois');
+  await page.locator('[data-item=screen]').click();
+  await expect(settings).toHaveAttribute('data-tone', 'light');
+  await page.locator('[data-item=tone]').click();
+  await expect(settings).toHaveAttribute('data-tone', 'dark');
 });
 
 test('troca o idioma na hora', async ({ page }) => {

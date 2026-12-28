@@ -28,7 +28,7 @@ export function OverlayScreen() {
   const reading = useRef(0);
 
   useEffect(() => {
-    void window.overlay.info().then(next => { setPadLayout(next?.padLayout); applyScale(next?.uiSize); applyLook(next?.look); setInfo(next); if (next) document.documentElement.lang = next.language; });
+    void window.overlay.info().then(next => { setPadLayout(next?.padLayout); applyScale(next?.uiSize); applyLook(next?.look, next?.tone); setInfo(next); if (next) document.documentElement.lang = next.language; });
     const offOpen = window.overlay.onOpen(({ changed: waiting, ...next }) => {
       const turn = ++reading.current;
       reader.current.waitRelease(performance.now());

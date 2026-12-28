@@ -231,7 +231,7 @@ test('arrasta com o mouse, seleciona vários e troca de caixa', async ({ page })
   await mark.click();
   await page.locator('[data-slot="0:grid:0"]').click();
   await expect(page.getByRole('menu')).toBeHidden();
-  await expect(page.getByRole('status')).toContainText('2 selecionado(s)');
+  await expect(page.getByRole('status')).toContainText('Selecionados: 2');
   await page.keyboard.press('z');
   await page.keyboard.press('d');
   await expect(left).toContainText('BOX2');
@@ -458,7 +458,23 @@ test('Bank: renomeia a caixa, procura e solta um Pokémon', async ({ page }) => 
   await page.keyboard.press('v');
   await expect(page.locator('[data-slot="0:grid:1"]')).toHaveClass(/is-found/);
   await expect(page.locator('[data-slot="0:grid:0"]')).toHaveClass(/is-faded/);
-  await expect(page.getByRole('status')).toContainText('1 em Pokémon FireRed');
+  await expect(page.getByRole('status')).toContainText('Encontrados: 1 · caixas: 1');
+  // Escolher um dos encontrados marca a casa também à vista.
+  const found = page.locator('[data-slot="0:grid:1"]');
+  await page.locator('[data-slot="0:grid:20"]').hover();
+  const frame = () => found.evaluate(slot => getComputedStyle(slot).boxShadow);
+  await found.click();
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('x');
+  await page.keyboard.press('ArrowDown');
+  await expect(found).toHaveClass(/is-found.*is-selected|is-selected.*is-found/);
+  await expect(found).not.toHaveClass(/is-active/);
+  const marked = await frame();
+  await page.keyboard.press('Escape'); // larga a seleção, e a busca continua
+  await expect(found).toHaveClass(/is-found/);
+  await expect(found).not.toHaveClass(/is-selected/);
+  await expect.poll(frame).not.toBe(marked);
+  await page.keyboard.press('ArrowUp');
   await page.keyboard.press('Escape');
   await expect(page.locator('.is-faded')).toHaveCount(0);
   // Soltar pergunta antes, com "Cancelar" escolhido.
@@ -476,10 +492,11 @@ test('Bank: renomeia a caixa, procura e solta um Pokémon', async ({ page }) => 
 
 test('Pokédex: ficha rolada pelo teclado, brilhante e filtro mantido ao trocar de jogo', async ({ page }) => {
   await page.keyboard.press('p');
-  await page.keyboard.press('x');
-  await expect(page.getByTestId('dex-shiny')).toHaveAttribute('aria-pressed', 'true');
   await page.keyboard.press('Enter');
   await expect(page.getByTestId('dex-entry')).toHaveAttribute('data-reading', 'true');
+  await expect(page.locator('.hints').last()).toContainText('Mudar a forma');
+  await page.keyboard.press('ArrowRight'); // o brilhante vem logo depois da forma comum
+  await expect(page.getByTestId('dex-forms')).toContainText('Brilhante');
   await page.keyboard.press('ArrowDown'); // rola a ficha, sem trocar de Pokémon
   await expect(page.getByTestId('dex-entry')).toContainText('#6 Charizard');
   await page.keyboard.press('Escape');

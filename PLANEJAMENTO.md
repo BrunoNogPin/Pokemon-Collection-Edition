@@ -8,7 +8,7 @@
 
 - `iniciar.bat`: abre o aplicativo. Só monta de novo quando algo mudou (`scripts/build-needed.mjs`), e a janela preta se fecha sozinha. Precisa de Node.js.
 - `npm test` · `npm run test:e2e` · `npm run test:desktop` · um jogo de verdade: `node scripts/testa-jogo.mjs <jogo> <pasta de trabalho>`
-- ROMs: pasta `Roms/` (reconhecidas pelo cabeçalho) ou escolhidas em Configurações (F1).
+- ROMs: pasta `Roms/` (reconhecidas pelo cabeçalho) ou em outras pastas somadas no Menu (F1; `paths.romsDirs`). O launcher chama de Menu o que o menu de pausa chama de Configurações.
 
 - **Executável:** `npm run package` monta `release/Pokemon Collection Launcher/` (com o `.exe`) e o `.zip` para um release. Só entram arquivos do
   launcher: o script recusa saves, ROMs, motores e músicas. A coleção (`Roms/`, `saves/`, `engines/`, `music/`) é a da pasta mais próxima, subindo a partir
@@ -57,8 +57,8 @@
 | Brilliant Diamond | uDPRE (convertido) | Sim, trocado ao abrir e ao fechar |
 | Shining Pearl | o emulador que a pessoa escolher | Não: o Bank mexe na cópia importada |
 
-- **Emulador próprio** em Configurações continua valendo para qualquer jogo; nesse caso não há menu do launcher nem Quick Resume.
-- **Importar um save:** "Usar um save que já tenho" abaixo de Jogar, ou Configurações → Meus jogos → jogo. Aceita `.dsv` do DeSmuME, confere se é do
+- **Emulador próprio** no Menu continua valendo para qualquer jogo; nesse caso não há menu do launcher nem Quick Resume.
+- **Importar um save:** "Usar um save que já tenho" abaixo de Jogar, ou Menu → Meus jogos → jogo. Aceita `.dsv` do DeSmuME, confere se é do
   jogo certo e guarda o anterior em `saves/backups/launcher/`.
 
 ### Uma janela só
@@ -225,7 +225,8 @@ abre do início. "Abrir do início" fica abaixo de Continuar. Vale para GB, GBC,
 ## Visual e som
 
 - **Estilo de cada jogo:** 13 desenhos em `src/skins.css`, um por família (`skinOf`, em `theme.ts`), feitos só com CSS, sem imagens dos jogos. Quem envolve a tela
-  usa `{...themed(jogo)}`. O tema se escolhe em Configurações → Tela e controle (`look`: dinâmico, clássico ou o de uma geração). Letra de pixel: Jersey 15 (OFL), só em GB, GBC e GBA.
+  usa `{...themed(jogo)}`. O tema se escolhe em Menu → Tela e controle (`look`: dinâmico, clássico ou o de uma geração). Letra de pixel: Jersey 15 (OFL), só em GB, GBC e GBA.
+- **Claro e escuro:** `tone`, ao lado do tema. Cada desenho tem os dois modos no fim de `src/skins.css`: regras `[data-tone="dark"]` nos que nasceram claros e `[data-tone="light"]` nos que nasceram escuros. O Clássico escuro é o visual antigo; o claro usa `data-skin="classic"`.
 - **Cores por jogo** em `src/domain/theme.ts` (um teste confere se os textos são legíveis). **Peças comuns** em `src/ui.css`, `ui.tsx`, `MenuView.tsx`, `MonCard.tsx`.
 - **Tamanhos** em `rem`, que acompanha a tela vezes o tamanho escolhido (60% a 160%; o 100% de hoje é o antigo 80%). `src/domain/fit.ts` marca as janelas apertadas.
 - **Analógico direito** (`src/domain/scroll.ts`): rola a lista ganhando velocidade, e a seleção vai junto, na mesma altura da tela. Lista nova: `useList`.
@@ -271,11 +272,12 @@ Segundo os autores dos programas, Shield nunca foi testado, ninguém terminou Sw
 4. Testar o menu de pausa com o controle físico, principalmente o X como START no Emerald e no FireRed.
 5. Testar em batalha as trapaças ainda sem teste, e as da 2ª geração.
 6. Barra de progresso na abertura dos jogos de Switch, para quem só tem HD (proposta, sem aprovação do autor).
-7. Com o card na tela, não há atalho para trocar o save (só em Configurações → Meus jogos).
+7. Com o card na tela, não há atalho para trocar o save (só em Menu → Meus jogos).
 8. A linha do tempo tem anos repetidos (dois "2004").
 9. Emerald: numa abertura com a Pokédex do próprio jogo na tela, o menu mostrou "Dados do último save" com a partida já aberta. Visto uma vez, sem confirmar.
 10. Sugestões à espera do autor: o Bank abrir no jogo escolhido na biblioteca, e não no último usado; ordenar as caixas também por nível, tipo, brilhantes primeiro e jogo de origem.
-11. Discord: conferir no perfil de verdade, quando o autor criar o código do aplicativo (`electron/discord.cjs`; testado só com um Discord de mentira).
+11. Discord: hoje a pessoa adiciona o launcher em "Jogos registrados", sem código, e aparece o nome do launcher. Para aparecer o nome de cada jogo, o Discord exige um cadastro
+    do aplicativo, feito uma vez pelo autor: o número vai em `DISCORD_APP` (`src/domain/settings.ts`) e liga `electron/discord.cjs` para todo mundo. Testado só com um Discord de mentira.
 12. Revisar datas, sinopses e créditos do catálogo (marcados como não verificados).
 
 **Pedidos do `Ideia.txt` ainda abertos**

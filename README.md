@@ -24,7 +24,7 @@ Os itens "Source code" da mesma página são só o código: não servem para jog
 2. **Abra `Pokemon Collection Launcher.exe`.** Se o Windows avisar que não conhece o programa, clique em "Mais informações" e em "Executar assim mesmo".
    O aviso aparece porque o programa não tem assinatura digital.
 3. **Ponha seus jogos na pasta `Roms`**, ao lado do programa. O nome do arquivo não importa: o launcher reconhece o jogo pelo conteúdo.
-   Em Configurações (F1) há um botão que abre essa pasta.
+   No Menu (F1) há um botão que abre essa pasta.
 4. **Escolha o jogo e aperte Jogar.** Se faltar alguma coisa para ele rodar, o launcher oferece instalar.
 
 **Já tem um save?** Clique em "Usar um save que já tenho", abaixo de Jogar. O launcher confere se ele é daquele jogo e guarda uma cópia do que estava lá.
@@ -78,7 +78,7 @@ em português (tradução do launcher: eles nunca saíram no idioma), as fraquez
 - **Menu de pausa:** equipe, mochila, caixas, Pokédex e ajustes, no mesmo lugar do Game Boy ao Switch.
 - **Voltar de onde parou:** feche o jogo quando quiser e continue no mesmo ponto (até o DS e em quase todos os de 3DS).
 - **Imagem:** tela larga nos jogos de Advance, DS e 3DS, e quadros extras para mais fluidez no 3DS e no Switch.
-- **Cheats:** vêm desligados. Quem quiser liga em Configurações → Cheats, para todos os jogos ou só para um.
+- **Cheats:** vêm desligados. Quem quiser liga em Menu → Cheats, para todos os jogos ou só para um.
 - **Do seu jeito:** português, inglês, espanhol ou japonês, tamanho da interface e a sua própria música de fundo.
 
 <details>
@@ -105,11 +105,11 @@ em português (tradução do launcher: eles nunca saíram no idioma), as fraquez
 | Confirmar / voltar | Enter / Esc | A / B |
 | Trocar de aba | Q e E | LB e RB |
 | Ficha e Pokédex | P | X |
-| Configurações | F1 | Start |
+| Menu | F1 | Start |
 | Abrir do início | R | Y |
 | Usar um save que já tenho | S | View (Select) |
 | Ver a ficha, na Pokédex | Enter | A |
-| Brilhante, na Pokédex | X | X |
+| Mudar a forma ou ver o brilhante, dentro da ficha | ← e → | Direcional ou analógico |
 | Filtros, na Pokédex | R | Y |
 | Outra descrição, na Pokédex | G | View (Select) |
 | Rolar listas depressa | Roda do mouse | Analógico direito |
@@ -130,18 +130,17 @@ No **Bank**:
 | Guardar, no editor | V | Y |
 | Desfazer tudo, no editor | Z | View (Select) |
 
-Funciona com qualquer controle que o Windows reconheça. Prefere o A à direita, como na Nintendo? Troque em Configurações.
+Funciona com qualquer controle que o Windows reconheça. Prefere o A à direita, como na Nintendo? Troque no Menu.
 
 <details>
 <summary><b>Mostrar no Discord o que estou jogando</b></summary>
 
-O Discord só mostra programas cadastrados por alguém, e o cadastro é seu, de graça:
+Faça uma vez só, com o launcher aberto:
 
-1. Entre em discord.com/developers/applications com a sua conta e clique em **New Application**. O nome que você der é o que aparece no perfil.
-2. Copie o número **Application ID**.
-3. No launcher, abra Configurações → Tela e controle, cole em **Código do aplicativo do Discord** e ligue **Mostrar no Discord o que estou jogando**.
+1. No Discord, abra Configurações → Jogos registrados.
+2. Clique em **Adicione!** e escolha **Pokemon Collection Launcher**.
 
-O Discord precisa estar aberto no mesmo computador. Só vão o nome do jogo e há quanto tempo ele está aberto.
+Dali em diante, seus amigos veem no seu perfil que você está jogando, e há quanto tempo, sempre que o launcher estiver aberto. Por esse caminho o Discord mostra o nome do launcher, não o de cada jogo.
 
 </details>
 
@@ -154,7 +153,7 @@ O Discord precisa estar aberto no mesmo computador. Só vão o nome do jogo e h�
 | Nintendo DS | Diamond, Pearl, Platinum, HeartGold, SoulSilver, Black, White, Black 2, White 2 | `.nds` |
 | Nintendo 3DS | X, Y, Omega Ruby, Alpha Sapphire, Sun, Moon, Ultra Sun, Ultra Moon | `.3ds`, `.cci`, `.cxi` |
 | Nintendo Switch | Let's Go, Sword, Shield, Brilliant Diamond, Legends: Arceus, Scarlet, Violet, Legends: Z-A | `.nup`, ou a pasta já extraída, com `exefs` e `romfs` |
-| Nintendo Switch | Shining Pearl | O que o seu emulador aceitar (escolhido em Configurações) |
+| Nintendo Switch | Shining Pearl | O que o seu emulador aceitar (escolhido no Menu) |
 
 - Se o jogo estiver num `.zip`, `.rar` ou `.7z`, extraia antes.
 - Arquivos `.nsp` e `.xci` são protegidos, e o launcher não consegue abri-los sozinho. Ele avisa e deixa você escolher um emulador seu.
@@ -200,7 +199,7 @@ Não. Jogos e saves ficam só no seu computador. A internet serve para baixar os
 Feche o programa e copie os arquivos da versão nova por cima dos antigos. Mantenha as pastas `Roms`, `saves`, `engines` e `music`: é nelas que está tudo o que é seu.
 
 **Meu jogo não aparece como disponível.**
-Veja se o arquivo está extraído e se é de um dos tipos acima. Em Configurações → Meus jogos, o launcher diz o que há de errado.
+Veja se o arquivo está extraído e se é de um dos tipos acima. Em Menu → Meus jogos, o launcher diz o que há de errado.
 
 **O preparo parece parado.**
 O fim é a parte mais lenta. Se o launcher fechar no meio, ele continua de onde estava na próxima vez.

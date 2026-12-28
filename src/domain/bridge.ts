@@ -1,4 +1,4 @@
-import type { Look } from './theme';
+import type { Look, Tone } from './theme';
 import type { AppSettings, Language, PadLayout } from './settings';
 
 export interface EngineInfo {
@@ -144,6 +144,7 @@ export interface LauncherBridge {
   chooseFolder: () => Promise<string | null>;
   chooseProgram: () => Promise<string | null>;
   openRomsFolder: () => Promise<boolean>;
+  openSavesFolder: (paths: AppSettings['paths']) => Promise<boolean>;
   trainers: (request: Omit<SaveRequest, 'gameId'>) => Promise<Record<string, TrainerCard>>;
   boxes: (request: SaveRequest) => Promise<SavedBoxes | null>;
   movePokemon: (request: MoveRequest) => Promise<SaveResult>;
@@ -156,10 +157,10 @@ export interface LauncherBridge {
   guide: (request: { language: Language; gameIds: string[]; species: number }) => Promise<Record<string, DexEntry> | null>;
   /** null: o usuário cancelou a escolha do arquivo. */
   importSave: (request: SaveRequest) => Promise<SaveResult | null>;
-  /** unprepared: jogos em que falta instalar o motor ou o preparo único. */
-  library: (paths: AppSettings['paths']) => Promise<{ engines: EngineInfo[]; roms: Record<string, string>; unprepared?: string[] }>;
+  /** unprepared: jogos em que falta instalar o motor ou o preparo único. folders: onde o launcher lê os jogos e os saves. */
+  library: (paths: AppSettings['paths']) => Promise<{ engines: EngineInfo[]; roms: Record<string, string>; unprepared?: string[]; folders?: { roms: string; saves: string } }>;
   installEngine: (engineId: string) => Promise<Result>;
-  launchGame: (request: { gameId: string; paths: AppSettings['paths']; language: Language; padLayout: PadLayout; uiSize: number; look: Look; fullscreen: boolean; quickResume: boolean; cheats: boolean; fresh: boolean }) => Promise<Result>;
+  launchGame: (request: { gameId: string; paths: AppSettings['paths']; language: Language; padLayout: PadLayout; uiSize: number; look: Look; tone: Tone; fullscreen: boolean; quickResume: boolean; cheats: boolean; fresh: boolean }) => Promise<Result>;
   /** Jogos que voltariam de onde pararam. */
   resumable: (paths: AppSettings['paths']) => Promise<string[]>;
   /** Monta um jogo de 3DS (só na primeira vez); false se já há outro sendo montado. */

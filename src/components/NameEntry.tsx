@@ -9,14 +9,11 @@ interface NameProps {
   ref: Ref<AskHandle>;
   device: Device;
   title: string;
-  note?: string;
   value: string;
   max: number;
   /** Pode ficar em branco. empty: o que diz o botão que apaga tudo. */
   optional: boolean;
   empty?: string;
-  /** Só números. */
-  digits?: boolean;
   onDone: (text: string) => void;
   onBack: () => void;
 }
@@ -24,15 +21,14 @@ interface NameProps {
 const ACTION_TEXT: Record<KeyAction, TextKey> = { case: 'keyCase', symbols: 'keySymbols', space: 'keySpace', erase: 'keyErase', done: 'amountDone' };
 
 /** Escreve um nome: no teclado, digitando ou colando; no controle, com um teclado na tela. */
-export function NameEntry({ ref, device, title, note, value, max, optional, empty, digits = false, onDone, onBack }: NameProps) {
+export function NameEntry({ ref, device, title, value, max, optional, empty, onDone, onBack }: NameProps) {
   const { t } = useI18n();
   const [text, setText] = useState(value);
   // Como nos jogos: a primeira letra sai maiúscula, e as outras, minúsculas.
-  const [page, setPage] = useState<KeyPage>(digits ? 'digits' : value ? 'lower' : 'upper');
-  const [at, setAt] = useState({ row: digits ? 0 : 1, column: 0 });
+  const [page, setPage] = useState<KeyPage>(value ? 'lower' : 'upper');
+  const [at, setAt] = useState({ row: 1, column: 0 });
   const letters = [...text];
   const add = (letter: string) => {
-    if (digits && !/^\d$/.test(letter)) return;
     setText(now => ([...now].length < max ? now + letter : now));
     if (page === 'upper' && letters.length === 0) setPage('lower');
   };
@@ -47,7 +43,7 @@ export function NameEntry({ ref, device, title, note, value, max, optional, empt
     };
     const paste = (event: ClipboardEvent) => {
       event.preventDefault();
-      const pasted = (event.clipboardData?.getData('text') ?? '').replace(digits ? /\D/g : /[\r\n\t]/g, '');
+      const pasted = (event.clipboardData?.getData('text') ?? '').replace(/[\r\n\t]/g, '');
       setText(now => [...now, ...pasted].slice(0, max).join(''));
     };
     window.addEventListener('keydown', type, true);
@@ -58,7 +54,7 @@ export function NameEntry({ ref, device, title, note, value, max, optional, empt
   const allowed = optional || text.trim() !== '';
   const done = () => { if (allowed) onDone(text.trim()); };
   const rows = keyRows(page);
-  const actions = keyActions(page);
+  const actions = keyActions();
   const act = (action: KeyAction) => {
     if (action === 'case') setPage(page === 'upper' ? 'lower' : 'upper');
     else if (action === 'symbols') setPage(page === 'symbols' ? 'lower' : 'symbols');
@@ -75,7 +71,7 @@ export function NameEntry({ ref, device, title, note, value, max, optional, empt
       else if (command === 'confirm') press();
       else if (command === 'left' || command === 'right' || command === 'up' || command === 'down') setAt(moveKey(at, command, page));
       else if (command === 'select' || command === 'dex') erase();
-      else if (command === 'restart' && !digits) add(' ');
+      else if (command === 'restart') add(' ');
       else if (command === 'menu') done();
       else if (tabStep(command)) setPage(turnKeys(page, tabStep(command)));
     },
@@ -85,7 +81,6 @@ export function NameEntry({ ref, device, title, note, value, max, optional, empt
     <div className="bank-ask" role="dialog" aria-label={title} data-testid="name-entry">
       <div>
         <h3>{title}</h3>
-        {note && <p className="bank-note">{note}</p>}
         <p className="name-entry">{letters.map((letter, index) => <span key={index}>{letter === ' ' ? '\u00a0' : letter}</span>)}{letters.length < max && <span data-active>&nbsp;</span>}</p>
         <p className="bank-note">{device === 'keyboard' && `${t('nameTip')} · `}{letters.length}/{max}</p>
         {device !== 'keyboard' && (

@@ -3,23 +3,21 @@ import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, u
 import type { EngineInfo, TrainerCard } from '../domain/bridge';
 import { catalog } from '../domain/catalog';
 import { CHEAT_GUIDE, cheatsIn, cheatText } from '../domain/cheatGuide';
-import { cheatsAllowed, EMULATOR_SLOTS, isDiscordId, nextCheats, nextScale, type AppSettings, type Language } from '../domain/settings';
+import { cheatsAllowed, DISCORD_APP, EMULATOR_SLOTS, MAX_FOLDERS, nextCheats, nextScale, type AppSettings, type Language } from '../domain/settings';
 import { tabStep, type Command, type Device } from '../domain/input';
 import { music } from '../domain/audio';
 import { saveMessage } from '../domain/saveMessages';
 import { LANGUAGES, isTextKey, useI18n } from '../domain/i18n';
 import { gameArt } from '../domain/art';
-import type { AskHandle } from './Ask';
 import { CreditsList } from './CreditsScreen';
-import { NameEntry } from './NameEntry';
 import { MenuList, moveIndex, SectionCards, type MenuItem, type Section } from './MenuView';
 import { HintBar, keyNames, Panel, type Hint } from './ui';
 
 type SectionId = 'games' | 'cheats' | 'screen' | 'sound' | 'language' | 'engines' | 'credits';
-/** main: a seleção está nos cartões das páginas; game: um jogo aberto a partir de Meus jogos; cheatGuide: o que cada cheat faz; look: os temas. */
-type Page = 'main' | 'game' | 'cheatGuide' | 'look' | Exclude<SectionId, 'credits'>;
+/** main: a seleção está nos cartões das páginas; credits: lendo os Créditos; game: um jogo aberto a partir de Meus jogos; cheatGuide: o que cada cheat faz; look: os temas. */
+type Page = 'main' | 'game' | 'cheatGuide' | 'look' | SectionId;
 
-export interface SettingsHandle { command: (command: Command) => void; /** Uma janela de digitar está aberta, e o Menu é dela. */ typing: () => boolean }
+export interface SettingsHandle { command: (command: Command) => void }
 
 interface SettingsProps {
   ref: Ref<SettingsHandle>;
@@ -28,7 +26,6 @@ interface SettingsProps {
   device: Device;
   onChange: (settings: AppSettings) => void;
   onClose: () => void;
-  onCredits: () => void;
   onSavesChanged: () => void;
 }
 
@@ -36,7 +33,7 @@ const RESOLUTIONS = ['1280x720', '1600x900', '1920x1080', '2560x1440'];
 const games = catalog.flatMap(group => group.games.map(game => ({ id: game.id, title: game.title, platform: group.platform })));
 const fileName = (file: string) => file.split(/[\\/]/).pop() ?? file;
 
-export function SettingsScreen({ ref, settings, cards, device, onChange, onClose, onCredits, onSavesChanged }: SettingsProps) {
+export function SettingsScreen({ ref, settings, cards, device, onChange, onClose, onSavesChanged }: SettingsProps) {
   const { t } = useI18n();
   const bridge = window.launcher;
   const [page, setPage] = useState<Page>('main');
@@ -49,8 +46,8 @@ export function SettingsScreen({ ref, settings, cards, device, onChange, onClose
   const [tracks, setTracks] = useState(0);
   const [installing, setInstalling] = useState('');
   const [status, setStatus] = useState('');
-  const [typing, setTyping] = useState(false);
-  const entry = useRef<AskHandle>(null);
+  const [folders, setFolders] = useState({ roms: 'Roms', saves: 'saves' });
+  const content = useRef<HTMLDivElement>(null);
 
   const set = (patch: Partial<AppSettings>) => onChange({ ...settings, ...patch });
   const setPaths = (patch: Partial<AppSettings['paths']>) => set({ paths: { ...settings.paths, ...patch } });
@@ -68,6 +65,7 @@ export function SettingsScreen({ ref, settings, cards, device, onChange, onClose
     setEngines(library.engines);
     setRoms(library.roms);
     setUnprepared(library.unprepared ?? []);
+    if (library.folders) setFolders(library.folders);
   }, [bridge, settings.paths]);
   // Voltar do Explorador de Arquivos também atualiza: o jogo recém-colocado na pasta aparece sozinho.
   useEffect(() => {
@@ -80,7 +78,7 @@ export function SettingsScreen({ ref, settings, cards, device, onChange, onClose
   const open = (next: Page, item = '') => { setPage(next); setSelected(item); setStatus(''); };
   const enter = (next: SectionId) => {
     setSection(next);
-    if (next === 'credits') { open('main'); onCredits(); } else open(next, next === 'language' ? settings.language : '');
+    open(next, next === 'language' ? settings.language : '');
   };
   const back = () => {
     if (page === 'main') onClose();
@@ -118,9 +116,21 @@ export function SettingsScreen({ ref, settings, cards, device, onChange, onClose
     setStatus(saveMessage(result, t));
     if (result.ok) onSavesChanged();
   };
-  const pickFolder = async (key: 'romsDir' | 'savesDir') => {
+  const { romsDirs } = settings.paths;
+  const addFolder = async () => {
     const folder = await bridge?.chooseFolder();
-    if (folder) setPaths({ [key]: folder });
+    if (!folder) return;
+    const same = (other: string) => other.toLowerCase() === folder.toLowerCase();
+    if ([...romsDirs, folders.roms].some(same)) { setStatus(t('folderAlready')); return; }
+    setPaths({ romsDirs: [...romsDirs, folder] });
+    setStatus(t('folderAdded'));
+  };
+  const dropFolder = (folder: string) => {
+    const at = romsDirs.indexOf(folder);
+    const left = romsDirs.filter(other => other !== folder);
+    setPaths({ romsDirs: left });
+    setSelected(left[Math.min(at, left.length - 1)] ?? 'roms-add');
+    setStatus(t('folderRemoved'));
   };
   const pickEmulator = async (platform: string) => {
     const file = await bridge?.chooseProgram();
@@ -131,7 +141,8 @@ export function SettingsScreen({ ref, settings, cards, device, onChange, onClose
   const lookName = (look: Look) => (look === 'dynamic' ? t('lookDynamic') : look === 'classic' ? t('lookClassic') : SKIN_NAMES[look]);
   /** Na página dos temas, o que está sob a seleção aparece antes de ser escolhido. */
   const tried = page === 'look' && isLook(selected) ? selected : settings.look;
-  useLayoutEffect(() => { applyLook(tried); return () => applyLook(settings.look); }, [tried, settings.look]);
+  useLayoutEffect(() => { applyLook(tried, settings.tone); return () => applyLook(settings.look, settings.tone); }, [tried, settings.look, settings.tone]);
+  if (page === 'look') applyLook(tried, settings.tone); // vale já neste desenho
 
   const onOff = (value: boolean) => t(value ? 'on' : 'off');
   const fullscreen = settings.graphics.screenMode !== 'windowed';
@@ -157,14 +168,13 @@ export function SettingsScreen({ ref, settings, cards, device, onChange, onClose
     value: roms[entry.id] ? `${unprepared.includes(entry.id) ? t('needsSetup') : `✔ ${t('ready')}`} · ${cards?.[entry.id] ? t('withSave', { trainer: cards[entry.id].trainer }) : t('withoutSave')}` : t('chooseFile'),
     confirm: () => { setGameId(entry.id); open('game'); },
   });
-  const pages: Record<Exclude<Page, 'main'>, () => MenuItem[]> = {
+  const pages: Record<Exclude<Page, 'main' | 'credits'>, () => MenuItem[]> = {
     games: () => [
-      { id: 'roms-folder', icon: 'load', label: t('openRomsFolder'), disabled: !bridge, confirm: () => void bridge?.openRomsFolder() },
-      { id: 'roms-dir', icon: 'settings', label: t('romsDir'), value: settings.paths.romsDir || t('none'), disabled: !bridge, confirm: () => void pickFolder('romsDir') },
-      ...(settings.paths.romsDir ? [{ id: 'roms-dir-clear', label: t('romsDirClear'), confirm: () => { setPaths({ romsDir: '' }); setSelected('roms-dir'); } }] : []),
-      { id: 'saves-dir', icon: 'save', label: t('savesDir'), value: customSaves ? settings.paths.savesDir : t('savesPlaceholder'), disabled: !bridge, confirm: () => void pickFolder('savesDir') },
-      ...(customSaves ? [{ id: 'saves-dir-clear', label: t('savesDirClear'), confirm: () => { setPaths({ savesDir: 'saves' }); setSelected('saves-dir'); } }] : []),
-      { id: 'cheats-page', icon: 'cheats', label: t('cheats'), value: `${mixed ? t('cheatsMixed', { count: cheating }) : onOff(cheating > 0)} ›`, confirm: () => enter('cheats') },
+      { id: 'roms-folder', icon: 'load', label: t('openRomsFolder'), value: folders.roms, disabled: !bridge, confirm: () => void bridge?.openRomsFolder() },
+      { id: 'saves-folder', icon: 'save', label: t('openSavesFolder'), value: folders.saves, disabled: !bridge, confirm: () => void bridge?.openSavesFolder(settings.paths) },
+      ...(customSaves ? [{ id: 'saves-dir-clear', label: t('savesDirClear'), confirm: () => { setPaths({ savesDir: 'saves' }); setSelected('saves-folder'); } }] : []),
+      { id: 'roms-add', group: true, icon: 'settings', label: t('romsDirs'), value: t('addFolder'), disabled: !bridge || romsDirs.length >= MAX_FOLDERS, confirm: () => void addFolder() },
+      ...romsDirs.map((folder): MenuItem => ({ id: folder, icon: 'load', label: folder, value: `${t('removeFolder')} ✕`, confirm: () => dropFolder(folder) })),
       ...[waiting, configured].flatMap(list => list.map((entry, index) => ({ ...gameItem(entry), group: index === 0 }))),
     ],
     cheats: () => [
@@ -184,10 +194,12 @@ export function SettingsScreen({ ref, settings, cards, device, onChange, onClose
     screen: () => [
       { id: 'quick-resume', label: t('quickResume'), value: onOff(settings.quickResume), change: () => onChange({ ...settings, quickResume: !settings.quickResume }) },
       { id: 'look', label: t('look'), value: `${lookName(settings.look)} ›`, confirm: () => open('look', settings.look) },
+      { id: 'tone', label: t('tone'), value: t(settings.tone === 'dark' ? 'toneDark' : 'toneLight'), change: () => set({ tone: settings.tone === 'dark' ? 'light' : 'dark' }) },
       { id: 'ui-scale', label: t('uiScale'), value: `${settings.uiSize}%`, change: step => onChange({ ...settings, uiSize: nextScale(settings.uiSize, step) }) },
       { id: 'pad-layout', label: t('padLayout'), value: t(settings.padLayout === 'nintendo' ? 'padNintendo' : 'padStandard'), change: () => onChange({ ...settings, padLayout: settings.padLayout === 'nintendo' ? 'standard' : 'nintendo' }) },
-      { id: 'discord', group: true, label: t('discord'), value: onOff(settings.discord.on), change: () => { if (settings.discord.id) set({ discord: { ...settings.discord, on: !settings.discord.on } }); else setTyping(true); } },
-      { id: 'discord-code', label: t('discordCode'), value: settings.discord.id || t('discordMissing'), confirm: () => setTyping(true) },
+      DISCORD_APP
+        ? { id: 'discord', group: true, label: t('discord'), value: onOff(settings.discord), change: () => set({ discord: !settings.discord }) }
+        : { id: 'discord', group: true, label: t('discordHow'), value: t('discordOnce') },
       { id: 'mode', group: true, label: t('fullscreen'), value: onOff(fullscreen), change: () => setGraphics({ screenMode: fullscreen ? 'windowed' : 'fullscreen' }) },
       {
         id: 'resolution', label: t('resolution'), value: settings.graphics.resolution, disabled: fullscreen,
@@ -241,10 +253,9 @@ export function SettingsScreen({ ref, settings, cards, device, onChange, onClose
   const items = shown === 'credits' ? [] : pages[shown]();
   // Guarda o item, não a posição: a lista muda de ordem quando um jogo é encontrado.
   const index = Math.max(0, items.findIndex(item => item.id === selected));
-  /** Os Créditos só se leem: a seleção fica nos cartões. */
   const openAt = (position: number) => {
     const next = sections[(position + sections.length) % sections.length].id;
-    if (page === 'main' || next === 'credits') { setSection(next); open('main'); } else enter(next);
+    if (page === 'main') { setSection(next); open('main'); } else enter(next);
   };
   const activate = (item: MenuItem) => {
     if (item.disabled) return;
@@ -253,17 +264,20 @@ export function SettingsScreen({ ref, settings, cards, device, onChange, onClose
   };
 
   useImperativeHandle(ref, () => ({
-    typing: () => typing,
     command(command) {
-      if (typing) { entry.current?.command(command); return; }
       const at = sections.findIndex(item => item.id === section);
       const step = tabStep(command);
       if (step) { openAt(at + step); return; }
       if (page === 'main') {
         const next = moveIndex(command, at, sections.length);
         if (next !== undefined) openAt(next);
-        else if (command === 'confirm' || (command === 'right' && section !== 'credits')) enter(section);
+        else if (command === 'confirm' || command === 'right') enter(section);
         else if (command === 'back') back();
+        return;
+      }
+      if (page === 'credits') {
+        if (command === 'up' || command === 'down') content.current?.querySelector('.credits-list')?.scrollBy({ top: command === 'up' ? -120 : 120 });
+        else if (command === 'back' || command === 'left') back();
         return;
       }
       const item = items[index];
@@ -281,28 +295,28 @@ export function SettingsScreen({ ref, settings, cards, device, onChange, onClose
   const inGame = games.find(entry => entry.id === about);
   const guided = CHEAT_GUIDE.find(cheat => cheat.id === about);
   const notes: Partial<Record<SectionId | 'game' | 'cheatGuide' | 'look', string>> = {
-    games: t(found.length ? 'settingsGame' : 'romsNote'),
+    games: inGame ? t('settingsGame') : about.startsWith('saves') ? undefined : t('romsNote'),
     cheats: inGame ? t('cheatsInGame', { list: cheatsIn(inGame.id).map(cheatName).join(', ') }) : t('cheatsAllNote'),
     cheatGuide: guided && `${cheatText(guided.id, settings.language)}${guided.games.length === games.length ? '' : ` ${t('cheatWhere', { games: titles(guided.games) })}`}`,
     game: t(selected === 'cheats' ? 'cheatsGameNote' : 'gameNote'),
     look: t(tried === 'dynamic' ? 'lookDynamicNote' : tried === 'classic' ? 'lookClassicNote' : 'lookFixedNote', { games: tried === 'dynamic' || tried === 'classic' ? '' : titles(SKINS[tried]) }),
-    screen: page === 'screen' && selected.startsWith('discord') ? t(selected === 'discord' && settings.discord.id ? 'discordNote' : 'discordCodeNote') : page === 'screen' && selected === 'look' ? t('lookNote') : page === 'screen' && selected === 'pad-layout' ? t(settings.padLayout === 'nintendo' ? 'padNintendoNote' : 'padStandardNote') : undefined,
+    screen: page === 'screen' && selected === 'discord' ? t(DISCORD_APP ? 'discordNote' : 'discordHowNote') : page === 'screen' && (selected === 'look' || selected === 'tone') ? t(selected === 'look' ? 'lookNote' : 'toneNote') : page === 'screen' && selected === 'pad-layout' ? t(settings.padLayout === 'nintendo' ? 'padNintendoNote' : 'padStandardNote') : undefined,
     sound: t('musicNote', { count: tracks }),
     engines: t(bridge ? 'enginesNote' : 'desktopAvailable'),
   };
   const hints: Hint[] = [
     { keys: keyNames(device, [4, 5], ['Q', 'E']), label: t('navPage') },
-    { keys: keyNames(device, [0], ['Enter']), label: t('navSelect') },
+    page === 'credits' ? { keys: ['↑', '↓'], label: t('hintScroll') } : { keys: keyNames(device, [0], ['Enter']), label: t('navSelect') },
     { keys: keyNames(device, [1], ['Esc']), label: t(page === 'main' ? 'close' : 'back'), onClick: back },
   ];
   return (
     <section className="menu" {...themed(undefined, tried)} data-testid="settings" data-page={page}>
       <div className="menu-side">
-        <h2 className="side-title">{t('settings')}</h2>
+        <h2 className="side-title">{t('hintSettings')}</h2>
         <SectionCards sections={sections} open={section} focused={page === 'main'} onOpen={enter} />
       </div>
-      <div className="menu-content">
-        {shown === 'credits' ? <Panel title={t('credits')}><CreditsList /></Panel> : (
+      <div className="menu-content" ref={content}>
+        {shown === 'credits' ? <Panel title={t('credits')} className={page === 'credits' ? 'is-reading' : ''}><CreditsList /></Panel> : (
           <MenuList
             title={page === 'game' ? game?.title ?? '' : page === 'look' ? t('look') : page === 'cheatGuide' ? t('cheatGuide') : sections.find(item => item.id === section)?.label ?? ''}
             aside={page === 'game' ? game?.platform : undefined}
@@ -316,15 +330,6 @@ export function SettingsScreen({ ref, settings, cards, device, onChange, onClose
         )}
       </div>
       <HintBar hints={hints} device={device} />
-      {typing && (
-        <NameEntry ref={entry} device={device} digits optional={settings.discord.id !== ''} empty={t('discordCodeNone')} title={t('discordCode')} note={t('discordCodeShort')} value={settings.discord.id} max={20} onBack={() => setTyping(false)}
-          onDone={id => {
-            setTyping(false);
-            if (id && !isDiscordId(id)) { setStatus(t('discordCodeWrong')); return; }
-            setStatus('');
-            set({ discord: { on: id !== '', id } });
-          }} />
-      )}
     </section>
   );
 }

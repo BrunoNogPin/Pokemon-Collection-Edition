@@ -1,5 +1,5 @@
 /** Configurações do launcher, guardadas em JSON com versão. */
-import { isLook, type Look } from './theme';
+import { isLook, wasDark, type Look, type Tone } from './theme';
 
 const LANGUAGE_CODES = ['pt-BR', 'en', 'es', 'ja'] as const;
 export type Language = (typeof LANGUAGE_CODES)[number];
@@ -31,7 +31,8 @@ export interface AudioSettings {
 }
 
 export interface PathSettings {
-  romsDir: string;
+  /** Outras pastas em que o launcher procura jogos, além da dele. */
+  romsDirs: string[];
   savesDir: string;
   emulators: Record<string, string>;
   /** Caminho absoluto da ROM de cada jogo, indexado por gameId. */
@@ -51,10 +52,12 @@ export interface AppSettings {
   padLayout: PadLayout;
   /** Telas no estilo de cada jogo; desligado, o visual único do launcher. */
   look: Look;
+  /** Painéis claros ou escuros, em qualquer tema. */
+  tone: Tone;
   /** Permissão para usar cheats: a de cada jogo ou, sem escolha própria, a geral. */
   cheats: { all: boolean; games: Record<string, boolean> };
-  /** Mostrar no Discord o que se joga. id: o código do aplicativo, criado por quem usa. */
-  discord: { on: boolean; id: string };
+  /** Mostrar no Discord o que se joga. */
+  discord: boolean;
   /** Tamanho dos textos e botões do launcher, em %. Até a versão 0.3 ficava em uiScale, em que o 100 de agora era 80. */
   uiSize: number;
 }
@@ -70,8 +73,12 @@ export function nextCheats(now: 'off' | 'mixed' | 'on', own: AppSettings['cheats
 }
 export const cheatsAllowed = ({ cheats }: Pick<AppSettings, 'cheats'>, gameId: string) => cheats.games[gameId] ?? cheats.all;
 
-/** Código de um aplicativo do Discord: só números. */
-export const isDiscordId = (id: string) => /^\d{17,20}$/.test(id);
+/**
+ * Número do cadastro do launcher no Discord, um só para todos. Vazio, o Discord só mostra o nome do programa, pela lista
+ * de jogos dele; com ele, mostra também o jogo aberto. Não é segredo.
+ */
+export const DISCORD_APP: string = '';
+export const MAX_FOLDERS = 20;
 
 export const UI_SCALE = { min: 70, max: 200, step: 10 };
 const clampScale = (scale: number) => Math.min(UI_SCALE.max, Math.max(UI_SCALE.min, Math.round(scale / UI_SCALE.step) * UI_SCALE.step));
@@ -103,11 +110,12 @@ export function defaultSettings(): AppSettings {
     quickResume: true,
     padLayout: 'standard',
     look: 'dynamic',
+    tone: 'light',
     cheats: { all: false, games: {} },
-    discord: { on: false, id: '' },
+    discord: true,
     uiSize: 100,
     audio: { effects: true, music: true, volume: 50 },
-    paths: { romsDir: '', savesDir: 'saves', emulators: {}, roms: {}, biosDir: '' },
+    paths: { romsDirs: [], savesDir: 'saves', emulators: {}, roms: {}, biosDir: '' },
   };
 }
 
@@ -122,17 +130,15 @@ export function parseSettings(raw: unknown): AppSettings {
   if (typeof record.quickResume === 'boolean') out.quickResume = record.quickResume;
   if (isLook(record.look)) out.look = record.look;
   else if (record.gameLook === false) out.look = 'classic'; // até a 0.7.1 era só ligar ou desligar
+  // Até a 0.9.0 cada tema era só claro ou só escuro: quem fixou um escuro continua com ele.
+  out.tone = record.tone === 'dark' || (record.tone !== 'light' && wasDark(out.look)) ? 'dark' : 'light';
   if (record.padLayout === 'nintendo') out.padLayout = 'nintendo';
   const c = record.cheats as Record<string, unknown> | undefined;
   if (c && typeof c === 'object') {
     if (typeof c.all === 'boolean') out.cheats.all = c.all;
     if (c.games && typeof c.games === 'object') out.cheats.games = Object.fromEntries(Object.entries(c.games).filter(([id, value]) => id.length <= 64 && typeof value === 'boolean'));
   }
-  const d = record.discord as Record<string, unknown> | undefined;
-  if (d && typeof d === 'object') {
-    if (typeof d.id === 'string' && isDiscordId(d.id)) out.discord.id = d.id;
-    out.discord.on = d.on === true && out.discord.id !== '';
-  }
+  if (typeof record.discord === 'boolean') out.discord = record.discord;
   if (typeof record.uiSize === 'number' && Number.isFinite(record.uiSize)) out.uiSize = clampScale(record.uiSize);
   // Quem nunca mexeu no tamanho recebe o padrão novo; quem escolheu um continua vendo o mesmo.
   else if (typeof record.uiScale === 'number' && Number.isFinite(record.uiScale) && record.uiScale !== 100) out.uiSize = clampScale(record.uiScale / 0.8);
@@ -158,7 +164,9 @@ export function parseSettings(raw: unknown): AppSettings {
   }
   const p = record.paths as Record<string, unknown> | undefined;
   if (p && typeof p === 'object') {
-    if (typeof p.romsDir === 'string' && p.romsDir.length <= 1024 && !p.romsDir.startsWith('<')) out.paths.romsDir = p.romsDir;
+    // Até a 0.9.0 era uma pasta só, em romsDir.
+    const folders = Array.isArray(p.romsDirs) ? p.romsDirs : [p.romsDir];
+    out.paths.romsDirs = [...new Set(folders.filter((folder): folder is string => typeof folder === 'string' && folder !== '' && folder.length <= 1024 && !folder.startsWith('<')))].slice(0, MAX_FOLDERS);
     if (typeof p.savesDir === 'string' && p.savesDir.length <= 1024 && !p.savesDir.startsWith('<')) out.paths.savesDir = p.savesDir;
     if (typeof p.biosDir === 'string' && p.biosDir.length <= 1024 && !p.biosDir.startsWith('<')) out.paths.biosDir = p.biosDir;
     if (p.emulators && typeof p.emulators === 'object' && !Array.isArray(p.emulators)) {

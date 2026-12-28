@@ -1,5 +1,18 @@
 // Textos da ficha do Pokémon, das trapaças e do preparo dos jogos: [português, inglês, espanhol, japonês].
 const TABLE = {
+  openSavesFolder: ['Abrir a pasta de saves', 'Open the saves folder', 'Abrir la carpeta de partidas', 'セーブフォルダーを開く'],
+  romsDirs: ['Procurar jogos também em outras pastas', 'Also look for games in other folders', 'Buscar juegos también en otras carpetas', 'ほかのフォルダーでもゲームを探す'],
+  addFolder: ['Adicionar pasta', 'Add a folder', 'Añadir carpeta', 'フォルダーを追加'],
+  removeFolder: ['Remover', 'Remove', 'Quitar', '外す'],
+  folderAdded: ['Pasta adicionada. Os jogos que estiverem nela aparecem na lista.', 'Folder added. The games in it show up in the list.', 'Carpeta añadida. Los juegos que contenga aparecen en la lista.', 'フォルダーを追加しました。中のゲームが一覧に表示されます。'],
+  folderRemoved: ['O launcher não procura mais nessa pasta. Os arquivos continuam nela.', 'The launcher no longer looks in that folder. Its files are still there.', 'El launcher ya no busca en esa carpeta. Los archivos siguen ahí.', 'そのフォルダーは探さなくなりました。ファイルは残っています。'],
+  folderAlready: ['O launcher já procura nessa pasta.', 'The launcher already looks in that folder.', 'El launcher ya busca en esa carpeta.', 'そのフォルダーはすでに探しています。'],
+  tone: ['Modo', 'Mode', 'Modo', 'モード'],
+  toneLight: ['Claro', 'Light', 'Claro', 'ライト'],
+  toneDark: ['Escuro', 'Dark', 'Oscuro', 'ダーク'],
+  toneNote: ['Painéis claros ou escuros, em qualquer tema. Vale também no menu de pausa dos jogos.', 'Light or dark panels, in any theme. It also applies to the pause menu of the games.', 'Paneles claros u oscuros, en cualquier tema. También vale en el menú de pausa de los juegos.', 'どのテーマでも明るいパネルか暗いパネルを選べます。ゲームのポーズメニューにも反映されます。'],
+  hintScroll: ['Rolar', 'Scroll', 'Desplazar', 'スクロール'],
+  hintForm: ['Mudar a forma', 'Change the form', 'Cambiar la forma', 'すがたを変える'],
   originGame: ['Jogo de origem', 'Game of origin', 'Juego de origen', '出身ゲーム'],
   friendship: ['Amizade', 'Friendship', 'Amistad', 'なつき度'],
   hiddenPower: ['Poder Oculto', 'Hidden Power', 'Poder Oculto', 'めざめるパワー'],
