@@ -222,7 +222,6 @@ const TABLE = {
   val_zoom_level_0: ['Normal', 'Normal', 'Normal', 'ふつう'],
   val_zoom_level_3: ['Afastada', 'Further back', 'Alejada', '遠め'],
   val_zoom_level_5: ['Bem afastada', 'Far back', 'Muy alejada', 'とても遠い'],
-  opt_menu_fill: ['Preencher os lados dos menus', 'Fill the sides of menus', 'Rellenar los lados de los menús', 'メニューの左右をうめる'],
   opt_touch_panel: ['Tela de toque no canto ao andar', 'Touch screen in the corner while walking', 'Pantalla táctil en la esquina al caminar', '歩くときタッチ画面をすみに表示'],
   opt_clock_shift: ['Relógio do jogo', 'Game clock', 'Reloj del juego', 'ゲーム内の時計'],
   val_clock_shift_0: ['Hora real', 'Real time', 'Hora real', '実際の時刻'],

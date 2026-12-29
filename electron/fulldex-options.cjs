@@ -27,7 +27,6 @@ const DS_OPTIONS = [
   { id: 'screen_filter', page: 'video', values: ['0', '1', '2'] },
   { id: 'battle_buttons', page: 'video', values: ['strip', 'sunmoon', 'panel', 'corner', 'classic'], games: UNOVA },
   { id: 'battle_buttons', page: 'video', values: ['strip', 'sunmoon'], games: SINNOH_JOHTO },
-  { id: 'menu_fill', page: 'video', values: ['1', '0'], ours: true },
   { id: 'touch_panel', page: 'video', values: ON_OFF, ours: true, games: ['diamond', 'pearl', 'platinum', ...UNOVA] },
   { id: 'zoom_level', page: 'video', values: ['0', '3', '5'] },
   { id: 'zoom_text', page: 'video', values: ['1', '0'] },

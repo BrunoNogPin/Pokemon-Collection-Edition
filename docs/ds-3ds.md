@@ -217,7 +217,7 @@ val_zoom_level_5: ['Bem afastada', 'Far back', 'Muy alejada', 'とても遠い']
 
 **Depende de** o DS abrir pelo nosso FullDex (seção 4).
 
-**Chave.** `menu_fill` (1 ligado, 0 desligado).
+**Chave.** Nenhuma: por decisão do autor, os lados seguem a tela larga (`wide`, fora do 4:3). A `menu_fill` citada abaixo existiu só no primeiro dia.
 
 **Arquivos, no fork (`frontend/main.cpp`).**
 1. Campo ao lado de `screenFilter` (`1924`): `bool menuFill = true;`

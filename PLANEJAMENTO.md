@@ -320,11 +320,13 @@ Feito em DS e 3DS (o diagnóstico está em `docs/ds-3ds.md`):
 
 | Onde | Melhoria | Quem faz |
 |---|---|---|
-| DS | O fundo do menu continua no lugar das faixas pretas (já vem ligado). O autor não quer listras, desfoque nem a marca de seleção vazando | Nosso FullDex |
+| DS | O fundo do menu continua no lugar das faixas pretas, com o desenho que se repete (quadriculado). O autor não quer listras, desfoque nem a marca de seleção vazando | Nosso FullDex |
 | DS, menos HeartGold e SoulSilver | Pokétch ou C-Gear num canto ao andar | Nosso FullDex |
 | DS | Câmera afastada e relógio do jogo | Launcher |
 | 3DS | Menus e letras nítidos | Launcher |
 | Ultra Sun e Ultra Moon | Desligar a batalha e o menu do X feitos para uma tela | Launcher |
+
+Exceção à regra da opção, decidida pelo autor em 29/12/2026: os lados dos menus de DS fazem parte da **tela larga** (`wide`) e não têm opção própria. Só ficam pretos no tamanho original: tela larga desligada ou formato 4:3.
 
 Ficou para depois, do mesmo diagnóstico: letras e golpes maiores no DS (proposta 7) e os filtros de imagem no DS (proposta 8).
 

@@ -16,8 +16,9 @@ Cada item fica num destes grupos: **Adicionado** (coisa nova), **Alterado** (fun
 - Em batalhas e menus desses jogos, os lados da tela mostram um fundo suave no lugar das faixas pretas. Também se desliga no menu de pausa.
 - Os cheats desses jogos agora funcionam em tela larga.
 - Primeiro programa adaptado por nós (fork): o FullDex, com duas correções. As laterais não piscam mais ao andar para a direita, e os jogos de Game Boy abrem direto.
-- **DS em uma tela só**, tudo no menu de pausa: equipe, cartão de treinador, mochila de batalha e outros menus continuam até as beiradas, com o fundo do
-  próprio jogo no lugar das faixas pretas; e o Pokétch ou o C-Gear pode ficar pequeno num canto enquanto você anda (menos em HeartGold e SoulSilver). As duas opções usam a nossa versão do FullDex.
+- **DS em uma tela só:** na tela larga, equipe, cartão de treinador, mochila de batalha e outros menus continuam até as beiradas, com o fundo do
+  próprio jogo no lugar das faixas pretas, até o quadriculado de Black e White. Quem preferir o tamanho original desliga **Tela larga** (antes "Mundo em tela larga") no menu de pausa.
+- DS: opção de deixar o Pokétch ou o C-Gear pequeno num canto enquanto você anda (menos em HeartGold e SoulSilver). Como os lados dos menus, usa a nossa versão do FullDex.
 - DS: opções de **câmera afastada** (dois níveis) e de **adiantar o relógio do jogo**, por horas, dias ou meses.
 - 3DS: opção **Menus e letras nítidos**. O launcher refaz, com mais detalhe, as imagens que o jogo já mostrou; cada tela nova fica nítida na próxima vez que você abrir o jogo. Vem desligada.
 - 3DS: a página de controles agora mostra os botões que escondem, tocam e trocam a tela de baixo.

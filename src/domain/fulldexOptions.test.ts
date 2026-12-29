@@ -62,10 +62,12 @@ describe('opções dos jogos do FullDex', () => {
     const idsOf = (gameId: string) => readOptions(ds(gameId)).map((option: { id: string }) => option.id);
     expect(idsOf('black')).toEqual(expect.arrayContaining(['zoom_level', 'battle_zoom', 'both_versions', 'clock_shift']));
     expect(idsOf('platinum')).not.toContain('battle_zoom');
-    expect(idsOf('black')).not.toContain('menu_fill');
+    expect(idsOf('black')).not.toContain('touch_panel');
     writeFileSync(path.join(root, 'Pokemon Fulldex Launcher.exe'), '');
-    expect(idsOf('black')).toEqual(expect.arrayContaining(['menu_fill', 'touch_panel']));
-    expect(idsOf('soulsilver')).toContain('menu_fill');
+    expect(idsOf('black')).toContain('touch_panel');
+    // Os lados dos menus fazem parte da tela larga: não são uma opção à parte.
+    expect(idsOf('black')).toContain('wide');
+    expect(idsOf('black')).not.toContain('menu_fill');
     expect(idsOf('soulsilver')).not.toContain('touch_panel');
     for (const id of new Set(['black', 'platinum', 'soulsilver'].flatMap(idsOf))) expect(isTextKey(`opt_${id}`), id).toBe(true);
     writeOptions(ds('black'), { zoom_level: '3' });

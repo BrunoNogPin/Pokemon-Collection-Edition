@@ -47,7 +47,8 @@ A pasta `codigo/fulldex/gen` recebe código tirado da ROM: nunca vai para o Git,
 3. **Opções dos jogos de Game Boy** (`gba/frontend/gb_play.h`): texto instantâneo, TM que não gasta, correr segurando B e os cheats do launcher. As trocas são feitas só na
    memória, e só quando os bytes do jogo são os esperados: num jogo modificado, a opção não faz nada.
 4. **Imagem dos jogos de Game Boy** (`gba/frontend/gb_look.h`): cores, dia e noite, câmera afastada, Pokémon seguidor e o fundo dos lados.
-5. **DS** (`frontend/main.cpp`): `menu_fill` continua o fundo do menu no lugar das faixas pretas (`MergedMenuBars`, em `merged.h`) e `touch_panel` mostra a tela de toque num canto ao andar. O cursor de toque não
+5. **DS** (`frontend/main.cpp`): na tela larga (`wide`, fora do 4:3), o fundo do menu continua no lugar das faixas pretas (`MergedMenuBars` e, para o
+   desenho que se repete, `MergedMenuPattern`, em `merged.h`); no tamanho original, os lados ficam pretos. `touch_panel` mostra a tela de toque num canto ao andar. O cursor de toque não
    sai mais da tela de toque, e as cores de batalha que o launcher trocava na memória estão no código (`sm_buttons.h`).
 
 ## Tabelas dos jogos de Game Boy
