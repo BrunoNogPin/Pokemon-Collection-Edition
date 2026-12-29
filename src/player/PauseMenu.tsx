@@ -7,7 +7,7 @@ import { buttonName, swapFace, tabStep, type Command, type Device, type PadState
 import type { CompanionData, DexEntry, GiveResult, WantedItem } from '../domain/bridge';
 import type { ControlChange, EngineControls, EngineId, EngineOption, OptionPage } from './bridge';
 import { Bag, Boxes, type BagChanges } from './BagAndBoxes';
-import { n3dsControls } from './engineControls';
+import { n3dsControls, n3dsScreenControls } from './engineControls';
 import { GameDex } from './GameDex';
 import { TeamSide, WildDetails, wildHere, type TeamTab } from './TeamSide';
 import {
@@ -213,6 +213,7 @@ export function PauseMenu({
           ...(isSwitch && editing === 'gamepad' ? [{ id: 'plus-hold', label: t('ctl_plus'), value: t('controlPlusHold', { button: buttonName(family, 9) }) }] : []),
         ] : [
           ...n3dsControls(device).map(({ label, value }): MenuItem => ({ id: label, label, value })),
+          ...n3dsScreenControls(device).map(({ text, value }): MenuItem => ({ id: text, label: t(text), value })),
           { id: 'fast', label: t('fastForward'), value: device === 'keyboard' ? '← Shift' : buttonName(device, 7) },
         ]),
         { id: 'menu', label: t('actMenu'), value: engine.controls && editing === 'gamepad' ? buttonName(family, 9) : menuButton },
@@ -326,11 +327,12 @@ export function PauseMenu({
     if (fromSave) return t('optFromSave');
     if (page === 'controls' && engine?.refused && engine.refused === items[index]?.id) return t('controlTaken');
     if (page === 'cheats') return cheat ? cheat.note : engine ? undefined : t('cheatsNote');
-    if (page === 'advanced' && !engine?.changed) { const note = engine?.options.find(option => option.id === items[index]?.id)?.note; return `${t('advancedStatus')}${isTextKey(note) ? ` ${t(note)}` : ''}`; }
-    if (!isSwitch) return engine?.changed || page === 'gameplay' ? t('optReopen') : undefined;
+    const note = engine?.options.find(option => option.id === items[index]?.id)?.note;
+    const hint = isTextKey(note) ? t(note) : undefined;
+    if (page === 'advanced' && !engine?.changed) return [t('advancedStatus'), hint].filter(Boolean).join(' ');
+    if (!isSwitch) return hint ?? (engine?.changed || page === 'gameplay' ? t('optReopen') : undefined);
     if (page === 'main') return device === 'keyboard' ? undefined : t('plusTip', { button: menuButton });
-    const note = engine.options.find(option => option.id === items[index]?.id)?.note;
-    return isTextKey(note) ? t(note) : page === 'graphics' ? t('slowTip') : undefined;
+    return hint ?? (page === 'graphics' ? t('slowTip') : undefined);
   };
   const tabKeys = keyNames(device, [4, 5], ['Q', 'E']);
   const select: Hint = { keys: keyNames(device, [0], ['Enter']), label: t('navSelect') };

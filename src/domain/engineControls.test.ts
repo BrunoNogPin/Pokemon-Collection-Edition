@@ -1,9 +1,11 @@
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { n3dsControls } from '../player/engineControls';
 import { isTextKey } from './i18n';
+import { setPadLayout } from './input';
 
 const require = createRequire(import.meta.url);
 const { readControls, writeControls, rebindControl, resetControls, controlsEnv, applyPadLayout } = require('../../electron/engine-controls.cjs');
@@ -86,6 +88,39 @@ describe('opções de 3DS', () => {
     expect(read('data/settings.toml')).toBe('language = 5\n\n[options]\n"Bottom screen in battle" = true\nOutlines = true\n');
     const value = (id: string) => n3ds.readOptions(game()).find((option: { id: string }) => option.id === id)?.value;
     expect([value('layout'), value('resolution'), value('n3_bottom_rate'), value('companion_party')]).toEqual(['SideBySide', '6', 'true', undefined]);
+  });
+
+  const now = (id: string) => n3ds.readOptions(game()).find((option: { id: string }) => option.id === id);
+
+  it('não oferece o aumento por IA sem o arquivo dele, e troca pelo suave ao abrir', () => {
+    mkdirSync(path.join(root, 'config'));
+    writeFileSync(path.join(root, 'config/settings.toml'), 'upscale = "Ai"\n');
+    expect(now('upscale').values).toEqual(['Off', 'Smooth']);
+    n3ds.applyLaunch(game(), { padLayout: 'standard', pad: true });
+    expect(now('upscale').value).toBe('Smooth');
+  });
+
+  it('desliga e liga o desenho novo da batalha em Ultra Sun', () => {
+    expect([now('n3_new_battle').value, now('battle_buttons')]).toEqual(['true', undefined]);
+    n3ds.writeOptions(game(), { n3_new_battle: 'false' });
+    expect([now('n3_new_battle').value, existsSync(path.join(root, 'usumfix_off.txt'))]).toEqual(['false', true]);
+    n3ds.writeOptions(game(), { n3_new_battle: 'true' });
+    expect(existsSync(path.join(root, 'usumfix_off.txt'))).toBe(false);
+  });
+
+  it('faz as setas do teclado andarem sem controle, até a pessoa escolher', () => {
+    const open = (pad: boolean) => { n3ds.applyLaunch(game(), { padLayout: 'standard', pad }); return now('dpad').value; };
+    expect([open(false), open(true), open(false)]).toEqual(['CirclePad', 'Dpad', 'CirclePad']);
+    n3ds.writeOptions(game(), { dpad: 'Dpad' });
+    expect(open(false)).toBe('Dpad');
+  });
+
+  it('mostra as teclas de cada estilo de controle', () => {
+    const keys = () => n3dsControls('keyboard').slice(0, 4).map(({ value }) => value).join('');
+    expect(keys()).toBe('ZXAS');
+    setPadLayout('nintendo');
+    expect(keys()).toBe('XZSA');
+    setPadLayout('standard');
   });
 
   it('desliga os atalhos de velocidade juntos e volta ao que o jogo escolheu', () => {

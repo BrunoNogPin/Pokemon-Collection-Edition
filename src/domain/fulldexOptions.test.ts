@@ -3,6 +3,7 @@ import { createRequire } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { isTextKey } from './i18n';
 
 const { readOptions, writeOptions, readCheats, writeCheats, readVolume, writeVolume } = createRequire(import.meta.url)('../../electron/fulldex-options.cjs');
 const { applyPermission } = createRequire(import.meta.url)('../../electron/cheats.cjs');
@@ -43,11 +44,41 @@ describe('opções dos jogos do FullDex', () => {
   });
 
   it('nos jogos de Game Boy, mostra só o que vale neles', () => {
-    const yellow = { ...emerald(), gameId: 'yellow' };
-    const ids = readOptions(yellow).map((option: { id: string }) => option.id);
-    expect(ids).toContain('widescreen');
-    expect(ids).not.toContain('item_popups');
-    expect(readCheats(yellow)).toEqual([]);
+    const idsOf = (gameId: string) => readOptions({ ...emerald(), gameId }).map((option: { id: string }) => option.id);
+    for (const gameId of ['red', 'yellow', 'silver', 'crystal']) {
+      expect(idsOf(gameId), gameId).toEqual(expect.arrayContaining(['widescreen', 'fill_sides', 'gb_zoom', 'run_b', 'instant_text', 'reusable_tms']));
+      expect(idsOf(gameId), gameId).not.toContain('item_popups');
+    }
+    // As cores e o dia e noite já são dos jogos de Johto; o Pikachu já segue em Yellow.
+    expect(idsOf('silver')).not.toContain('full_colour');
+    expect(idsOf('silver')).not.toContain('day_night');
+    expect(idsOf('silver')).toContain('follower');
+    expect(idsOf('yellow')).not.toContain('follower');
+    expect(idsOf('yellow')).toContain('full_colour');
+  });
+
+  it('nos jogos de DS, as opções do nosso FullDex só aparecem com ele instalado', () => {
+    const ds = (gameId: string) => ({ ...emerald(), gameId, engine: 'ds' });
+    const idsOf = (gameId: string) => readOptions(ds(gameId)).map((option: { id: string }) => option.id);
+    expect(idsOf('black')).toEqual(expect.arrayContaining(['zoom_level', 'battle_zoom', 'both_versions', 'clock_shift']));
+    expect(idsOf('platinum')).not.toContain('battle_zoom');
+    expect(idsOf('black')).not.toContain('menu_fill');
+    writeFileSync(path.join(root, 'Pokemon Fulldex Launcher.exe'), '');
+    expect(idsOf('black')).toEqual(expect.arrayContaining(['menu_fill', 'touch_panel']));
+    expect(idsOf('soulsilver')).toContain('menu_fill');
+    expect(idsOf('soulsilver')).not.toContain('touch_panel');
+    for (const id of new Set(['black', 'platinum', 'soulsilver'].flatMap(idsOf))) expect(isTextKey(`opt_${id}`), id).toBe(true);
+    writeOptions(ds('black'), { zoom_level: '3' });
+    expect(file('ssrecomp.cfg').trim().split('\n').sort()).toEqual(['zoom=1', 'zoom_level=3']);
+  });
+
+  it('nos jogos de Game Boy, guarda os cheats um por linha, sem os que não existem em Kanto', () => {
+    const [yellow, gold] = ['yellow', 'gold'].map(gameId => ({ ...emerald(), gameId }));
+    writeCheats(yellow, ['walls', 'money', 'shiny']);
+    writeCheats(gold, ['shiny']);
+    expect(file('cheats/yellow-on.txt')).toBe('walls\nmoney\n');
+    expect(file('cheats/gold-on.txt')).toBe('shiny\n');
+    expect(readCheats(yellow).find((cheat: { id: string }) => cheat.id === 'walls')).toEqual({ id: 'walls', buttons: 'B', on: true });
   });
 
   it('traz o volume do FullDex uma vez e deixa o dele no máximo', () => {

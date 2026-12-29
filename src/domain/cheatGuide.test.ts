@@ -10,7 +10,7 @@ const own = (gameId: string) => cheatsIn(gameId).filter(id => id !== 'bag' && id
 
 test('o guia diz os mesmos cheats que cada jogo tem', () => {
   for (const id of ['red', 'yellow', 'gold', 'crystal']) expect(own(id), id).toEqual([...cheatsFor(id)].sort());
-  for (const id of ['emerald', 'firered']) expect(own(id), id).toEqual(ids(cheatsOf('gba', id)));
+  for (const id of ['red', 'yellow', 'gold', 'crystal', 'emerald', 'firered']) expect(own(id), id).toEqual(ids(cheatsOf('gba', id)));
   const codes = { diamond: 'ADAE', pearl: 'APAE', platinum: 'CPUE', heartgold: 'IPKE', soulsilver: 'IPGE', black: 'IRBO', white: 'IRAO', black2: 'IREO', white2: 'IRDO' };
   for (const [id, code] of Object.entries(codes)) expect(own(id), id).toEqual(ids(cheatsOf('ds', id, code)));
 });

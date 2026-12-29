@@ -3,7 +3,7 @@ import type { LauncherError, PrepareProgress } from '../domain/bridge';
 import { cheatsAllowed, type AppSettings } from '../domain/settings';
 import type { Game } from '../domain/catalog';
 import { music } from '../domain/audio';
-import type { Device } from '../domain/input';
+import { connectedPads, type Device } from '../domain/input';
 import { Icon } from './Icon';
 import { keyNames } from './ui';
 import { LoadingScreen } from './LoadingScreen';
@@ -86,6 +86,7 @@ export const PlayAction = forwardRef<PlayHandle, { game: Game; logo?: string; ma
           paths: settings.paths,
           language: settings.language,
           padLayout: settings.padLayout,
+          pad: connectedPads().length > 0,
           uiSize: settings.uiSize,
           look: settings.look,
           tone: settings.tone,

@@ -85,7 +85,7 @@ em português (tradução do launcher: eles nunca saíram no idioma), as fraquez
 
 - **Menu de pausa:** equipe, mochila, caixas, Pokédex e ajustes, no mesmo lugar do Game Boy ao Switch.
 - **Voltar de onde parou:** feche o jogo quando quiser e continue no mesmo ponto (até o DS e em quase todos os de 3DS).
-- **Imagem:** tela larga nos jogos de Advance, DS e 3DS, e quadros extras para mais fluidez no 3DS e no Switch.
+- **Imagem:** tela larga nos jogos de Advance, DS e 3DS, menus mais nítidos no 3DS e quadros extras para mais fluidez no 3DS e no Switch.
 - **Cheats:** vêm desligados. Quem quiser liga em Menu → Cheats, para todos os jogos ou só para um.
 - **Do seu jeito:** português, inglês, espanhol ou japonês, modo claro ou escuro e tamanho da interface.
 - **Música:** cinco faixas próprias, da abertura à Pokédex. Se preferir, ponha as suas na pasta `music`.

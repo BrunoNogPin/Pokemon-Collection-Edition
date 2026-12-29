@@ -9,6 +9,7 @@ const { applyPlugAndPlay, applyGbaSettings, adoptGbaSave, adoptDsSave, lendFollo
 const { registerPlayerScheme, servePlayer, registerPlayerChannels, openPlayer } = require('./player.cjs');
 const { readCards, readBoxes, warmBoxes, readDex, readGuide, keepGuideIn, warmGuide, movePokemon, editPokemon, pokemonChoices, keepPokemon, editBoxes, importSave } = require('./trainers.cjs');
 const n3ds = require('./n3ds.cjs');
+const { improveLater, stopImproving } = require('./sharp-textures.cjs');
 const { isPreparing } = require('./prepare.cjs');
 const recomp = require('./recomp.cjs');
 const { installShim } = require('./shim.cjs');
@@ -269,6 +270,7 @@ handle('launcher:launch-game', async (window, request) => {
     running = null;
     void overlay?.ended(code);
     overlay?.close();
+    if (plan.n3ds) improveLater(n3ds.gameFolder(plan.executable, request.gameId));
     if (plan.save) recordClose(plan.saves, request.gameId, plan.save, keep && code === 0 && stateKept);
     showGame();
     if (leaving) { app.quit(); return; }
@@ -293,6 +295,7 @@ handle('launcher:launch-game', async (window, request) => {
     clearInterval(timer);
   };
   /** Menu do launcher nos jogos do FullDex e de Switch. Se algo falhar, o jogo abre com o menu dele. */
+  stopImproving(); // o processador é do jogo
   const openMenu = async (engine, extra) => {
     if (!plan.save) return;
     try { overlay = await openOverlay(root, { gameId: request.gameId, engine, rom: plan.rom, save: plan.live ?? plan.save, saves: plan.saves, ...extra }, { language: request.language, title, keep, cheats: request.cheats === true, padLayout: request.padLayout, uiSize: request.uiSize, look: request.look, tone: request.tone, onReady: leave, onLeaving: comeBack, isFullscreen, onFullscreen: setFullscreen }); }

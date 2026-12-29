@@ -5,7 +5,7 @@ const { groups: catalog } = require('../src/data/catalog.json');
 const { ENGINES, engineExecutable } = require('./engines.cjs');
 const { TITLES: FULLDEX_3DS_GAMES, dumpState, isPrepared } = require('./n3ds.cjs');
 const recomp = require('./recomp.cjs');
-const { wideProgram, liveSave } = require('./forks.cjs');
+const { wideProgram, dsProgramIn, liveSave } = require('./forks.cjs');
 const { ROM_EXTENSIONS, SWITCH_EXTENSIONS, NUP_EXTENSION, readGameCode, scanRoms, switchGamesIn, nupOtherVersion } = require('./roms.cjs');
 
 const FULLDEX_GBA_GAMES = new Set(['ruby', 'sapphire', 'emerald', 'firered', 'leafgreen']);
@@ -176,7 +176,8 @@ function planLaunch(root, request) {
     if (!isPrepared(executable, gameId)) return fail('NEEDS_PREPARE', 'O jogo precisa ser preparado uma vez.', { engine: engine.name });
     return { ok: true, engineId, n3ds: true, engine: engine.name, executable, rom, saves, save };
   }
-  return { ok: true, engineId, gba: FULLDEX_GBA_GAMES.has(gameId), engine: engine.name, executable, args: engineArgs(engineId, { rom, gameId, save, fullscreen, executable }), rom, saves, save };
+  const program = (engineId === 'fulldex' && platform === 'nds' && dsProgramIn(path.dirname(executable))) || executable;
+  return { ok: true, engineId, gba: FULLDEX_GBA_GAMES.has(gameId), engine: engine.name, executable: program, args: engineArgs(engineId, { rom, gameId, save, fullscreen, executable }), rom, saves, save };
 }
 
 module.exports = { fileProblem, unprepared, savesDirectory, engineFor, availableRoms, saveFile, planLaunch, gameIds: catalog.flatMap(group => group.games.map(game => game.id)) };

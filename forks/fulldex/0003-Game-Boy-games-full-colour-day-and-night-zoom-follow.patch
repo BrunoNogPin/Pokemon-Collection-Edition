@@ -1,0 +1,1558 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Launcher <launcher@localhost>
+Date: Tue, 29 Dec 2026 17:22:27 -0300
+Subject: [PATCH 3/4] Game Boy games: full colour, day and night, zoom,
+ follower, filled sides, run, instant text, reusable TMs and cheats
+
+gb_play.h: a few bytes of the running copy of the ROM, each only where the expected ones are; the cheats
+in the game's memory, once the trainer is the one saved.
+gb_look.h: what is drawn, through a paint hook in mGBA's Game Boy renderer (mgba-wide.patch).
+Every one is a setting of its own, and off but for the filled sides.
+---
+ gba/frontend/gb_look.h        | 763 ++++++++++++++++++++++++++++++++++
+ gba/frontend/gb_look_tables.h |  50 +++
+ gba/frontend/gb_play.h        | 251 +++++++++++
+ gba/frontend/gb_wide.h        |  24 +-
+ gba/frontend/main.cpp         |  81 +++-
+ gba/patches/mgba-wide.patch   | 147 ++++++-
+ 6 files changed, 1295 insertions(+), 21 deletions(-)
+ create mode 100644 gba/frontend/gb_look.h
+ create mode 100644 gba/frontend/gb_look_tables.h
+ create mode 100644 gba/frontend/gb_play.h
+
+diff --git a/gba/frontend/gb_look.h b/gba/frontend/gb_look.h
+new file mode 100644
+index 00000000..a1327de7
+--- /dev/null
++++ b/gba/frontend/gb_look.h
+@@ -0,0 +1,763 @@
++#pragma once
++// How the Game Boy games look (launcher), each an option: FULL COLOUR for Red, Blue and Yellow (a palette for
++// each tile and person of the map; in Red and Blue also the Super Game Boy's own for the Pokemon), DAY AND
++// NIGHT over their map, the party's lead FOLLOWING the player (Gold, Silver, Crystal, Red, Blue; sprites from
++// the player's own HeartGold or SoulSilver), a CAMERA further back, and the SIDES of the screens that have no
++// map filled with their own picture, blurred. Only the picture changes: nothing here writes to the game.
++#include <algorithm>
++#include <cmath>
++#include <cstdint>
++#include <cstring>
++#include <deque>
++#include <map>
++#include <string>
++#include <vector>
++
++#include <mgba/core/core.h>
++#include <mgba/internal/gb/gb.h>
++#include <mgba/internal/gb/io.h>
++#include <mgba/internal/gb/renderers/software.h>
++
++#include "gb_look_tables.h"
++#include "gb_wide.h"
++
++namespace GbLook
++{
++
++constexpr int W = 160, H = 144;
++
++// A picture in the screen's coordinates: (x0, y0) is its first pixel, the game's 160 x 144 from (0, 0).
++struct Canvas
++{
++    uint32_t* px = nullptr;
++    int stride = 0, x0 = 0, y0 = 0, w = 0, h = 0;
++    uint32_t* At(int x, int y) const { return x < x0 || y < y0 || x >= x0 + w || y >= y0 + h ? nullptr : px + (size_t)(y - y0) * stride + (x - x0); }
++};
++
++class Layer
++{
++public:
++    struct Options { bool colour = false, night = false, follower = false, sides = false; double zoom = 1; } opt;
++
++    bool Attach(mCore* c, const std::string& sha1, GbWide::Layer* w)
++    {
++        Detach();
++        p = nullptr;
++        for (const Place& e : kPlaces)
++            if (sha1 == e.sha1) p = &e;
++        if (!p || !c || c->platform(c) != mPLATFORM_GB) { p = nullptr; return false; }
++        core = c;
++        wide = w;
++        gb = (struct GB*)c->board;
++        zoomNow = 1;
++        trail.clear();
++        spriteDex = -1;
++        neighbours.clear();
++        for (int i = 0; i < 3; i++) tint[i] = 256;
++        if (opt.colour && p->gen == 1)
++        {
++            paint.context = this;
++            paint.frame = [](void* t, uint16_t* colours, uint8_t* shades) { return ((Layer*)t)->PaintFrame(colours, shades); };
++            paint.tile = [](void* t, int x, int y, int tile) { return ((Layer*)t)->PaintTile(x, y, tile); };
++            paint.object = [](void* t, int x, int y, int tile, int attr) { return ((Layer*)t)->PaintObject(x, y, tile, attr); };
++            GBCoreSetPaint(core, &paint);
++        }
++        return true;
++    }
++    void Detach()
++    {
++        if (core && core->platform(core) == mPLATFORM_GB) GBCoreSetPaint(core, nullptr);
++        core = nullptr;
++        p = nullptr;
++    }
++    bool Known() const { return p != nullptr; }
++    bool OnMap() const { return p && wide->active; }
++
++    // The lead of the party as the follower's sprites know it: its National number (0: none), and shiny.
++    int Lead(bool& shiny) const
++    {
++        shiny = false;
++        const uint8_t species = R(p->partySpecies);
++        if (!R(p->partyCount) || !species || species >= 0xFD) return 0;
++        const uint16_t dv = p->party + (p->gen == 1 ? 0x1B : 0x15);
++        const uint8_t a = R(dv), b = R(dv + 1);
++        shiny = p->gen == 2 && b == 0xAA && (a & 0x0F) == 0x0A && (a & 0x20);
++        const int n = p->gen == 2 ? species : Dex(species);
++        return n >= 1 && n <= 251 ? n : 0;
++    }
++    bool FollowerWanted() const { return opt.follower && p && !p->yellow; }
++    // Its frames (six of 32 x 32, 4 bits a pixel, in GBA tiles) and palette; none: no follower.
++    void SetFollower(const uint8_t* frames, const uint8_t* pal)
++    {
++        spriteDex = frames ? 1 : 0;
++        if (!frames) return;
++        for (int f = 0; f < 6; f++)
++            for (int y = 0; y < 32; y++)
++                for (int x = 0; x < 32; x++)
++                {
++                    const uint8_t v = frames[f * 512 + ((y / 8) * 4 + x / 8) * 32 + (y & 7) * 4 + (x & 7) / 2];
++                    const int c = (x & 1) ? v >> 4 : v & 15;
++                    sprite[f][y * 32 + x] = c ? Rgb((uint16_t)(pal[c * 2] | pal[c * 2 + 1] << 8)) : 0;
++                }
++    }
++
++    // After each frame shown. video: the picture as drawn, extra columns each side of the 160.  nightTint: the hour's (of 256).
++    // Returns true with the picture to show instead in out (outW x outH) when the camera is back.
++    bool Frame(uint32_t* video, int stride, int extra, const int nightTint[3], std::vector<uint32_t>& out, int& outW, int& outH)
++    {
++        if (!p) return false;
++        tick++;
++        const uint8_t* io = gb->memory.io;
++        const bool map = (io[GB_REG_LCDC] & 0x80) && wide->Look(io[GB_REG_SCX], io[GB_REG_SCY]);
++        Canvas c{ video, stride, -extra, 0, W + 2 * extra, H };
++        if (!map)
++        {
++            zoomNow = 1;
++            for (int i = 0; i < 3; i++) tint[i] = 256;
++            if (opt.sides && extra > 0) FillSides(video, stride, extra);
++            sidesFresh = true;
++            Walk(false);
++            return false;
++        }
++        sidesFresh = true;
++        ReadCamera();
++        ReadText();
++        Walk(true);
++        const double want = opt.zoom > 1 && !anyText ? opt.zoom : 1;
++        zoomNow += std::max(-0.06, std::min(0.06, want - zoomNow));
++        const bool back = zoomNow > 1.001;
++        if (back)
++        {
++            const int sideW = ((int)std::lround((W + 2 * extra) * zoomNow) + 1) / 2 * 2, sideH = ((int)std::lround(H * zoomNow) + 1) / 2 * 2;
++            outW = sideW;
++            outH = sideH;
++            out.resize((size_t)outW * outH);
++            Canvas big{ out.data(), outW, -(outW - W) / 2, -(outH - H) / 2, outW, outH };
++            DrawFar(big, c);
++            c = big;
++        }
++        if (FollowerWanted() && spriteDex > 0) DrawFollower(c);
++        if (opt.night && p->gen == 1) Night(c, nightTint);
++        return back;
++    }
++
++private:
++    mCore* core = nullptr;
++    struct GB* gb = nullptr;
++    const Place* p = nullptr;
++    GbWide::Layer* wide = nullptr;
++    struct GBVideoPaint paint {};
++    unsigned tick = 0;
++    double zoomNow = 1;
++
++    static int Seg(int a) { return a >= 0xD000 && a < 0xE000 ? 1 : 0; }
++    uint8_t R(int a) const { return (uint8_t)core->rawRead8(core, (uint32_t)a, Seg(a)); }
++    uint16_t R16(int a) const { return (uint16_t)(R(a) | R(a + 1) << 8); }
++    uint8_t Cart(int bank, int a) const { return (uint8_t)core->rawRead8(core, (uint32_t)a, a < 0x4000 ? 0 : bank); }
++    uint16_t Cart16(int bank, int a) const { return (uint16_t)(Cart(bank, a) | Cart(bank, a + 1) << 8); }
++    static uint32_t Rgb(uint16_t c) // (as the core gives it: red in the low byte)
++    {
++        const uint32_t r = c & 31, g = (c >> 5) & 31, b = (c >> 10) & 31;
++        return 0xFF000000u | (r << 3 | r >> 2) | (g << 3 | g >> 2) << 8 | (b << 3 | b >> 2) << 16;
++    }
++    int Dex(uint8_t species) const { return species && species <= 190 ? Cart(p->dexOrder.bank, p->dexOrder.at + species - 1) : 0; }
++
++    // ---- FULL COLOUR -------------------------------------------------------------------------------
++    enum Scene { MAP, BATTLE, OTHER } scene = OTHER;
++    uint16_t colours[64] = {};
++    uint8_t shades[64] = {};
++    const char* tiles = nullptr;
++    uint8_t slotPal[16] = {};
++    int8_t bar[18] = {};              // (a row with an HP bar: its palette)
++    int picX = -1, picY = -1, picW = 7;
++
++    // The roofs of each town (its two middle colours), as its name or its own palette has them.
++    static const uint16_t* Roof(int map)
++    {
++#define GB_C(r, g, b) (uint16_t)((r) | (g) << 5 | (b) << 10)
++        static const uint16_t k[11][2] = {
++            { GB_C(29, 15, 11), GB_C(21, 7, 6) }, { GB_C(17, 26, 11), GB_C(8, 17, 6) }, { GB_C(22, 21, 23), GB_C(13, 12, 15) },
++            { GB_C(13, 23, 31), GB_C(6, 13, 26) }, { GB_C(24, 17, 31), GB_C(14, 8, 23) }, { GB_C(31, 21, 8), GB_C(24, 11, 3) },
++            { GB_C(13, 27, 21), GB_C(4, 17, 14) }, { GB_C(31, 17, 24), GB_C(23, 7, 15) }, { GB_C(31, 13, 9), GB_C(22, 5, 4) },
++            { GB_C(29, 15, 11), GB_C(21, 7, 6) }, { GB_C(31, 26, 9), GB_C(23, 16, 3) } };
++#undef GB_C
++        return map >= 0 && map < 11 ? k[map] : nullptr;
++    }
++    void Super(int slot, int index) // (one of the game's Super Game Boy palettes into palette slot)
++    {
++        for (int i = 0; i < 4; i++) colours[slot * 4 + i] = Cart16(p->palettes.bank, p->palettes.at + index * 8 + i * 2);
++    }
++    void Mon(int slot, int dex) { Super(slot, Cart(p->monPalettes.bank, p->monPalettes.at + (dex >= 0 && dex <= 151 ? dex : 0))); }
++
++    bool PaintFrame(uint16_t* outColours, uint8_t* outShades)
++    {
++        const uint8_t* io = gb->memory.io;
++        const int scx = io[GB_REG_SCX], scy = io[GB_REG_SCY];
++        const uint8_t inBattle = R(p->battle);
++        const bool map = wide->Look(scx, scy);
++        scene = map ? MAP : inBattle == 1 || inBattle == 2 ? BATTLE : OTHER;
++        if (p->yellow && scene != MAP) return false; // (Yellow has its own there)
++        static const uint16_t clothes[8] = { 30 | 9 << 5 | 7 << 10, 8 | 15 << 5 | 30 << 10, 8 | 22 << 5 | 9 << 10, 24 | 15 << 5 | 7 << 10,
++                                             31 | 15 << 5 | 21 << 10, 30 | 8 << 5 | 7 << 10, 18 | 18 << 5 | 18 << 10, 19 | 11 << 5 | 26 << 10 };
++        const uint16_t skin = 31 | 26 << 5 | 20 << 10, dark = 4 | 3 << 5 | 4 << 10, white = 31 | 31 << 5 | 31 << 10;
++        for (int i = 0; i < 8; i++)
++        {
++            uint16_t* o = &colours[32 + i * 4];
++            o[0] = i == 5 || i == 6 ? white : skin;
++            o[1] = clothes[i];
++            o[2] = i == 6 ? (uint16_t)(10 | 10 << 5 | 10 << 10) : (uint16_t)((clothes[i] >> 1) & 0x3DEF);
++            o[3] = dark;
++        }
++        if (p->yellow) { colours[32 + 28] = 31 | 30 << 5 | 14 << 10; colours[32 + 29] = 31 | 25 << 5 | 5 << 10; colours[32 + 30] = 24 | 11 << 5 | 4 << 10; }
++        if (scene == MAP)
++        {
++            const int set = R(p->tileset), id = R(p->mapId);
++            const Tiles& t = kTiles[set < 24 ? set : 1];
++            memcpy(colours, kColours[t.group], 64);
++            tiles = t.tile;
++            if (set == 0)
++                if (const uint16_t* r = Roof(id)) { colours[5] = r[0]; colours[6] = r[1]; }
++            for (int i = 0; i < 16; i++) slotPal[i] = 3;
++            for (int i = 0; i < 16; i++)
++            {
++                const uint8_t pic = R(p->sprites + i * 16), slot = R(p->sprites + 0x100 + i * 16 + 0x0E);
++                if (pic && slot >= 1 && slot <= 15) slotPal[slot - 1] = pic < 90 ? p->sprite[pic] : 3;
++            }
++            slotPal[0] = R(p->riding) == 2 ? 1 : 0; // (the player; on the water, what carries them)
++        }
++        else ReadScreen();
++        const uint8_t bgp = io[GB_REG_BGP], obp0 = io[GB_REG_OBP0], obp1 = io[GB_REG_OBP1];
++        for (int i = 0; i < 64; i++)
++        {
++            const int pal = i >> 2, c = (i & 3) * 2;
++            shades[i] = (uint8_t)(((pal < 8 ? bgp : pal < 14 ? obp0 : obp1) >> c) & 3);
++        }
++        memcpy(outColours, colours, sizeof colours);
++        memcpy(outShades, shades, sizeof shades);
++        return true;
++    }
++    // A battle or another screen of Red and Blue: the palettes the Super Game Boy version gives each part.
++    void ReadScreen()
++    {
++        enum { MEW = 0x10, GREENBAR = 0x1F };
++        uint8_t map[H / 8][W / 8];
++        for (int y = 0; y < 18; y++)
++            for (int x = 0; x < 20; x++) map[y][x] = R(p->tileMap + y * 20 + x);
++        for (int i = 0; i < 8; i++) Super(i, MEW);
++        for (int i = 0; i < 3; i++) Super(4 + i, GREENBAR + i);
++        // HP bars: the left end (62), then six tiles from empty (63) to full (6B).
++        for (int y = 0; y < 18; y++)
++        {
++            bar[y] = 0;
++            for (int x = 0; x + 7 <= 20; x++)
++            {
++                if (map[y][x] != 0x62) continue;
++                int fill = 0, n = 0;
++                for (; n < 6 && map[y][x + 1 + n] >= 0x63 && map[y][x + 1 + n] <= 0x6B; n++) fill += map[y][x + 1 + n] - 0x63;
++                if (n == 6) bar[y] = (int8_t)(fill >= 27 ? 4 : fill >= 10 ? 5 : 6);
++            }
++        }
++        picX = -1;
++        if (scene == BATTLE)
++        {
++            Mon(2, Dex(R(p->own)));
++            Mon(3, Dex(R(p->enemy)));
++            for (int i = 0; i < 4; i++) // (moves' pictures: over the enemy, its colours; over yours, yours)
++            {
++                colours[32 + i] = colours[56 + i] = colours[8 + i];
++                colours[36 + i] = colours[60 + i] = colours[12 + i];
++            }
++            return;
++        }
++        // A Pokemon's picture: seven columns of tiles 0-30 (or the mirrored one), numbered down.
++        for (int y = 0; y + 7 <= 18 && picX < 0; y++)
++            for (int x = 0; x + 7 <= 20 && picX < 0; x++)
++            {
++                const uint8_t a = map[y][x], step = (uint8_t)(map[y][x + 1] - a);
++                if (step != 7 && step != 0xF9) continue;
++                bool ok = true;
++                for (int i = 0; i < 49 && ok; i++) ok = map[y + i % 7][x + i / 7] == (uint8_t)(a + i % 7 + (i / 7) * step);
++                if (ok) { picX = x; picY = y; }
++            }
++        if (picX >= 0) Mon(3, R(p->monIndex));
++    }
++    int PaintTile(int x, int y, int tile) const
++    {
++        if (scene == MAP) return tile >= 0x60 ? 7 : tiles[tile] - '0';
++        const int tx = x >> 3, ty = y >> 3;
++        if (tx < 0 || tx > 19 || ty < 0 || ty > 17) return 0;
++        if (bar[ty] && tile >= 0x62 && tile <= 0x6D) return bar[ty];
++        if (scene == BATTLE)
++        {
++            if (ty < 7 && tx >= 11) return 3;
++            if (ty >= 5 && ty < 12 && tx < 9 && !(ty < 7 && tile >= 0x60 && tile < 0x80)) return ty >= 5 ? 2 : 0;
++            return 0;
++        }
++        return picX >= 0 && tx >= picX && tx < picX + 7 && ty >= picY && ty < picY + 7 ? 3 : 0;
++    }
++    int PaintObject(int x, int y, int tile, int attr) const
++    {
++        const bool second = attr & 0x10;
++        if (scene == MAP)
++        {
++            if (second) return 6;
++            const int t = tile & 0x7F;
++            return tile >= 0xF8 ? 5 : slotPal[t < 0x78 ? t / 12 : std::min(15, 10 + (t - 0x78) / 4)];
++        }
++        if (scene == BATTLE)
++        {
++            const bool enemy = x >= 88 && y < 64;
++            return (second ? 6 : 0) + (enemy ? 1 : 0);
++        }
++        return second ? 6 : 0;
++    }
++
++    // ---- THE MAP, further than the game draws it -----------------------------------------------------
++    int camX = 0, camY = 0; // (the screen's first pixel, in the map's: 0, 0 its top left corner)
++    void ReadCamera()
++    {
++        const uint8_t* io = gb->memory.io;
++        const int scx = io[GB_REG_SCX], scy = io[GB_REG_SCY];
++        uint16_t anchor, at, blocks;
++        int half, halfY, stride;
++        if (wide->g1)
++        {
++            const GbWide::Gen1Place& g = *wide->g1;
++            anchor = R16(g.vramPtr); at = R16(g.viewPtr); blocks = g.overworldMap;
++            half = R(g.xBlock); halfY = R(g.yBlock); stride = R(g.mapWidth) + 6;
++        }
++        else
++        {
++            const GbWide::Gen2Place& g = *wide->g2;
++            anchor = R16(g.bgAnchor); at = R16(g.mapAnchor); blocks = g.mapBlocks;
++            half = R(g.metaX); halfY = R(g.metaY); stride = R(g.mapWidth) + 6;
++        }
++        int v = (scx - 8 * (anchor & 31)) & 255, w = (scy - 8 * ((anchor >> 5) & 31)) & 255;
++        if (v >= 200) v -= 256;
++        if (w >= 200) w -= 256;
++        const int off = at - blocks;
++        camX = (off % stride - 3) * 32 + half * 16 + v;
++        camY = (off / stride - 3) * 32 + halfY * 16 + w;
++        mapW = stride - 6;
++        mapH = R(p->mapHeight);
++        mapKey = p->gen == 2 ? R(p->mapGroup) << 8 | R(p->mapId) : R(p->mapId);
++        links = R(p->connections);
++    }
++    int mapW = 0, mapH = 0, mapKey = 0, links = 0;
++
++    struct Neighbour { int w = 0, h = 0; std::vector<uint8_t> blocks; };
++    std::map<int, Neighbour> neighbours;
++    // The map joined to this one on a side (0 north, 1 south, 2 west, 3 east), read from the cartridge.
++    const Neighbour* Joined(int side, int& shift)
++    {
++        if (!(links & (8 >> side))) return nullptr;
++        int key;
++        if (p->gen == 1)
++        {
++            const int c = p->north + side * 11;
++            key = R(c);
++            shift = (int8_t)R(c + (side < 2 ? 8 : 7)) / 2;
++        }
++        else
++        {
++            const int c = p->north + side * 12;
++            key = R(c) << 8 | R(c + 1);
++            shift = (int8_t)R(c + (side < 2 ? 9 : 8)) / 2;
++        }
++        auto it = neighbours.find(key);
++        if (it == neighbours.end())
++        {
++            Neighbour n;
++            int bank, from;
++            if (p->gen == 1)
++            {
++                bank = Cart(p->mapBanks.bank, p->mapBanks.at + key);
++                const int head = Cart16(p->mapPointers.bank, p->mapPointers.at + key * 2);
++                n.h = Cart(bank, head + 1); n.w = Cart(bank, head + 2); from = Cart16(bank, head + 3);
++            }
++            else
++            {
++                // MapGroupPointers -> the group's maps (nine bytes: attributes' bank, tileset, kind, attributes...)
++                const int b = p->mapPointers.bank, group = Cart16(b, p->mapPointers.at + ((key >> 8) - 1) * 2), map = group + ((key & 255) - 1) * 9;
++                const int ab = Cart(b, map), at = Cart16(b, map + 3); // (border, height, width, blocks' bank and address)
++                n.h = Cart(ab, at + 1); n.w = Cart(ab, at + 2); bank = Cart(ab, at + 3); from = Cart16(ab, at + 4);
++            }
++            if (n.w > 0 && n.h > 0 && n.w <= 90 && n.h <= 90 && n.w * n.h <= 4000)
++            {
++                n.blocks.resize((size_t)n.w * n.h);
++                for (size_t i = 0; i < n.blocks.size(); i++) n.blocks[i] = Cart(bank, from + (int)i);
++            }
++            else n.w = n.h = 0;
++            it = neighbours.emplace(key, std::move(n)).first;
++        }
++        return it->second.w ? &it->second : nullptr;
++    }
++    uint8_t Block(int bx, int by)
++    {
++        // (The game's own copy, with what changed in it, for the map and the three blocks round it.)
++        const int stride = mapW + 6, ram = wide->g1 ? wide->g1->overworldMap : wide->g2->mapBlocks;
++        uint8_t v = 0;
++        bool have = false;
++        if (bx >= -3 && by >= -3 && bx < mapW + 3 && by < mapH + 3) { v = R(ram + (by + 3) * stride + bx + 3); have = true; }
++        for (int side = 0; side < 4 && !have; side++)
++        {
++            if (side == 0 ? by >= 0 : side == 1 ? by < mapH : side == 2 ? bx >= 0 : bx < mapW) continue;
++            int shift = 0;
++            const Neighbour* n = Joined(side, shift);
++            if (!n) continue;
++            const int nx = side < 2 ? bx + shift : side == 2 ? n->w + bx : bx - mapW, ny = side >= 2 ? by + shift : side == 0 ? n->h + by : by - mapH;
++            if (nx < 0 || ny < 0 || nx >= n->w || ny >= n->h) continue;
++            v = n->blocks[(size_t)ny * n->w + nx];
++            have = true;
++        }
++        if (!have || (!v && p->gen == 2)) v = R(p->border);
++        return v;
++    }
++    void TileOf(uint8_t block, int tx, int ty, uint8_t& tile, uint8_t& attr) const
++    {
++        if (wide->g1)
++        {
++            tile = Cart(tileBank, blocksAt + block * 16 + ty * 4 + tx);
++            attr = p->yellow ? wide->attrOf[tile] & 7 : 0;
++            return;
++        }
++        const GbWide::Gen2Place& g = *wide->g2;
++        tile = Cart(tileBank, (uint16_t)(blocksAt + (uint16_t)(((block * 2) & 0xFF) * 8 + ty * 4 + tx)));
++        const uint8_t pal = Cart(g.palsBank, palsAt + (tile >> 1));
++        attr = (tile & 1) ? pal >> 4 : pal & 0xF;
++        if (g.crystal) tile &= 0x7F;
++        else if (attr & 8) attr = Cart(g.groupPalsBank, g.groupPals + R(g.mapGroup) - 1);
++    }
++    int tileBank = 0, blocksAt = 0, palsAt = 0;
++
++    // The colours to draw with: ours (FULL COLOUR) or the game's own now.
++    uint32_t bgNow[32], objNow[32];
++    bool ours = false;
++    void ReadColours()
++    {
++        ours = opt.colour && p->gen == 1;
++        for (int i = 0; i < 32; i++)
++        {
++            if (ours)
++            {
++                bgNow[i] = Rgb(colours[(i & ~3) + shades[i]]);
++                objNow[i] = Rgb(colours[32 + (i & ~3) + shades[32 + i]]);
++            }
++            else
++            {
++                bgNow[i] = Rgb(gb->video.palette[i]);
++                objNow[i] = Rgb(gb->video.palette[32 + i]);
++            }
++        }
++    }
++    const uint8_t* TileData(uint8_t tile, bool bank) const
++    {
++        const uint8_t* d = gb->video.vram + (bank ? 0x2000 : 0);
++        return (gb->memory.io[GB_REG_LCDC] & 0x10) ? d + tile * 16 : d + 0x1000 + (int8_t)tile * 16;
++    }
++    void DrawTile(const Canvas& c, int x, int y, const uint8_t* d, const uint32_t* pal, bool flip, bool upside, bool clear) const
++    {
++        for (int r = 0; r < 8; r++)
++        {
++            const int k = upside ? 7 - r : r;
++            const uint8_t lo = d[k * 2], hi = d[k * 2 + 1];
++            for (int i = 0; i < 8; i++)
++            {
++                const int bit = flip ? i : 7 - i, v = ((hi >> bit) & 1) << 1 | ((lo >> bit) & 1);
++                if (clear && !v) continue;
++                if (uint32_t* o = c.At(x + i, y + r)) *o = pal[v];
++            }
++        }
++    }
++    static int Down(int v, int d) { return v >= 0 ? v / d : -((-v + d - 1) / d); }
++
++    void DrawFar(const Canvas& c, const Canvas& middle)
++    {
++        ReadColours();
++        if (wide->g1) { tileBank = R(wide->g1->tilesetBank); blocksAt = R16(wide->g1->blocksPtr); }
++        else { tileBank = R(wide->g2->blocksBank); blocksAt = R16(wide->g2->blocksAddr); palsAt = R16(wide->g2->tilesetPals); }
++        const int left = camX + c.x0, top = camY + c.y0;
++        for (int ty = Down(top, 8); ty * 8 < top + c.h; ty++)
++        {
++            const int sy = ty * 8 - camY;
++            int lastBx = 1 << 20;
++            uint8_t block = 0;
++            for (int tx = Down(left, 8); tx * 8 < left + c.w; tx++)
++            {
++                const int sx = tx * 8 - camX;
++                if (sx >= middle.x0 && sx + 8 <= middle.x0 + middle.w && sy >= middle.y0 && sy + 8 <= middle.y0 + middle.h) continue;
++                const int bx = Down(tx, 4), by = Down(ty, 4);
++                if (bx != lastBx) { block = Block(bx, by); lastBx = bx; }
++                uint8_t tile, attr;
++                TileOf(block, tx - bx * 4, ty - by * 4, tile, attr);
++                const int pal = ours ? (tile < 0x60 ? tiles[tile] - '0' : 0) : attr & 7;
++                DrawTile(c, sx, sy, TileData(tile, attr & 8), bgNow + pal * 4, attr & 0x20, attr & 0x40, false);
++            }
++        }
++        DrawPeople(c);
++        DrawCut(c);
++        for (int y = 0; y < middle.h; y++)
++            memcpy(c.At(middle.x0, y), middle.px + (size_t)y * middle.stride, (size_t)middle.w * 4);
++    }
++    // The people the game isn't drawing (outside its screen), standing where they are.
++    void DrawPeople(const Canvas& c) const
++    {
++        if (p->gen == 1)
++        {
++            for (int i = 1; i < 16; i++)
++            {
++                const int a = p->sprites + i * 16, b = a + 0x100;
++                const uint8_t pic = R(a), slot = R(b + 0x0E);
++                if (!pic || R(a + 2) != 0xFF || !slot || Hidden(i)) continue;
++                const int x = (R(b + 5) - 4) * 16 - camX, y = (R(b + 4) - 4) * 16 - camY - 4;
++                const int face = R(a + 9), first = slot <= 10 ? (slot - 1) * 12 : 0x78 + (slot - 11) * 4;
++                const int part = slot > 10 ? 0 : face == 4 ? 4 : face == 8 || face == 12 ? 8 : 0;
++                DrawPerson(c, x, y, first + part, false, face == 12 && slot <= 10, ours ? objNow + slotPal[slot - 1] * 4 : objNow);
++            }
++            return;
++        }
++        for (int i = 1; i < 16; i++)
++        {
++            const int m = p->mapObjects + i * 16;
++            uint8_t sprite = R(m + 1);
++            if (!sprite || R(m) != 0xFF || R(p->objectMasks + i) == 0xFF) continue;
++            if (sprite >= 0xF0) sprite = R(p->variableSprites + sprite - 0xF0);
++            int tile = -1;
++            for (int k = 0; k < 32 && tile < 0; k++)
++                if (R(p->usedSprites + k * 2) == sprite) tile = R(p->usedSprites + k * 2 + 1);
++            if (tile < 0 || sprite > 0x66) continue;
++            const uint8_t move = R(m + 4), colour = R(m + 8) >> 4;
++            const uint8_t kind = Cart(p->spriteTable.bank, p->spriteTable.at + (sprite - 1) * 6 + 4);
++            const int pal = colour ? colour & 7 : Cart(p->spriteTable.bank, p->spriteTable.at + (sprite - 1) * 6 + 5) & 7;
++            const int part = kind == 3 ? 0 : move == 7 ? 4 : move == 8 || move == 9 ? 8 : 0; // (3: a still thing, one picture)
++            DrawPerson(c, (R(m + 3) - 4) * 16 - camX, (R(m + 2) - 4) * 16 - camY - 4, (tile & 0x7F) + part, tile & 0x80, move == 9 && kind != 3, objNow + pal * 4);
++        }
++    }
++    // The rest of those the game is drawing across its top or bottom edge.
++    void DrawCut(const Canvas& c) const
++    {
++        const struct GBObj* o = gb->video.oam.obj;
++        const bool colour = gb->model >= GB_MODEL_CGB;
++        for (int k = 0; k < 40; k++)
++        {
++            const int y = o[k].y - 16;
++            if ((o[k].y == 0 && (k > 37 || o[k + 2].y != 8)) || (y >= 0 && y <= H - 8)) continue;
++            if (y >= H && (k < 2 || o[k - 2].y + 8 != o[k].y)) continue; // (put away there, not standing there)
++            int x = o[k].x - 8;
++            if (x >= 212) x -= 256;
++            const int pal = ours ? PaintObject(x, y, o[k].tile, o[k].attr) : colour ? o[k].attr & 7 : (o[k].attr >> 4) & 1;
++            DrawTile(c, x, y, gb->video.vram + (colour && (o[k].attr & 8) ? 0x2000 : 0) + o[k].tile * 16, objNow + pal * 4, o[k].attr & 0x20, o[k].attr & 0x40, true);
++        }
++    }
++    bool Hidden(int i) const
++    {
++        for (int k = 0; k < 17; k++)
++        {
++            const uint8_t who = R(p->hiddenList + k * 2);
++            if (who == 0xFF) return false;
++            if (who == i) { const uint8_t n = R(p->hiddenList + k * 2 + 1); return R(p->hiddenFlags + (n >> 3)) >> (n & 7) & 1; }
++        }
++        return false;
++    }
++    void DrawPerson(const Canvas& c, int x, int y, int tile, bool bank, bool flip, const uint32_t* pal) const
++    {
++        if (x <= c.x0 - 16 || y <= c.y0 - 16 || x >= c.x0 + c.w || y >= c.y0 + c.h) return;
++        const uint8_t* d = gb->video.vram + (bank ? 0x2000 : 0);
++        for (int i = 0; i < 4; i++) DrawTile(c, x + ((i & 1) ^ (flip ? 1 : 0)) * 8, y + (i >> 1) * 8, d + (tile + i) * 16, pal, flip, false, true);
++    }
++
++    // ---- What is written over the map (a text box, a menu) ---------------------------------------------
++    bool text[H / 8][W / 8] = {}, anyText = false;
++    void ReadText()
++    {
++        anyText = false;
++        const uint8_t* io = gb->memory.io;
++        const bool window = (io[GB_REG_LCDC] & 0x20) && io[GB_REG_WY] < H && io[GB_REG_WX] < W + 7;
++        const int scx = io[GB_REG_SCX], scy = io[GB_REG_SCY], map = (io[GB_REG_LCDC] & 0x08) ? 0x1C00 : 0x1800;
++        for (int y = 0; y < 18; y++)
++            for (int x = 0; x < 20; x++)
++            {
++                // (Gen 2: a menu is in the background itself, in the palette kept for text.)
++                if (p->gen == 1) text[y][x] = window && R(p->tileMap + y * 20 + x) >= 0x60;
++                else
++                    text[y][x] = (window && y * 8 + 7 >= io[GB_REG_WY] && x * 8 + 7 >= io[GB_REG_WX] - 7)
++                        || (gb->video.vram[0x2000 + map + (((scy + 4 + y * 8) >> 3) & 31) * 32 + (((scx + 4 + x * 8) >> 3) & 31)] & 7) == 7;
++                anyText |= text[y][x];
++            }
++    }
++    bool Text(int x, int y) const { return anyText && x >= 0 && y >= 0 && x < W && y < H && text[y >> 3][x >> 3]; }
++
++    // ---- FOLLOWING POKEMON -----------------------------------------------------------------------------
++    struct Point { int x, y; };
++    std::deque<Point> trail; // (where the player has been, newest first, in the map's pixels)
++    int spriteDex = -1;
++    uint32_t sprite[6][32 * 32];
++    int trailMap = -1, trailLinks[4] = { -1, -1, -1, -1 };
++    void Walk(bool map)
++    {
++        if (!map) { away++; return; }
++        const Point now{ camX + 64, camY + 60 };
++        if (!trail.empty())
++        {
++            const int dx = now.x - trail[0].x, dy = now.y - trail[0].y;
++            if (mapKey != trailMap || std::abs(dx) + std::abs(dy) > 24)
++            {
++                // Onto the map next door: the same steps, in its own pixels. Anywhere else (a door, a fly): afresh.
++                bool next = false;
++                for (int k : trailLinks) next |= k == mapKey;
++                if (next && away < 3) for (Point& q : trail) { q.x += dx; q.y += dy; }
++                else trail.clear();
++            }
++        }
++        away = 0;
++        trailMap = mapKey;
++        for (int s = 0; s < 4; s++)
++            trailLinks[s] = !(links & (8 >> s)) ? -1 : p->gen == 1 ? R(p->north + s * 11) : R(p->north + s * 12) << 8 | R(p->north + s * 12 + 1);
++        if (trail.empty() || trail[0].x != now.x || trail[0].y != now.y) trail.push_front(now);
++        if (trail.size() > 80) trail.pop_back();
++    }
++    int away = 0;
++    void DrawFollower(const Canvas& c)
++    {
++        const uint8_t ride = R(p->riding);
++        if (p->gen == 1 ? ride == 2 : ride == 4 || ride == 8) return; // (on the water)
++        // One tile behind, along the way the player came.
++        int left = 16;
++        size_t i = 0;
++        Point at{}, from{};
++        for (; i + 1 < trail.size(); i++)
++        {
++            from = trail[i]; at = trail[i + 1];
++            const int d = std::abs(at.x - from.x) + std::abs(at.y - from.y);
++            if (d >= left)
++            {
++                at.x = from.x + (at.x - from.x) * left / d;
++                at.y = from.y + (at.y - from.y) * left / d;
++                left = 0;
++                break;
++            }
++            left -= d;
++        }
++        if (left > 0) return; // (just arrived: not out yet)
++        const int fx = trail[i].x - trail[i + 1].x, fy = trail[i].y - trail[i + 1].y;
++        const int pose = std::abs(fx) > std::abs(fy) ? 2 : fy < 0 ? 1 : 0;
++        const bool flip = pose == 2 && fx > 0;
++        const uint32_t* s = sprite[pose * 2 + ((tick >> 4) & 1)];
++        const int x0 = at.x - camX - 8, y0 = at.y - camY - 16, base = at.y - camY + 16;
++        // In front of it: whoever stands lower, or level with it.
++        std::vector<uint8_t> front(32 * 32, 0);
++        const struct GBObj* o = gb->video.oam.obj;
++        const bool colour = gb->model >= GB_MODEL_CGB;
++        for (int k = 0; k < 40; k++)
++        {
++            int ox = o[k].x - 8;
++            const int oy = o[k].y - 16;
++            if (o[k].y == 0 || o[k].y >= 160) continue;
++            if (ox >= 212) ox -= 256;
++            if (ox <= x0 - 8 || ox >= x0 + 32 || oy <= y0 - 8 || oy >= y0 + 32) continue;
++            bool top = false;
++            for (int j = 0; j < 40 && !top; j++) top = o[j].x == o[k].x && o[j].y == o[k].y + 8;
++            if (oy + (top ? 16 : 8) < base) continue;
++            const uint8_t* d = gb->video.vram + (colour && (o[k].attr & 8) ? 0x2000 : 0) + o[k].tile * 16;
++            for (int y = 0; y < 8; y++)
++                for (int x = 0; x < 8; x++)
++                {
++                    const int px = ox + x - x0, py = oy + y - y0, r = (o[k].attr & 0x40) ? 7 - y : y, bit = (o[k].attr & 0x20) ? x : 7 - x;
++                    if (px < 0 || py < 0 || px > 31 || py > 31) continue;
++                    if (((d[r * 2] | d[r * 2 + 1]) >> bit) & 1) front[py * 32 + px] = 1;
++                }
++        }
++        for (int y = 0; y < 32; y++)
++            for (int x = 0; x < 32; x++)
++            {
++                const uint32_t v = s[y * 32 + (flip ? 31 - x : x)];
++                if (!v || front[y * 32 + x] || Text(x0 + x, y0 + y)) continue;
++                if (uint32_t* q = c.At(x0 + x, y0 + y)) *q = v;
++            }
++    }
++
++    // ---- DAY AND NIGHT, over the map ---------------------------------------------------------------------
++    int tint[3] = { 256, 256, 256 };
++    void Night(const Canvas& c, const int want[3])
++    {
++        const int set = R(p->tileset);
++        const bool outside = set == 0 || set == 3 || set == 23;
++        for (int i = 0; i < 3; i++) tint[i] = outside ? want[i] : 256;
++        if (tint[0] == 256 && tint[1] == 256 && tint[2] == 256) return;
++        for (int y = 0; y < c.h; y++)
++        {
++            uint32_t* o = c.px + (size_t)y * c.stride;
++            for (int x = 0; x < c.w; x++)
++            {
++                if (Text(x + c.x0, y + c.y0)) continue;
++                const uint32_t v = o[x];
++                o[x] = 0xFF000000u | std::min(255u, (v & 255) * tint[0] >> 8) | std::min(255u, ((v >> 8) & 255) * tint[1] >> 8) << 8
++                    | std::min(255u, ((v >> 16) & 255) * tint[2] >> 8) << 16;
++            }
++        }
++    }
++
++    // ---- THE SIDES of a screen with no map: its own picture behind, large, soft and darker ----------------
++    static constexpr int SW = 20, SH = 18;
++    float soft[SH][SW][3] = {};
++    bool sidesFresh = true;
++    void FillSides(uint32_t* video, int stride, int extra)
++    {
++        float now[SH][SW][3], tmp[SH][SW][3];
++        for (int y = 0; y < SH; y++)
++            for (int x = 0; x < SW; x++)
++            {
++                unsigned sum[3] = {};
++                for (int j = 0; j < 8; j += 2)
++                    for (int i = 0; i < 8; i += 2)
++                    {
++                        const uint32_t v = video[(size_t)(y * 8 + j) * stride + extra + x * 8 + i];
++                        sum[0] += v & 255; sum[1] += (v >> 8) & 255; sum[2] += (v >> 16) & 255;
++                    }
++                for (int k = 0; k < 3; k++) now[y][x][k] = sum[k] / 16.0f;
++            }
++        for (int pass = 0; pass < 2; pass++)
++        {
++            auto at = [&](int y, int x, int k) { return now[std::max(0, std::min(SH - 1, y))][std::max(0, std::min(SW - 1, x))][k]; };
++            for (int y = 0; y < SH; y++)
++                for (int x = 0; x < SW; x++)
++                    for (int k = 0; k < 3; k++)
++                    {
++                        float s = 0;
++                        for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) s += at(y + j, x + i, k);
++                        tmp[y][x][k] = s / 9;
++                    }
++            memcpy(now, tmp, sizeof now);
++        }
++        const float mix = sidesFresh ? 1.0f : 0.12f; // (eased: a flash in the battle doesn't flash the sides)
++        sidesFresh = false;
++        for (int y = 0; y < SH; y++)
++            for (int x = 0; x < SW; x++)
++                for (int k = 0; k < 3; k++) soft[y][x][k] += (now[y][x][k] - soft[y][x][k]) * mix;
++        const int w = W + 2 * extra;
++        const float grow = (float)w / W;
++        for (int y = 0; y < H; y++)
++        {
++            const float v = std::max(0.0f, std::min(SH - 1.001f, ((y - H / 2) / grow + H / 2) / 8 - 0.5f));
++            for (int i = 0; i < extra * 2; i++)
++            {
++                const int x = i < extra ? i : i + W;
++                const float u = std::max(0.0f, std::min(SW - 1.001f, x / grow / 8 - 0.5f));
++                const int a = (int)u, b = (int)v;
++                const float du = u - a, dv = v - b;
++                // (Darker next to the picture, so its edge is clear.)
++                const int edge = x < extra ? extra - 1 - x : x - extra - W;
++                const float light = 0.62f * std::min(1.0f, 0.55f + edge / 14.0f);
++                uint32_t o = 0xFF000000u;
++                for (int k = 0; k < 3; k++)
++                {
++                    const float c = (soft[b][a][k] * (1 - du) + soft[b][a + 1][k] * du) * (1 - dv) + (soft[b + 1][a][k] * (1 - du) + soft[b + 1][a + 1][k] * du) * dv;
++                    o |= (uint32_t)std::max(0.0f, std::min(255.0f, c * light)) << (8 * k);
++                }
++                video[(size_t)y * stride + x] = o;
++            }
++        }
++    }
++};
++
++}
+diff --git a/gba/frontend/gb_look_tables.h b/gba/frontend/gb_look_tables.h
+new file mode 100644
+index 00000000..50c408ee
+--- /dev/null
++++ b/gba/frontend/gb_look_tables.h
+@@ -0,0 +1,50 @@
++#pragma once
++// Made by forks/ferramentas/gb-tabelas.py (launcher) from pret's symbol files and its own colours. Do not edit by hand.
++#include <cstdint>
++namespace GbLook {
++struct Rom { uint8_t bank; uint16_t at; };
++struct Place { const char* sha1; int gen; bool yellow; uint16_t tileMap, mapId, mapGroup, tileset, mapHeight, connections, north, border, battle, riding, partySpecies, party, partyCount, monIndex, enemy, own, sprites, hiddenFlags, hiddenList, mapObjects, objectMasks, usedSprites, variableSprites; Rom mapBanks, mapPointers, palettes, monPalettes, dexOrder, spriteTable; uint8_t sprite[90]; };
++inline const Place kPlaces[] = {
++    { "ea9bcae617fdf159b045185467ae58b2e4a48b9a", 1, false, 0xC3A0, 0xD35E, 0x0000, 0xD367, 0xD368, 0xD370, 0xD371, 0xD3AD, 0xD057, 0xD700, 0xD164, 0xD16B, 0xD163, 0xD0B8, 0xCFD8, 0xCFD9, 0xC100, 0xD5A6, 0xD5CE, 0x0000, 0x0000, 0x0000, 0x0000, { 0x03, 0x423D }, { 0x00, 0x01AE }, { 0x1C, 0x6660 }, { 0x1C, 0x65C8 }, { 0x10, 0x5024 }, { 0x00, 0x0000 }, { 3, 0, 1, 3, 2, 7, 4, 0, 4, 3, 3, 3, 3, 4, 3, 4, 1, 4, 2, 1, 3, 2, 3, 7, 7, 7, 0, 4, 4, 4, 0, 3, 3, 0, 1, 2, 1, 3, 2, 3, 3, 4, 4, 0, 2, 3, 1, 2, 7, 1, 1, 4, 3, 1, 1, 1, 4, 7, 3, 0, 1, 5, 3, 3, 5, 5, 3, 1, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3 } }, // pokered
++    { "d7037c83e1ae5b39bde3c30787637ba1d4c48ce2", 1, false, 0xC3A0, 0xD35E, 0x0000, 0xD367, 0xD368, 0xD370, 0xD371, 0xD3AD, 0xD057, 0xD700, 0xD164, 0xD16B, 0xD163, 0xD0B8, 0xCFD8, 0xCFD9, 0xC100, 0xD5A6, 0xD5CE, 0x0000, 0x0000, 0x0000, 0x0000, { 0x03, 0x423D }, { 0x00, 0x01AE }, { 0x1C, 0x6660 }, { 0x1C, 0x65C8 }, { 0x10, 0x5024 }, { 0x00, 0x0000 }, { 3, 0, 1, 3, 2, 7, 4, 0, 4, 3, 3, 3, 3, 4, 3, 4, 1, 4, 2, 1, 3, 2, 3, 7, 7, 7, 0, 4, 4, 4, 0, 3, 3, 0, 1, 2, 1, 3, 2, 3, 3, 4, 4, 0, 2, 3, 1, 2, 7, 1, 1, 4, 3, 1, 1, 1, 4, 7, 3, 0, 1, 5, 3, 3, 5, 5, 3, 1, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3 } }, // pokeblue
++    { "cc7d03262ebfaf2f06772c1a480c7d9d5f4a38e1", 1, true, 0xC3A0, 0xD35D, 0x0000, 0xD366, 0xD367, 0xD36F, 0xD370, 0xD3AC, 0xD056, 0xD6FF, 0xD163, 0xD16A, 0xD162, 0xD0B7, 0xCFD7, 0xCFD8, 0xC100, 0xD5A5, 0xD5CD, 0x0000, 0x0000, 0x0000, 0x0000, { 0x3F, 0x43E4 }, { 0x3F, 0x41F2 }, { 0x1C, 0x69B9 }, { 0x1C, 0x6921 }, { 0x10, 0x50B1 }, { 0x00, 0x0000 }, { 3, 0, 1, 3, 2, 1, 4, 0, 4, 3, 3, 3, 3, 4, 3, 4, 1, 4, 2, 1, 3, 2, 3, 1, 1, 1, 0, 4, 4, 4, 0, 0, 3, 0, 1, 2, 1, 3, 2, 3, 3, 4, 4, 0, 2, 3, 1, 2, 1, 1, 0, 4, 3, 1, 0, 1, 4, 1, 3, 0, 1, 7, 1, 3, 2, 2, 4, 4, 4, 1, 1, 5, 3, 3, 5, 5, 3, 1, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3 } }, // pokeyellow
++    { "d8b8a3600a465308c9953dfa04f0081c05bdcb94", 2, false, 0xC3A0, 0xDA01, 0xDA00, 0xD082, 0xD087, 0xD091, 0xD092, 0xD086, 0xD116, 0xD682, 0xDA23, 0xDA2A, 0xDA22, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0xD445, 0xD545, 0xD05D, 0xD555, { 0x00, 0x0000 }, { 0x25, 0x40ED }, { 0x00, 0x0000 }, { 0x00, 0x0000 }, { 0x00, 0x0000 }, { 0x05, 0x47DE }, { 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3 } }, // pokegold
++    { "49b163f7e57702bc939d642a18f591de55d92dae", 2, false, 0xC3A0, 0xDA01, 0xDA00, 0xD082, 0xD087, 0xD091, 0xD092, 0xD086, 0xD116, 0xD682, 0xDA23, 0xDA2A, 0xDA22, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0xD445, 0xD545, 0xD05D, 0xD555, { 0x00, 0x0000 }, { 0x25, 0x40ED }, { 0x00, 0x0000 }, { 0x00, 0x0000 }, { 0x00, 0x0000 }, { 0x05, 0x47DE }, { 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3 } }, // pokesilver
++    { "f4cd194bdee0d04ca4eac29e09b8e4e9d818c133", 2, false, 0xC4A0, 0xDCB6, 0xDCB5, 0xD199, 0xD19E, 0xD1A8, 0xD1A9, 0xD19D, 0xD22D, 0xD95D, 0xDCD8, 0xDCDF, 0xDCD7, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0xD71E, 0xD81E, 0xD154, 0xD82E, { 0x00, 0x0000 }, { 0x25, 0x4000 }, { 0x00, 0x0000 }, { 0x00, 0x0000 }, { 0x00, 0x0000 }, { 0x05, 0x4736 }, { 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3 } }, // pokecrystal
++    { "f2f52230b536214ef7c9924f483392993e226cfb", 2, false, 0xC4A0, 0xDCB6, 0xDCB5, 0xD199, 0xD19E, 0xD1A8, 0xD1A9, 0xD19D, 0xD22D, 0xD95D, 0xDCD8, 0xDCDF, 0xDCD7, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0xD71E, 0xD81E, 0xD154, 0xD82E, { 0x00, 0x0000 }, { 0x25, 0x4000 }, { 0x00, 0x0000 }, { 0x00, 0x0000 }, { 0x00, 0x0000 }, { 0x05, 0x4736 }, { 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3 } }, // pokecrystal11
++};
++// Red, Blue, Yellow: palette groups (8 palettes of 4 colours, RGB 555) and each tileset's group and tiles.
++inline const uint16_t kColours[4][32] = {
++    { 0x63DF, 0x46B6, 0x2D8D, 0x1063, 0x63DF, 0x2DFD, 0x18F5, 0x1063, 0x37D9, 0x232F, 0x1A27, 0x10C2, 0x7FD9, 0x7EAE, 0x7609, 0x3082, 0x37D9, 0x232F, 0x28FE, 0x10C2, 0x63DF, 0x2A58, 0x1571, 0x0865, 0x7FFD, 0x7F31, 0x6DE8, 0x1063, 0x7FFF, 0x56B5, 0x35AD, 0x0842 }, // out
++    { 0x73FF, 0x4ED7, 0x31AE, 0x0C63, 0x73FF, 0x361E, 0x1CF6, 0x0C63, 0x73FF, 0x272E, 0x1A07, 0x0CA2, 0x7FD9, 0x7EAE, 0x7609, 0x3082, 0x73FF, 0x275F, 0x1219, 0x0C63, 0x73FF, 0x2E79, 0x1971, 0x0864, 0x73FF, 0x7F31, 0x69C8, 0x1063, 0x7FFF, 0x56B5, 0x35AD, 0x0842 }, // indoor
++    { 0x575D, 0x2E15, 0x1D4E, 0x0843, 0x575D, 0x2DFD, 0x18F5, 0x0843, 0x575D, 0x26CE, 0x19C7, 0x0C82, 0x7F95, 0x7A6B, 0x69A7, 0x1043, 0x63FF, 0x275F, 0x1219, 0x0843, 0x575D, 0x2E15, 0x1D4E, 0x0843, 0x7FBD, 0x7EF1, 0x69A8, 0x1043, 0x7FFF, 0x56B5, 0x35AD, 0x0842 }, // cave
++    { 0x7F9E, 0x6A76, 0x496D, 0x1443, 0x7F9E, 0x5A1C, 0x38F2, 0x1443, 0x7F9E, 0x3B0E, 0x29E7, 0x1082, 0x7FD9, 0x7EAE, 0x7609, 0x3082, 0x7F9E, 0x3B5F, 0x2219, 0x1443, 0x7F9E, 0x4279, 0x2950, 0x1443, 0x7F9E, 0x7ED2, 0x6989, 0x1443, 0x7FFF, 0x56B5, 0x35AD, 0x0842 }, // torre
++};
++struct Tiles { uint8_t group; char tile[97]; };
++inline const Tiles kTiles[] = {
++    { 0, "055451111165505005653111110550500000511511002221205555551000522122116655550000002226505555000000" },
++    { 1, "501115662255550050111566225555005555665555555555555566555555555555552222000000000000000000000000" },
++    { 1, "601166666610666660116666660066662255556666666666225555066066066655555555556666115555555555666666" },
++    { 0, "000022221100105511003222110015552552222255555555055025515155555555552255555005500000225500220022" },
++    { 1, "501115662255550050111566225555005555665555555555555566555555555555552222000000000000000000000000" },
++    { 1, "055100555566115555003055556611555555666605552222555566665555115522006666555511552200555555556666" },
++    { 1, "101111111110111110111111110011112255551111666666225555011066066655555555556611115555555555111111" },
++    { 1, "055100555566115555003055556611555555666605552222555566665555115522006666555511552200555555556666" },
++    { 1, "501115662222555550111566222255555555025555222665555502515555566555552266000055005511226600005500" },
++    { 1, "501152255555552250115225555555225555655555550055555565550555005500000022055566000000002205556600" },
++    { 1, "501152255555552250115225555555225555655555550055555565550555005500000022055566000000002205556600" },
++    { 1, "005555555550000055555555555000000000000000000000000000000000000000000000000000000000000000000000" },
++    { 1, "501152255555552250115225555555225555655555550055555565550555005500000022055566000000002205556600" },
++    { 1, "056655511555505505553551155550550055555555555555005555555555555566555555110000006600555511000000" },
++    { 0, "003333330000033300333333000003333003333300000333300333330000033333333300000000003333330000000000" },
++    { 3, "000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000" },
++    { 1, "055555666665555552255566666555555225556666655555555555666665555555555555555555555555555555555555" },
++    { 2, "000000000000000000003000000000000000000000000000000000000000000000000000000000000000000000000000" },
++    { 1, "001166055566665500116605556666550066555566666666556655556666666666665055660000006666505566000000" },
++    { 1, "005555662255555500555566225555555555665555555555555566555555555555552222000000005555555500000000" },
++    { 1, "006666556655226666666655665522666666005566552222552255006655222255552255665566555555555566556600" },
++    { 1, "055555555555555555555555555555555555555555555555555555555555555555555555555555550000000000000000" },
++    { 1, "005552252666005500553225266600550055552555666652005555255566665200555555555555526655555555555555" },
++    { 0, "000000000000000000003000000000000000000000000000000000000000000000000000000000000000000000000000" },
++};
++}
+diff --git a/gba/frontend/gb_play.h b/gba/frontend/gb_play.h
+new file mode 100644
+index 00000000..ce359316
+--- /dev/null
++++ b/gba/frontend/gb_play.h
+@@ -0,0 +1,251 @@
++#pragma once
++// Gameplay options for the Game Boy games (launcher): INSTANT TEXT, REUSABLE TMS, RUN (hold B) and the
++// cheats. The options are a few bytes of the game's own code changed in the running copy of the ROM (never
++// the file), each only where the bytes are the ones expected; the cheats are written to the game's memory
++// every frame, once the trainer in it is the one in the save. Addresses: pret's pokered, pokeyellow,
++// pokegold and pokecrystal.
++#include <array>
++#include <cstdint>
++#include <cstdio>
++#include <cstring>
++#include <fstream>
++#include <set>
++#include <string>
++#include <vector>
++
++#include <mgba/core/core.h>
++#include <mgba/internal/gb/gb.h>
++
++namespace GbPlay
++{
++
++enum { KeyA = 1, KeyB = 2, KeyRight = 16, KeyLeft = 32, KeyUp = 64, KeyDown = 128 };
++
++struct Game
++{
++    const char* sha1;
++    int gen;
++    uint16_t letterDelay;                 // PrintLetterDelay (bank 0)
++    uint8_t tmBank; uint16_t tm;          // Gen 2: ConsumeTM; Gen 1: RemoveUsedItem
++    uint8_t runBank; uint16_t run;        // where a step's speed is decided
++    uint8_t joypad; uint16_t riding;      // the buttons held (FFxx); Gen 1: walking, bike or surf
++    int species, partySize, partyMoves, partyPp;
++    uint16_t name, money, badges, items, balls, fly, caught, seen, battle, battleHp, battlePp, battleMoves, party, noWild, walls,
++        tms, dvs, position, map;
++    uint16_t savedName;                   // in the save's second bank, from A000
++};
++
++inline const Game kGames[] = {
++#define RED(S) { S, 1, 0x38D3, 3, 0x6571, 0, 0x05CC, 0xB4, 0xD700, 151, 0x2c, 0x08, 0x1d, 0xd158, 0xd347, 0xd356, 0xd31d, 0, 0xd70b, 0xd2f7, 0xd30a, 0xd057, 0xd015, 0xd02d, 0xd01c, 0xd16b, 0xd13c, 0xcd38, 0, 0, 0xd361, 0xd368, 0xA598 }
++#define GOLD(S) { S, 2, 0x31E2, 0x0B, 0x4911, 0x04, 0x41AE, 0xAA, 0, 251, 0x30, 0x02, 0x17, 0xd1a3, 0xd573, 0xd57c, 0xd5b7, 0xd5fc, 0xd9ee, 0xdbe4, 0xdc04, 0xd116, 0xcb1c, 0xcb14, 0xcb0e, 0xda2a, 0xd179, 0xcea3, 0xd57e, 0xd0f5, 0xda02, 0xd087, 0xA00B }
++#define CRYSTAL(S) { S, 2, 0x313D, 0x0B, 0x4B0C, 0x20, 0x41AE, 0xA8, 0, 251, 0x30, 0x02, 0x17, 0xd47d, 0xd84e, 0xd857, 0xd892, 0xd8d7, 0xdca5, 0xde99, 0xdeb9, 0xd22d, 0xc63c, 0xc634, 0xc62e, 0xdcdf, 0xd452, 0xc2fa, 0xd859, 0xd20c, 0xdcb7, 0xd19e, 0xA00B }
++    RED("ea9bcae617fdf159b045185467ae58b2e4a48b9a"), RED("d7037c83e1ae5b39bde3c30787637ba1d4c48ce2"),
++    { "cc7d03262ebfaf2f06772c1a480c7d9d5f4a38e1", 1, 0x38C8, 3, 0x64A5, 0, 0x049D, 0xB4, 0xD6FF, 151, 0x2c, 0x08, 0x1d, 0xd157, 0xd346, 0xd355, 0xd31c, 0, 0xd70a, 0xd2f6, 0xd309,
++      0xd056, 0xd014, 0xd02c, 0xd01b, 0xd16a, 0xd13b, 0xcd38, 0, 0, 0xd360, 0xd367, 0xA598 },
++    GOLD("d8b8a3600a465308c9953dfa04f0081c05bdcb94"), GOLD("49b163f7e57702bc939d642a18f591de55d92dae"),
++    CRYSTAL("f4cd194bdee0d04ca4eac29e09b8e4e9d818c133"), CRYSTAL("f2f52230b536214ef7c9924f483392993e226cfb"),
++#undef RED
++#undef GOLD
++#undef CRYSTAL
++};
++
++class Engine
++{
++public:
++    // For the game whose cartridge has this SHA-1 (as sold); its options and cheats start off.
++    bool Attach(mCore* c, const std::string& sha1)
++    {
++        core = c;
++        g = nullptr;
++        on.clear();
++        pp.clear();
++        walking = false;
++        for (const Game& e : kGames)
++            if (sha1 == e.sha1) g = &e;
++        return g != nullptr;
++    }
++    void Detach() { g = nullptr; core = nullptr; }
++    bool Known() const { return g != nullptr; }
++
++    // A line of text appears whole: the wait after each letter returns at once.
++    bool InstantText()
++    {
++        if (!g || Rom(0, g->letterDelay) == 0xC9) return false;
++        return Put(0, g->letterDelay, { 0xC9 });
++    }
++
++    // A TM stays in the bag. Gen 2: the routine that takes it does nothing. Gen 1: the item's end
++    // ("ret c (an HM) / jp RemoveUsedItem") just returns.
++    bool ReusableTms()
++    {
++        if (!g) return false;
++        if (g->gen == 2) return Put(g->tmBank, g->tm, { 0xC9 });
++        int at = 0, found = 0;
++        for (int a = 0x4000; a < 0x7FFC; a++)
++            if (Is(g->tmBank, (uint16_t)a, { 0xD8, 0xC3, (uint8_t)(g->tm & 0xFF), (uint8_t)(g->tm >> 8) })) { at = a; found++; }
++        return found == 1 && Put(g->tmBank, (uint16_t)(at + 1), { 0xC9 });
++    }
++
++    // Steps at the bike's speed while B is held, on foot only (not surfing, nor walked by a script).
++    bool Run()
++    {
++        if (!g) return false;
++        const uint16_t stub = Room(g->runBank, 13);
++        if (!stub) return false;
++        const uint8_t lo = (uint8_t)stub, hi = (uint8_t)(stub >> 8);
++        if (g->gen == 2)
++        {
++            // walk: ld a, STEP_WALK / call .DoStep / scf / ret
++            const uint8_t dl = Rom(g->runBank, g->run + 3), dh = Rom(g->runBank, g->run + 4);
++            if (!Is(g->runBank, g->run, { 0x3E, 0x01, 0xCD, dl, dh, 0x37, 0xC9 })) return false;
++            return Put(g->runBank, stub, { 0xF0, g->joypad, 0xE6, 0x02, 0x3E, 0x02, 0x20, 0x02, 0x3E, 0x01, 0xC3, dl, dh })
++                && Put(g->runBank, g->run, { 0xCD, lo, hi, 0x00, 0x00 });
++        }
++        // Gen 1: "ld a, [riding] / dec a" then a jump if not the bike: Z for running too.
++        const uint8_t rl = (uint8_t)g->riding, rh = (uint8_t)(g->riding >> 8);
++        if (!Is(0, g->run, { 0xFA, rl, rh, 0x3D })) return false;
++        return Put(0, stub, { 0xFA, rl, rh, 0x3D, 0xC8, 0x3C, 0xC0, 0xF0, g->joypad, 0x2F, 0xE6, 0x02, 0xC9 })
++            && Put(0, g->run, { 0xCD, lo, hi, 0x00 });
++    }
++
++    // The cheats turned on for this game: one name a line.
++    int LoadCheats(const std::string& file)
++    {
++        on.clear();
++        std::ifstream in(file);
++        for (std::string l; std::getline(in, l);)
++        {
++            while (!l.empty() && (l.back() == '\r' || l.back() == ' ')) l.pop_back();
++            if (!l.empty()) on.insert(l);
++        }
++        return (int)on.size();
++    }
++
++    // After each frame. keys: the buttons held.
++    void Frame(uint32_t keys)
++    {
++        if (!g || on.empty() || !Matches()) return;
++        const bool gen1 = g->gen == 1;
++        const uint8_t b = R(g->battle);
++        const bool inBattle = b == 1 || b == 2; // (FF: a battle lost, in Gen 1)
++        if (On("money")) gen1 ? Fill(g->money, { 0x99, 0x99, 0x99 }) : Fill(g->money, { 0x0f, 0x42, 0x3f });
++        if (On("badges")) gen1 ? Fill(g->badges, { 0xff }) : Fill(g->badges, { 0xff, 0xff });
++        if (On("fly")) gen1 ? Fill(g->fly, { 0xff, 0x07 }) : Fill(g->fly, { 0xfc, 0xff, 0xff, 0x07 });
++        if (On("candies")) Stock(g->items, 20, gen1 ? 0x28 : 0x20);
++        if (On("balls")) Stock(gen1 ? g->items : g->balls, gen1 ? 20 : 12, 0x01);
++        if (On("tms") && g->tms)
++            for (int i = 0; i < 57; i++) W(g->tms + i, i < 50 ? 99 : 1);
++        if (On("dex"))
++            for (int i = 0; i * 8 < g->species; i++)
++            {
++                const uint8_t v = i == g->species >> 3 ? (uint8_t)((1 << (g->species & 7)) - 1) : 0xff;
++                W(g->caught + i, v);
++                W(g->seen + i, v);
++            }
++        if (On("noWild") && !inBattle) W(g->noWild, 5);
++        if (On("shiny") && g->dvs && b == 1) Fill(g->dvs, { 0xea, 0xaa });
++        if (On("eggs") && !gen1)
++            for (int i = 0; i < 6 && R(g->party - 7 + i) != 0xff; i++)
++                if (R(g->party - 7 + i) == 0xfd) W(g->party + i * g->partySize + 0x1b, 1); // (the steps left)
++        Walls(On("walls") && (keys & KeyB) && !inBattle && InsideMap(keys));
++        if (On("hp") && inBattle)
++        {
++            const uint16_t max = g->battleHp + (gen1 ? 0x0e : 2);
++            if (R(max) || R(max + 1)) { W(g->battleHp, R(max)); W(g->battleHp + 1, R(max + 1)); }
++        }
++        if (On("pp")) KeepPp(inBattle);
++    }
++
++private:
++    struct Pp { bool known = false; std::array<uint8_t, 4> moves{}, pp{}; };
++    mCore* core = nullptr;
++    const Game* g = nullptr;
++    std::set<std::string> on;
++    std::vector<Pp> pp;
++    bool walking = false;
++
++    bool On(const char* id) const { return on.count(id) != 0; }
++    static int Seg(int a) { return a >= 0xD000 && a < 0xE000 ? 1 : 0; }
++    uint8_t R(int a) const { return (uint8_t)core->rawRead8(core, (uint32_t)a, Seg(a)); }
++    void W(int a, uint8_t v) { if (R(a) != v) core->rawWrite8(core, (uint32_t)a, Seg(a), v); }
++    void Fill(int a, std::initializer_list<uint8_t> v) { for (uint8_t x : v) W(a++, x); }
++    uint8_t Rom(int bank, int a) const { return (uint8_t)core->rawRead8(core, (uint32_t)a, bank); }
++    bool Is(int bank, uint16_t a, std::initializer_list<uint8_t> v) const
++    {
++        for (uint8_t x : v) if (Rom(bank, a++) != x) return false;
++        return true;
++    }
++    bool Put(int bank, uint16_t a, std::initializer_list<uint8_t> v)
++    {
++        for (uint8_t x : v) core->rawWrite8(core, a++, bank, x);
++        return true;
++    }
++    // Room for n bytes in the unused end of a bank (all zero up to it).
++    uint16_t Room(int bank, int n) const
++    {
++        const int end = bank ? 0x8000 : 0x4000;
++        for (int i = 1; i <= n + 1; i++) if (Rom(bank, end - i)) return 0;
++        return (uint16_t)(end - n);
++    }
++
++    // Is the game in memory the one saved? The trainer's name in both. Until then (the title, a new
++    // game not saved yet) nothing is written.
++    bool Matches() const
++    {
++        const uint8_t first = R(g->name);
++        if (first < 0x80 || first == 0xff) return false;
++        // (Straight from the cartridge's RAM: the game keeps it closed but while saving.)
++        const struct GB* gb = (const struct GB*)core->board;
++        if (!gb->memory.sram || gb->sramSize < 0x4000) return false;
++        for (int i = 0; i < 11; i++)
++            if (R(g->name + i) != gb->memory.sram[0x2000 + (g->savedName & 0x1FFF) + i]) return false;
++        return true;
++    }
++    void Stock(uint16_t bag, int size, uint8_t item)
++    {
++        const int count = R(bag);
++        if (count > size) return;
++        for (int i = 0; i < count; i++)
++            if (R(bag + 1 + i * 2) == item) { W(bag + 2 + i * 2, 99); return; }
++        if (count == size) return;
++        W(bag + 3 + count * 2, 0xff);
++        W(bag + 2 + count * 2, 99);
++        W(bag + 1 + count * 2, item);
++        W(bag, (uint8_t)(count + 1));
++    }
++    // Near the edge walls count: leaving the map hangs the game.
++    bool InsideMap(uint32_t keys) const
++    {
++        const int y = R(g->position), x = R(g->position + 1), h = R(g->map) * 2, w = R(g->map + 1) * 2;
++        return !((keys & KeyUp) && y < 2) && !((keys & KeyLeft) && x < 2) && !((keys & KeyDown) && y >= h - 2) && !((keys & KeyRight) && x >= w - 2);
++    }
++    void Walls(bool now)
++    {
++        if (now)
++        {
++            if (g->gen == 1) W(g->walls, 1);
++            else for (int i = 0; i < 4; i++) W(g->walls + i, 0);
++        }
++        else if (walking && g->gen == 1) W(g->walls, 0);
++        walking = now;
++    }
++    // PP never falls while the moves are the same.
++    void KeepPp(bool inBattle)
++    {
++        pp.resize(7);
++        if (!inBattle) pp[6].known = false;
++        for (int i = 0; i < (inBattle ? 7 : 6); i++)
++        {
++            const int mon = g->party + i * g->partySize;
++            const int movesAt = i < 6 ? mon + g->partyMoves : g->battleMoves, ppAt = i < 6 ? mon + g->partyPp : g->battlePp;
++            Pp now{ true, {}, {} };
++            for (int k = 0; k < 4; k++) { now.moves[k] = R(movesAt + k); now.pp[k] = R(ppAt + k); }
++            if (pp[i].known && pp[i].moves == now.moves)
++                for (int k = 0; k < 4; k++)
++                    if (now.pp[k] < pp[i].pp[k]) W(ppAt + k, now.pp[k] = pp[i].pp[k]);
++            pp[i] = now;
++        }
++    }
++};
++
++}
+diff --git a/gba/frontend/gb_wide.h b/gba/frontend/gb_wide.h
+index 7ed6bab7..d3a3f0b3 100755
+--- a/gba/frontend/gb_wide.h
++++ b/gba/frontend/gb_wide.h
+@@ -121,6 +121,13 @@ struct Layer
+                     const uint16_t at = (uint16_t)(map + (((scy >> 3) + ty) & 31) * 32 + (((scx >> 3) + tx) & 31));
+                     attrOf[R(at, 0)] = R(at, 1);
+                 }
++        if (g1 && (lcdc & 0x20) && R(0xFF4A, -1) == 0)
++        {
++            // (The party, the Pokedex...: a window over the whole screen, the map still behind it.)
++            int text = 0;
++            for (int i = 0; i < 360; i++) text += R((uint16_t)(0xC3A0 + i), 0) >= 0x60;
++            if (text > 300) return false;
++        }
+         int same = 0, all = 0;
+         for (int y = 4; y < 96; y += 16)
+             for (int x = 4; x < 80; x += 16)
+@@ -134,16 +141,21 @@ struct Layer
+         return all >= 20 && same * 10 >= all * 9;
+     }
+ 
++    // Whether this frame shows the map, worked out once for it.
++    bool Look(int scx, int scy)
++    {
++        if (checkedFrame == (int)frame) return active;
++        checkedFrame = (int)frame;
++        active = (g1 || g2) && Check(scx, scy);
++        (active ? framesOn : framesOff)++;
++        return active;
++    }
++
+     // 1: the map's tile; -1: not the map (a battle, a menu): nothing either side.
+     int Tile(int x, int y, int scx, int scy, uint8_t& tile, uint8_t& attr)
+     {
+         if (!g2 && !g1) return 0;
+-        if (y == 0 && x < 0 && checkedFrame != (int)frame)
+-        {
+-            checkedFrame = (int)frame;
+-            active = Check(scx, scy);
+-            (active ? framesOn : framesOff)++;
+-        }
++        if (y == 0 && x < 0) Look(scx, scy);
+         if (!active) return -1;
+         return Map(x, y, scx, scy, tile, attr) ? 1 : -1;
+     }
+diff --git a/gba/frontend/main.cpp b/gba/frontend/main.cpp
+index 488b4232..d1a996ae 100755
+--- a/gba/frontend/main.cpp
++++ b/gba/frontend/main.cpp
+@@ -99,7 +99,9 @@ extern "C" int pk_wide_take_fail;   // pk_wide.c, test log only
+ #include "gameplay.h"
+ #include "ff_music_gba.h"
+ #include "follower_hgss.h"
+-#include "gb_wide.h" // (Game Boy widescreen: the map either side, from the game)
++#include "gb_wide.h"
++#include "gb_play.h"
++#include "gb_look.h" // (Game Boy widescreen: the map either side, from the game)
+ #include "fly_gba.h"
+ #include "flight_records.h"
+ #include "sinnoh_names.h"
+@@ -233,6 +235,10 @@ const std::vector<Setting>& SettingsList()
+           "RUBY, SAPPHIRE, EMERALD, FIRERED AND LEAFGREEN IN EVERY LANGUAGE, AND HACKS THAT KEPT THEIR TEXT CODE." },
+         { "reusable_tms", "REUSABLE TMS", onOff, "0",
+           "ON: EVERY TM STAYS IN THE BAG AFTER TEACHING ITS MOVE, AS AN HM DOES. NOTHING ELSE CHANGES." },
++        { "full_colour", "FULL COLOUR", onOff, "0", "GAME BOY GAMES: RED, BLUE AND YELLOW IN FULL COLOUR." },
++        { "fill_sides", "FILL THE SIDES", onOff, "1", "GAME BOY GAMES. ON: BATTLES AND MENUS HAVE THEIR OWN PICTURE, BLURRED, AT THE SIDES." },
++        { "gb_zoom", "CAMERA", { { "1", "NORMAL" }, { "1.5", "FURTHER" }, { "2", "FURTHEST" } }, "1", "GAME BOY GAMES: HOW MUCH OF THE MAP IS SHOWN." },
++        { "run_b", "RUN WITH B", onOff, "0", "GAME BOY GAMES. ON: HOLD B TO WALK AT THE BIKE'S SPEED." },
+         { "run_indoors", "RUN INDOORS", onOff, "0",
+           "ON: THE RUNNING SHOES WORK ON EVERY MAP, INDOORS TOO. EMERALD, FIRERED AND LEAFGREEN (RUBY AND SAPPHIRE DECIDE IT ANOTHER WAY)." },
+         { "wild_encounters", "WILD ENCOUNTERS",
+@@ -902,6 +908,8 @@ struct App
+     int zoomAsk = 0;
+     bool sceneFresh = false;
+     int wideExtra = -1;
++    GbPlay::Engine gbPlay; // (a Game Boy game's gameplay options and cheats)
++    GbLook::Layer gbLook;  // (and how it looks)
+     GbWide::Layer gbWide; // (a Game Boy game's columns either side, from its map)
+     bool gbWidePatched = false; // (its wide patch applied: its states are made with it)
+     std::string gbCart; // (the cartridge's SHA-1, before any patch)
+@@ -1568,6 +1576,22 @@ struct App
+         if (struct VFile* sv = VFileOpen(save.c_str(), O_CREAT | O_RDWR)) core->loadSave(core, sv);
+         core->reset(core);
+         if (gb) gbWide.Attach(core, cartSha1);
++        gbPlay.Detach();
++        if (gb && gbPlay.Attach(core, cartSha1))
++        {
++            const bool text = set.Get("instant_text") == "1" && gbPlay.InstantText();
++            const bool tms = set.Get("reusable_tms") == "1" && gbPlay.ReusableTms();
++            const bool run = set.Get("run_b") == "1" && gbPlay.Run();
++            const int on = gbPlay.LoadCheats(GbaCheats::FolderFor(saves) + "/" + g.key + "-on.txt");
++            gbLook.opt.colour = set.Get("full_colour") == "1";
++            gbLook.opt.night = set.Get("day_night") == "1";
++            gbLook.opt.follower = set.Get("follower") == "1";
++            gbLook.opt.sides = set.Get("fill_sides") == "1";
++            gbLook.opt.zoom = std::max(1.0, std::min(2.5, atof(set.Get("gb_zoom").c_str())));
++            gbLook.Attach(core, cartSha1, &gbWide);
++            gbFollowDex = -1;
++            fprintf(stderr, "[gb play] instant text %d, reusable TMs %d, run %d, cheats %d\n", (int)text, (int)tms, (int)run, on);
++        }
+ #ifdef GBAW_CHEATS
+         if (!gb) {
+         cheatBus.core = core;
+@@ -1722,7 +1746,9 @@ struct App
+         if (followFind.joinable()) followFind.join(); // (the look for HeartGold: a second or so at most)
+         cable.Stop(); // (LINK CABLE: the second game's save written too)
+         if (gbWide.g2 || gbWide.g1) fprintf(stderr, "[gb wide] frames with the map either side: %u, without: %u\n", gbWide.framesOn, gbWide.framesOff);
++        gbLook.Detach();
+         gbWide.Detach();
++        gbPlay.Detach();
+         core->deinit(core); // (writes the save)
+         core = nullptr;
+         if (embedded)
+@@ -2357,8 +2383,9 @@ struct App
+         ExploredFrame();
+         FlyTest();
+ #ifdef GBAW_CHEATS
+-        cheats.Frame(cheatBus, keys);
++        if (!gb) cheats.Frame(cheatBus, keys);
+ #endif
++        gbPlay.Frame(keys);
+ #ifdef GBAW_EMBEDDED
+         if (raReady && ra->frame) ra->frame(ra->ud);
+ #endif
+@@ -4340,6 +4367,52 @@ struct App
+             followShown = show;
+         }
+     }
++    // The Game Boy games' looks (gb_look.h), once a frame shown.
++    int gbFollowDex = -1;
++    bool gbFollowShiny = false;
++    void GbLookFrame()
++    {
++        if (!gb || !gbLook.Known()) return;
++        if (gbLook.FollowerWanted())
++        {
++            if (followState == 0) FollowFind();
++            if (followState == 3 && !followToldNone)
++            {
++                followToldNone = true;
++                Toast("FOLLOWING POKEMON NEEDS HEARTGOLD OR SOULSILVER IN THE ROMS FOLDER", 4000);
++            }
++            if (followState == 2 && follow && followTick++ % 30 == 0)
++            {
++                bool shiny = false;
++                const int dex = gbLook.Lead(shiny);
++                if (dex != gbFollowDex || shiny != gbFollowShiny)
++                {
++                    uint8_t frames[6 * 512], pal[32];
++                    const bool ok = dex > 0 && follow->Mon(dex, shiny, frames, pal);
++                    gbLook.SetFollower(ok ? frames : nullptr, pal);
++                    gbFollowDex = dex;
++                    gbFollowShiny = shiny;
++                }
++            }
++        }
++        int tint[3] = { 256, 256, 256 };
++        const time_t now = time(nullptr);
++        const char* fixed = getenv("FULLDEX_HOUR"); // (tests: a fixed hour)
++        if (fixed) DayNightAt((float)atof(fixed), tint);
++        else if (const struct tm* lt = localtime(&now)) DayNightAt(lt->tm_hour + lt->tm_min / 60.0f, tint);
++        int w = 0, h = 0;
++        zoomShown = gbLook.Frame(video.data(), MaxW, wideExtra, tint, zoomBuf, w, h);
++        zoomWin.valid = zoomShown;
++        if (!zoomShown) return;
++        int ow = 0, oh = 0;
++        SDL_GetRendererOutputSize(ren, &ow, &oh);
++        zoomWin.x = zoomWin.y = 0;
++        zoomWin.w = w;
++        zoomWin.h = h;
++        zoomWin.scale = std::min((float)ow / w, (float)oh / h);
++        zoomWin.offX = (ow - w * zoomWin.scale) / 2;
++        zoomWin.offY = (oh - h * zoomWin.scale) / 2;
++    }
+     // Once a frame shown: eased toward the hour's tint on the field outdoors, toward none anywhere else.
+     void DayNightFrame()
+     {
+@@ -7805,13 +7878,13 @@ struct App
+                     }
+                     const Uint64 s0 = SDL_GetPerformanceCounter();
+                     RunFrame(true, true, true);
+-                    SceneFrame(); FogFrame(); DayNightFrame(); FollowerFrame();
++                    SceneFrame(); FogFrame(); DayNightFrame(); FollowerFrame(); GbLookFrame();
+                     shownFrameDur = (double)(SDL_GetPerformanceCounter() - s0) / freq;
+                 }
+                 else
+                 {
+                     for (int i = 0; i < run * speed; i++) RunFrame(true, speed > 1, i == run * speed - 1);
+-                    if (run > 0) { SceneFrame(); FogFrame(); DayNightFrame(); FollowerFrame(); }
++                    if (run > 0) { SceneFrame(); FogFrame(); DayNightFrame(); FollowerFrame(); GbLookFrame(); }
+                 }
+             }
+             else
+diff --git a/gba/patches/mgba-wide.patch b/gba/patches/mgba-wide.patch
+index fd536a0c..8ec9b154 100755
+--- a/gba/patches/mgba-wide.patch
++++ b/gba/patches/mgba-wide.patch
+@@ -42,10 +42,28 @@ index 6edb38e..2cc4b24 100644
+  };
+  
+ diff --git a/include/mgba/internal/gb/renderers/software.h b/include/mgba/internal/gb/renderers/software.h
+-index 4ca4c1c..7c93675 100644
++index 4ca4c1c..b9a4c8a 100644
+ --- a/include/mgba/internal/gb/renderers/software.h
+ +++ b/include/mgba/internal/gb/renderers/software.h
+-@@ -63,10 +63,23 @@ struct GBVideoSoftwareRenderer {
++@@ -19,6 +19,17 @@ struct GBVideoRendererSprite {
++ 	int8_t index;
++ };
++ 
+++// The game's picture in colours the frontend chooses (launcher). frame: as each frame starts, the 64 colours
+++// (8 background palettes, then 8 for sprites, RGB 555) and, for each, the shade of its palette shown there
+++// now (what BGP, OBP0 and OBP1 say); false: this frame as the game has it. tile and object: the palette
+++// (0-7) for a tile of the background at screen pixel x, y, and for a sprite.
+++struct GBVideoPaint {
+++	void* context;
+++	bool (*frame)(void* context, uint16_t* colors, uint8_t* shades);
+++	int (*tile)(void* context, int x, int y, int tile);
+++	int (*object)(void* context, int x, int y, int tile, int attr);
+++};
+++
++ struct GBVideoSoftwareRenderer {
++ 	struct GBVideoRenderer d;
++ 
++@@ -63,10 +74,28 @@ struct GBVideoSoftwareRenderer {
+  	uint32_t sgbBorderMask[18];
+  
+  	uint8_t lastHighlightAmount;
+@@ -58,6 +76,10 @@ index 4ca4c1c..7c93675 100644
+ +	// 0 for the background map's own (VRAM), -1 for nothing there (the background colour, no sprites).
+ +	int (*wideTile)(void* context, int x, int y, int scx, int scy, uint8_t* tile, uint8_t* attr);
+ +	void* wideContext;
+++
+++	const struct GBVideoPaint* paint;
+++	bool painting; // (this frame)
+++	int paintX, paintY; // (the screen pixel of the row's first, while a line is drawn)
+  };
+  
+  void GBVideoSoftwareRendererCreate(struct GBVideoSoftwareRenderer*);
+@@ -65,6 +87,7 @@ index 4ca4c1c..7c93675 100644
+ +// Widescreen (FullDex): sets the software renderer's wideTile from outside the core, which may be built
+ +// with another colour format (and so another layout of these structs).
+ +void GBCoreSetWideTile(struct mCore* core, int (*wideTile)(void* context, int x, int y, int scx, int scy, uint8_t* tile, uint8_t* attr), void* context);
+++void GBCoreSetPaint(struct mCore* core, const struct GBVideoPaint* paint);
+ +
+  CXX_GUARD_END
+  
+@@ -223,7 +246,7 @@ index 2896894..c80402a 100644
+  
+  struct GBAVideo {
+ diff --git a/src/gb/core.c b/src/gb/core.c
+-index fb8a40c..eba4dd5 100644
++index fb8a40c..d40e307 100644
+ --- a/src/gb/core.c
+ +++ b/src/gb/core.c
+ @@ -203,6 +203,16 @@ static void _GBCoreLoadConfig(struct mCore* core, const struct mCoreConfig* conf
+@@ -274,7 +297,7 @@ index fb8a40c..eba4dd5 100644
+  		*height = GB_VIDEO_VERTICAL_PIXELS;
+  	} else {
+  		*width = SGB_VIDEO_HORIZONTAL_PIXELS;
+-@@ -409,6 +434,12 @@ static size_t _GBCoreScreenRegions(const struct mCore* core, const struct mCoreS
++@@ -409,6 +434,18 @@ static size_t _GBCoreScreenRegions(const struct mCore* core, const struct mCoreS
+  	}
+  }
+  
+@@ -283,15 +306,30 @@ index fb8a40c..eba4dd5 100644
+ +	gbcore->renderer.wideTile = wideTile;
+ +	gbcore->renderer.wideContext = context;
+ +}
+++
+++void GBCoreSetPaint(struct mCore* core, const struct GBVideoPaint* paint) {
+++	struct GBCore* gbcore = (struct GBCore*) core;
+++	gbcore->renderer.paint = paint;
+++	gbcore->renderer.painting = false;
+++}
+ +
+  static void _GBCoreSetVideoBuffer(struct mCore* core, mColor* buffer, size_t stride) {
+  	struct GBCore* gbcore = (struct GBCore*) core;
+  	gbcore->renderer.outputBuffer = buffer;
+ diff --git a/src/gb/renderers/software.c b/src/gb/renderers/software.c
+-index 08e703b..b5c198e 100644
++index 08e703b..7c3ac78 100644
+ --- a/src/gb/renderers/software.c
+ +++ b/src/gb/renderers/software.c
+-@@ -46,7 +46,7 @@ static void _clearScreen(struct GBVideoSoftwareRenderer* renderer) {
++@@ -37,6 +37,8 @@ static void GBVideoSoftwareRendererPutPixels(struct GBVideoRenderer* renderer, s
++ static void GBVideoSoftwareRendererDrawBackground(struct GBVideoSoftwareRenderer* renderer, uint8_t* maps, int startX, int endX, int sx, int sy, bool highlight);
++ static void GBVideoSoftwareRendererDrawObj(struct GBVideoSoftwareRenderer* renderer, struct GBVideoRendererSprite* obj, int startX, int endX, int y);
++ 
+++static int _paintTile(const struct GBVideoSoftwareRenderer* renderer, int x, int tile);
+++
++ static void _clearScreen(struct GBVideoSoftwareRenderer* renderer) {
++ 	size_t sgbOffset = 0;
++ 	if (renderer->model & GB_MODEL_SGB) {
++@@ -46,7 +48,7 @@ static void _clearScreen(struct GBVideoSoftwareRenderer* renderer) {
+  	for (y = 0; y < GB_VIDEO_VERTICAL_PIXELS; ++y) {
+  		mColor* row = &renderer->outputBuffer[renderer->outputBufferStride * y + sgbOffset];
+  		int x;
+@@ -300,17 +338,49 @@ index 08e703b..b5c198e 100644
+  			row[x + 0] = renderer->palette[0];
+  			row[x + 1] = renderer->palette[0];
+  			row[x + 2] = renderer->palette[0];
+-@@ -220,6 +220,9 @@ void GBVideoSoftwareRendererCreate(struct GBVideoSoftwareRenderer* renderer) {
++@@ -220,6 +222,11 @@ void GBVideoSoftwareRendererCreate(struct GBVideoSoftwareRenderer* renderer) {
+  	renderer->d.highlightAmount = 0;
+  
+  	renderer->temporaryBuffer = 0;
+ +	renderer->wideExtra = 0;
+ +	renderer->wideTile = NULL;
+++	renderer->paint = NULL;
+++	renderer->painting = false;
+ +	renderer->wideContext = NULL;
+  }
+  
+  static void GBVideoSoftwareRendererInit(struct GBVideoRenderer* renderer, enum GBModel model, bool sgbBorders) {
+-@@ -668,7 +671,7 @@ static void GBVideoSoftwareRendererDrawRange(struct GBVideoRenderer* renderer, i
++@@ -530,7 +537,7 @@ static void GBVideoSoftwareRendererWritePalette(struct GBVideoRenderer* renderer
++ #endif
++ 	}
++ 	softwareRenderer->palette[index] = color;
++-	if (index < PAL_SGB_BORDER && (index < PAL_OBJ || (index & 3))) {
+++	if (index < PAL_SGB_BORDER && (index < PAL_OBJ || (index & 3)) && !softwareRenderer->painting) {
++ 		softwareRenderer->palette[index + PAL_HIGHLIGHT] = mColorMix5Bit(0x10 - softwareRenderer->lastHighlightAmount, color, softwareRenderer->lastHighlightAmount, renderer->highlightColor);
++ 	}
++ 
++@@ -612,6 +619,20 @@ static void GBVideoSoftwareRendererDrawRange(struct GBVideoRenderer* renderer, i
++ 	if (startX >= endX) {
++ 		return;
++ 	}
+++	if (softwareRenderer->paint && startX == 0 && y == 0) {
+++		uint16_t colors[64];
+++		uint8_t shades[64];
+++		softwareRenderer->painting = softwareRenderer->paint->frame(softwareRenderer->paint->context, colors, shades);
+++		if (softwareRenderer->painting) {
+++			int i;
+++			for (i = 0; i < 64; ++i) {
+++				softwareRenderer->palette[PAL_HIGHLIGHT + i] = mColorFrom555(colors[i]);
+++				softwareRenderer->lookup[PAL_HIGHLIGHT + i] = PAL_HIGHLIGHT + (i & ~3) + (shades[i] & 3);
+++			}
+++		}
+++	}
+++	softwareRenderer->paintX = 0;
+++	softwareRenderer->paintY = y;
++ 	uint8_t* maps = &softwareRenderer->d.vram[GB_BASE_MAP];
++ 	if (GBRegisterLCDCIsTileMap(softwareRenderer->lcdc)) {
++ 		maps += GB_SIZE_MAP;
++@@ -668,7 +689,7 @@ static void GBVideoSoftwareRendererDrawRange(struct GBVideoRenderer* renderer, i
+  	if (softwareRenderer->model & GB_MODEL_SGB && softwareRenderer->sgbBorders) {
+  		sgbOffset = softwareRenderer->outputBufferStride * 40 + 48;
+  	}
+@@ -319,7 +389,7 @@ index 08e703b..b5c198e 100644
+  	int x = startX;
+  	int p = 0;
+  	switch (softwareRenderer->d.sgbRenderMode) {
+-@@ -789,9 +792,120 @@ static void GBVideoSoftwareRendererDrawRange(struct GBVideoRenderer* renderer, i
++@@ -789,9 +810,125 @@ static void GBVideoSoftwareRendererDrawRange(struct GBVideoRenderer* renderer, i
+  	}
+  }
+  
+@@ -330,6 +400,8 @@ index 08e703b..b5c198e 100644
+ +static void _drawWideSide(struct GBVideoSoftwareRenderer* r, int y, int side) {
+ +	int extra = r->wideExtra;
+ +	int base = side < 0 ? -extra : GB_VIDEO_HORIZONTAL_PIXELS;
+++	r->paintX = base;
+++	r->paintY = y;
+ +	if (!GBRegisterLCDCIsEnable(r->lcdc)) {
+ +		return;
+ +	}
+@@ -368,7 +440,7 @@ index 08e703b..b5c198e 100644
+ +				int ly = py;
+ +				int bit = 7 - px;
+ +				if (r->model >= GB_MODEL_CGB) {
+-+					p |= GBObjAttributesGetCGBPalette(attr) * 4;
+++					p |= r->painting ? 0 : GBObjAttributesGetCGBPalette(attr) * 4;
+ +					if (GBObjAttributesIsPriority(attr) && GBRegisterLCDCIsBgEnable(r->lcdc)) {
+ +						p |= OBJ_PRIORITY;
+ +					}
+@@ -382,6 +454,9 @@ index 08e703b..b5c198e 100644
+ +						bit = px;
+ +					}
+ +				}
+++				if (r->painting) {
+++					p = (p & OBJ_PRIORITY) | _paintTile(r, x, tile);
+++				}
+ +				uint8_t lo = data[(t * 8 + ly) * 2];
+ +				uint8_t hi = data[(t * 8 + ly) * 2 + 1];
+ +				r->row[x] = p | (((hi >> bit) & 1) << 1) | ((lo >> bit) & 1);
+@@ -408,7 +483,7 @@ index 08e703b..b5c198e 100644
+ +	switch (r->d.sgbRenderMode) {
+ +	case 0:
+ +		for (x = 0; x < extra; ++x) {
+-+			out[x] = r->palette[r->row[x] == 0xFFFF ? 0 : r->lookup[r->row[x] & OBJ_PRIO_MASK]]; // (nothing there: the background colour)
+++			out[x] = r->palette[r->row[x] == 0xFFFF ? (r->painting ? r->lookup[PAL_HIGHLIGHT] : 0) : r->lookup[r->row[x] & OBJ_PRIO_MASK]]; // (nothing there: the background colour)
+ +		}
+ +		break;
+ +	case 2:
+@@ -440,6 +515,56 @@ index 08e703b..b5c198e 100644
+  	softwareRenderer->lastX = 0;
+  	softwareRenderer->currentWx = 0;
+  
++@@ -909,6 +1046,10 @@ static void GBVideoSoftwareRendererEnableSGBBorder(struct GBVideoRenderer* rende
++ 	}
++ }
++ 
+++static int _paintTile(const struct GBVideoSoftwareRenderer* renderer, int x, int tile) {
+++	return PAL_HIGHLIGHT_BG | (renderer->paint->tile(renderer->paint->context, x + renderer->paintX, renderer->paintY, tile & 0xFF) & 7) * 4;
+++}
+++
++ static void GBVideoSoftwareRendererDrawBackground(struct GBVideoSoftwareRenderer* renderer, uint8_t* maps, int startX, int endX, int sx, int sy, bool highlight) {
++ 	uint8_t* data = renderer->d.vram;
++ 	uint8_t* attr = &maps[GB_SIZE_VRAM_BANK0];
++@@ -951,6 +1092,9 @@ static void GBVideoSoftwareRendererDrawBackground(struct GBVideoSoftwareRenderer
++ 					bottomX = 7 - bottomX;
++ 				}
++ 			}
+++			if (renderer->painting) {
+++				p = (p & OBJ_PRIORITY) | _paintTile(renderer, x, bgTile);
+++			}
++ 			uint8_t tileDataLower = localData[(bgTile * 8 + localY) * 2];
++ 			uint8_t tileDataUpper = localData[(bgTile * 8 + localY) * 2 + 1];
++ 			tileDataUpper >>= bottomX;
++@@ -982,6 +1126,9 @@ static void GBVideoSoftwareRendererDrawBackground(struct GBVideoSoftwareRenderer
++ 			if (GBObjAttributesIsYFlip(attrs)) {
++ 				localY = 7 - bottomY;
++ 			}
+++			if (renderer->painting) {
+++				p = (p & OBJ_PRIORITY) | _paintTile(renderer, x, bgTile);
+++			}
++ 			if (GBObjAttributesIsXFlip(attrs)) {
++ 				uint8_t tileDataLower = localData[(bgTile * 8 + localY) * 2];
++ 				uint8_t tileDataUpper = localData[(bgTile * 8 + localY) * 2 + 1];
++@@ -995,6 +1142,8 @@ static void GBVideoSoftwareRendererDrawBackground(struct GBVideoSoftwareRenderer
++ 				renderer->row[x + 7] = p | ((tileDataUpper & 128) >> 6) | ((tileDataLower & 128) >> 7);
++ 				continue;
++ 			}
+++		} else if (renderer->painting) {
+++			p = _paintTile(renderer, x, bgTile);
++ 		}
++ 		uint8_t tileDataLower = localData[(bgTile * 8 + localY) * 2];
++ 		uint8_t tileDataUpper = localData[(bgTile * 8 + localY) * 2 + 1];
++@@ -1057,6 +1206,9 @@ static void GBVideoSoftwareRendererDrawObj(struct GBVideoSoftwareRenderer* rende
++ 	} else {
++ 		p |= (GBObjAttributesGetPalette(obj->obj.attr) + 8) * 4;
++ 	}
+++	if (renderer->painting) {
+++		p = PAL_HIGHLIGHT_OBJ | (renderer->paint->object(renderer->paint->context, objX - 8 + renderer->paintX, objY - 16, obj->obj.tile, obj->obj.attr) & 7) * 4;
+++	}
++ 	int bottomX;
++ 	int x = startX;
++ 	int objTile = obj->obj.tile + tileOffset;
+ diff --git a/src/gba/core.c b/src/gba/core.c
+ index 6bfc518..8a34e3b 100644
+ --- a/src/gba/core.c

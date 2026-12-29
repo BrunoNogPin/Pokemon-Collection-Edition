@@ -1,11 +1,11 @@
 # Programas adaptados por nós (forks)
 
-Um fork é uma cópia do código de outro projeto, com mudanças nossas. Hoje há um: o **FullDex**, que passou a abrir os jogos de Game Boy em tela larga.
+Um fork é uma cópia do código de outro projeto, com mudanças nossas. Hoje há um: o **FullDex**, que passou a abrir os jogos de Game Boy em tela larga e a mostrar melhor os de DS numa tela só.
 
 ## Como funciona
 
-- O programa original continua instalado e **não muda**. O nosso, `Pokemon Fulldex Launcher.exe`, fica ao lado dele e abre só Red, Blue, Yellow, Gold,
-  Silver e Crystal, quando "Game Boy em tela larga" está ligado no Menu. DS, GBA e 3DS seguem no original.
+- O programa original continua instalado e **não muda**. O nosso, `Pokemon Fulldex Launcher.exe`, fica ao lado dele. Abre os jogos de DS e, quando "Game Boy em tela larga"
+  está ligado no Menu, Red, Blue, Yellow, Gold, Silver e Crystal. GBA e 3DS seguem no original. Sem o nosso, tudo volta ao original.
 - No Git ficam só as nossas mudanças, em `fulldex/*.patch`, uma por arquivo. O código e o que sai da compilação vão para `codigo/`, fora do Git.
 - A base é a versão 1.9.3 do FullDex (`BASE`, em `scripts/fork.mjs`).
 
@@ -15,7 +15,7 @@ Um fork é uma cópia do código de outro projeto, com mudanças nossas. Hoje h�
 | --- | --- |
 | `node scripts/fork.mjs prepara` | Baixa o código e as peças (cerca de 1,5 GB) e aplica as nossas mudanças |
 | `node scripts/fork.mjs compila` | Compila e põe o programa ao lado do original. A primeira vez leva uns 10 minutos |
-| `node scripts/fork.mjs guarda` | Grava em `fulldex/` as mudanças que estão em commit em `codigo/fulldex` |
+| `node scripts/fork.mjs guarda` | Grava em `fulldex/` as mudanças que estão em commit em `codigo/fulldex`, com as feitas em `codigo/pecas/mgba` |
 | `node scripts/fork.mjs novidades` | Diz se saiu versão nova do original e se as nossas mudanças encaixam nela |
 
 `prepara` precisa do Python, da ROM americana de SoulSilver em `Roms/` (só para as tabelas de endereços) e de um jogo de 3DS já montado (é dele o compilador).
@@ -44,3 +44,13 @@ A pasta `codigo/fulldex/gen` recebe código tirado da ROM: nunca vai para o Git,
 
 1. **As laterais não piscam ao andar para a direita.** O FullDex comparava as laterais com a tela e, em parte de cada passo para a direita, concluía que não havia mapa.
 2. **Os jogos de Game Boy abrem direto.** O FullDex esperava um save de 128 KB, o tamanho dos de GBA, e parava num aviso de defeito.
+3. **Opções dos jogos de Game Boy** (`gba/frontend/gb_play.h`): texto instantâneo, TM que não gasta, correr segurando B e os cheats do launcher. As trocas são feitas só na
+   memória, e só quando os bytes do jogo são os esperados: num jogo modificado, a opção não faz nada.
+4. **Imagem dos jogos de Game Boy** (`gba/frontend/gb_look.h`): cores, dia e noite, câmera afastada, Pokémon seguidor e o fundo dos lados.
+5. **DS** (`frontend/main.cpp`): `menu_fill` continua o fundo do menu no lugar das faixas pretas (`MergedMenuBars`, em `merged.h`) e `touch_panel` mostra a tela de toque num canto ao andar. O cursor de toque não
+   sai mais da tela de toque, e as cores de batalha que o launcher trocava na memória estão no código (`sm_buttons.h`).
+
+## Tabelas dos jogos de Game Boy
+
+`ferramentas/gb-tabelas.py` gera `gba/frontend/gb_look_tables.h` a partir de `ferramentas/gb-cores.txt` (a cor de cada quadradinho dos mapas),
+`ferramentas/gb-bonecos.json` (a de cada pessoa) e dos arquivos `.sym` das desmontagens `pret/pokered`, `pokeyellow`, `pokegold` e `pokecrystal`, em `codigo/simbolos`.

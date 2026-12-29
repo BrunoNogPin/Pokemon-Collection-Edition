@@ -6,7 +6,8 @@ const { spawn } = require('node:child_process');
 const { prepareGame } = require('./prepare.cjs');
 const { syncSave } = require('./saves.cjs');
 const { installShim } = require('./shim.cjs');
-const { applyPadLayout } = require('./n3ds-options.cjs');
+const { applyLaunch } = require('./n3ds-options.cjs');
+const { environment } = require('./sharp-textures.cjs');
 
 const TITLES = {
   x: '0004000000055D00', y: '0004000000055E00', 'omega-ruby': '000400000011C400', 'alpha-sapphire': '000400000011C500',
@@ -85,16 +86,16 @@ function syncGameSave(folder, gameId, save) {
  * Abre o jogo já montado. onStart recebe cada processo (o menu do jogo pode pedir para reabrir);
  * onExit recebe o código de saída e se ficou guardado um estado para o Quick Resume.
  */
-async function play(fulldex, { gameId, rom, save, language, isFullscreen, padLayout, resume, env, ended }, onStart, onExit) {
+async function play(fulldex, { gameId, rom, save, language, isFullscreen, padLayout, pad, resume, env, ended }, onStart, onExit) {
   const folder = makeFolder(fulldex, gameId, rom);
   syncGameSave(folder, gameId, save);
-  applyPadLayout(folder, padLayout);
   const shim = installShim('sdl2', folder);
   const state = stateFile(folder);
   const open = async resuming => {
+    applyLaunch({ gameId, folder }, { padLayout, pad }); // de novo a cada reabertura: o menu pode ter mudado as opções
     const startedAt = Date.now();
     const child = spawn(path.join(folder, PROGRAM), [], {
-      cwd: folder, stdio: 'ignore', env: { ...process.env, ...(shim ? env() : {}), OMEGA_NX_SAVE: save, FULLDEX_LANG: LANGUAGES[language] ?? 'en',
+      cwd: folder, stdio: 'ignore', env: { ...process.env, ...environment(folder), ...(shim ? env() : {}), OMEGA_NX_SAVE: save, FULLDEX_LANG: LANGUAGES[language] ?? 'en',
         LAUNCHER_FULLSCREEN: shim && isFullscreen() ? '1' : '0',
         ...(shim ? { LAUNCHER_STATE: state } : {}), // sem o Quick Resume, ainda serve para reabrir no mesmo ponto
         ...(shim && resuming ? { LAUNCHER_RESUME: state } : {}) },

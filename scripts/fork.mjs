@@ -108,6 +108,9 @@ function compila() {
 }
 
 function guarda() {
+  // O que mudou no mGBA vai dentro do nosso código, como o original já faz.
+  const mgba = execFileSync('git', ['-C', path.join(parts, 'mgba'), '-c', 'core.autocrlf=false', 'diff'], { maxBuffer: 1 << 26 });
+  fs.writeFileSync(path.join(code, 'gba', 'patches', 'mgba-wide.patch'), mgba);
   if (git('status', '--porcelain', '--untracked-files=no')) fail('Há mudanças no código sem commit: faça o commit em forks/codigo/fulldex antes.');
   for (const file of patchFiles()) fs.rmSync(file);
   // Sem nome nem data de quem compila no fim do arquivo, para um commit repetido não mudar os remendos.

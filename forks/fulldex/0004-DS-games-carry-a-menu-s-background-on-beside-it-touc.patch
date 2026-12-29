@@ -1,0 +1,283 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Launcher <launcher@localhost>
+Date: Tue, 29 Dec 2026 17:29:38 -0300
+Subject: [PATCH 4/4] DS games: carry a menu's background on beside it, touch
+ screen in a corner while walking
+
+menu_fill (on): beside a menu shown alone, its background's own colours go on to
+the edges of the view, sharp, with the buttons and the cursor left out
+(MergedMenuBars); two screens side by side stand on the colour of their edges.
+touch_panel (off): the Poketch or the C-Gear, small and touchable, in a corner of
+the overworld.
+The cursor stays on the touch screen when it is shown alone, and the Gen 5 battle
+buttons have the launcher's colours.
+---
+ frontend/bw1.h            |  2 +-
+ frontend/gpucompose.h     |  2 +-
+ frontend/main.cpp         | 41 ++++++++++++++++++-
+ frontend/merged.h         | 84 ++++++++++++++++++++++++++++++++++++++-
+ frontend/sm_buttons.h     | 10 ++---
+ frontend/sm_buttons_art.h |  6 +--
+ 6 files changed, 133 insertions(+), 12 deletions(-)
+
+diff --git a/frontend/bw1.h b/frontend/bw1.h
+index e841780f..110bc2d8 100644
+--- a/frontend/bw1.h
++++ b/frontend/bw1.h
+@@ -590,7 +590,7 @@ private:
+         // The parties' rows of balls, by the HP boxes (Gen5Strip::PartyRows): the foe's x 106-150,
+         // rows 44-50 on the command menu and 20-26 on the others; the player's x 81-169, rows
+         // 129-142.
+-        Gen5Strip::PartyRows(sc, party, Crop(1, 104, grid ? 18 : 42, 50, 11), Crop(1, 78, 128, 94, 16));
++        Gen5Strip::PartyRows(sc, party, Crop(1, 104, grid ? 18 : 42, 50, 11), Crop(1, 78, 128, 99, 16));
+         if (!grid)
+         {
+             // FIGHT!, BAG, RUN and POKEMON as rounded buttons on the moves' grid
+diff --git a/frontend/gpucompose.h b/frontend/gpucompose.h
+index bb33486b..1136bd81 100644
+--- a/frontend/gpucompose.h
++++ b/frontend/gpucompose.h
+@@ -745,7 +745,7 @@ private:
+     void DrawNarrowBars(const Scene& scene, const ScreenImage& top, int outW, int outH, const MergedView& v, bool calm, bool held = false)
+     {
+         uint32_t bars[2][192];
+-        MergedNarrowBars(top, bars[0], bars[1], calm);
++        if (!(scene.menuBars && !scene.wide && MergedMenuBars(top, bars[0], bars[1]))) MergedNarrowBars(top, bars[0], bars[1], calm);
+         // (Over the held world only the band's rows: see MergedHeldWorld.)
+         if (held) std::fill(&bars[0][0], &bars[0][0] + 2 * 192, 0u);
+         if (calm) MergedNarrowBands(scene, top, bars[0], bars[1]);
+diff --git a/frontend/main.cpp b/frontend/main.cpp
+index 09b00a82..1c5360c2 100644
+--- a/frontend/main.cpp
++++ b/frontend/main.cpp
+@@ -1922,6 +1922,8 @@ struct Settings : OptionalFeatures
+     bool fastLock = false; // pause-menu FAST FORWARD, retained for the next launch
+     bool autoState = true, autoResume = true; // (on for a new player: Continue opens where they left; the in-game save is kept)
+     int screenFilter=0;
++    bool menuFill = true;    // FILL THE SIDES OF MENUS: soft bars, not black, beside a screen shown alone or two side by side
++    bool touchPanel = false; // TOUCH SCREEN IN THE CORNER while walking (Poketch, C-Gear)
+     int hudLayout=0; // HUD LAYOUT (when both party and map are on): 0 COLUMN (map under party down the left), 1 CORNERS (map top right)
+     bool companionOverlay=false,partyHud=true,mapHud=true,mapHudSet=false; // (both on for a new player: the companion is seen from the start)
+     float companionX=-1,companionY=-1; // (where the Companion Window was dragged; -1: its own place)
+@@ -2092,6 +2094,8 @@ struct Settings : OptionalFeatures
+             else if (k == "web_companion") webCompanion=v=="1";
+             else if (k == "live_glass") liveGlass=v=="1";
+             else if (k == "ui_size") uiSize=v;
++            else if (k == "menu_fill") menuFill = v == "1";
++            else if (k == "touch_panel") touchPanel = v == "1";
+             else if (k == "screen_filter") screenFilter=std::clamp(atoi(v.c_str()),0,2);
+             else if (k == "hud_layout") { int hl=std::clamp(atoi(v.c_str()),0,3); if (!mapHudSet && partyHud && hl==2) { mapHud=false; hudLayout=0; } else if (!mapHudSet && partyHud && hl==3) { partyHud=false; mapHud=true; hudLayout=0; } else hudLayout=std::clamp(hl,0,1); }
+             else if (k == "smart_fast") smartFast = v=="1";
+@@ -2252,6 +2256,8 @@ struct Settings : OptionalFeatures
+         f << "live_glass=" << liveGlass << "\n";
+         f << "ui_size=" << uiSize << "\n";
+         f << "screen_filter=" << screenFilter << "\n";
++        f << "menu_fill=" << menuFill << "\n";
++        f << "touch_panel=" << touchPanel << "\n";
+         f << "hud_layout=" << std::clamp(hudLayout, 0, 1) << "\n";
+         if (!gbaLcd.empty()) f << "gba_lcd=" << gbaLcd << "\n";
+         SaveExtras(f);
+@@ -15555,7 +15561,8 @@ int main(int argc, char** argv)
+                 cursorX += curDX * step;
+                 cursorY += curDY * step;
+                 // In the merged view the cursor can also reach pieces drawn beside the 4:3 area.
+-                float margin = merged ? (view.width - 256) / 2 : 0;
++                // (Not with the touch screen alone in it: there is nothing to touch beside it.)
++                float margin = merged && !focus.manualFlip ? (view.width - 256) / 2 : 0;
+                 if (cursorX < -margin) cursorX = -margin;
+                 if (cursorX > 255 + margin) cursorX = 255 + margin;
+                 if (cursorY < 0) cursorY = 0;
+@@ -16840,6 +16847,38 @@ int main(int argc, char** argv)
+                     }
+                 }
+             }
++            auto whole = [](const Element& e) { return e.screen >= 0 && e.screen < 2 && e.sx == 0 && e.sy == 0 && e.sw == 256 && e.sh == 192; };
++            // MENU FILL: a menu alone on the view has its background's colours beside it, not black; two side by side,
++            // smaller, stand on the colour of their own upper and lower edges, darker.
++            if (cfg.menuFill && !picked.wide && !picked.edgeFill && picked.bgScreen < 0 && !picked.bgColor)
++            {
++                if (picked.items.size() == 1 && whole(picked.items[0])) picked.softBars = true;
++                else if (picked.items.size() == 2 && whole(picked.items[0]) && whole(picked.items[1]) &&
++                         std::fabs(picked.items[0].dy - picked.items[1].dy) < 1 && picked.items[0].scale < 0.95f)
++                {
++                    uint32_t sum[3] = {}, n = 0;
++                    for (const Element& el : picked.items)
++                        if (const uint32_t* px = screenImages[el.screen].pixels)
++                            for (int y : { 0, 1, 190, 191 })
++                                for (int x = 0; x < 256; x += 4, n++)
++                                    for (int k = 0; k < 3; k++) sum[k] += (px[y * 256 + x] >> (8 * k)) & 0xFF;
++                    if (n)
++                        for (int k = 0; k < 3; k++) picked.bgColor |= (sum[k] / n * 150 >> 8) << (8 * k);
++                }
++            }
++            picked.menuBars = cfg.menuFill;
++            // TOUCH PANEL: the touch screen, small and touchable, in a corner of the overworld. On the left in Diamond,
++            // Pearl and Platinum, whose X menu opens on the right.
++            if (cfg.touchPanel && funcWatchOn && picked.wide && picked.items.size() == 1 && !strcmp(picked.name, "top") &&
++                screenImages[1].pixels && !AutoFocus::Blank(bot))
++            {
++                Element p = Crop(1, 0, 0, 256, 192);
++                p.scale = view.width >= 300 ? 0.36f : 0.3f;
++                p.dx = pt.on ? 128 - view.width / 2 + 4 : 128 + view.width / 2 - 4 - 256 * p.scale;
++                p.dy = 4;
++                p.border = true;
++                picked.items.push_back(p);
++            }
+             bool pcBackOnField = false;
+             // An application's own layout stays while it fades out: the game is still ending it
+             // (and its picture is still what is on the screens) when only a general layout
+diff --git a/frontend/merged.h b/frontend/merged.h
+index dc90f31c..ee1343d4 100644
+--- a/frontend/merged.h
++++ b/frontend/merged.h
+@@ -171,6 +171,9 @@ struct Scene
+     // A single screen at full height on a wide view: the bars beside it in soft colours from
+     // its edges (MergedNarrowBars) rather than one colour.
+     bool softBars = false;
++    // With `softBars`, beside a menu: its background's own colours carried on, sharp, with the buttons and the
++    // cursor left out (MergedMenuBars). Without the picture's layers, the soft ones.
++    bool menuBars = false;
+     // With `wide`: the game's weather particles (sprites over the world: sand, rain, snow) are
+     // on the top screen; they are repeated beside it (the screen's sprites at their place one
+     // screen width to the left and right), so that the weather reaches the edges of the view.
+@@ -1701,6 +1704,84 @@ inline const uint32_t* MergedFillWideHoles(const WideImage& wide, int screenX0,
+ // picture's rows keep their bars.
+ struct Scene;
+ inline void MergedNarrowBands(const Scene& scene, const ScreenImage& top, uint32_t left[192], uint32_t right[192]);
++// The bars beside a menu (Scene::menuBars): each row's outermost pixel, where it is of the background. Not of the background:
++// sprites, and a layer that shows at an edge between two stretches of another one (buttons, a selection frame), unless it
++// takes over a quarter of the edge. The rows without a colour go from the one above to the one below when the two are
++// close, else take the one below. False (nothing written) where a side has no row of the background.
++inline bool MergedMenuBars(const ScreenImage& s, uint32_t left[192], uint32_t right[192])
++{
++    if (!s.flags) return false;
++    auto layer = [&](int x, int y) { return LayerClass(s.flags[y * 256 + x]) & 0x7F; };
++    auto apart = [](uint32_t a, uint32_t b) {
++        int most = 0;
++        for (int k = 0; k < 24; k += 8) most = std::max(most, std::abs((int)((a >> k) & 0xFF) - (int)((b >> k) & 0xFF)));
++        return most;
++    };
++    bool over[128] = {};
++    over[LAYER_OBJ] = true;
++    for (int x : { 0, 1, 2, 3, 252, 253, 254, 255 })
++        for (int y = 1, before = -1, now = layer(x, 0); y < 192; y++)
++        {
++            const int next = layer(x, y);
++            if (next == now) continue;
++            if (before == next) over[now] = true;
++            before = now;
++            now = next;
++        }
++    for (int x : { 0, 255 })
++    {
++        int rows[128] = {};
++        for (int y = 0; y < 192; y++) rows[layer(x, y)]++;
++        for (int l = 0; l < 128; l++)
++            if (l != LAYER_OBJ && rows[l] > 48) over[l] = false;
++    }
++    uint32_t bars[2][192];
++    for (int side = 0; side < 2; side++)
++    {
++        auto at = [&](int k, int y) { return s.pixels[y * 256 + (side ? 255 - k : k)]; };
++        bool known[192], sure[192];
++        int surely = 0, ruled = 0;
++        for (int y = 0; y < 192; y++)
++        {
++            const int l = layer(side ? 255 : 0, y);
++            known[y] = !over[l];
++            sure[y] = known[y] && layer(side ? 254 : 1, y) == l && layer(side ? 253 : 2, y) == l;
++            if (!sure[y]) continue;
++            surely++;
++            const int step = apart(at(0, y), at(1, y));
++            ruled += step > 5 && apart(at(1, y), at(3, y)) * 3 < step; // (in proportion: a fading menu's colours lie closer)
++        }
++        // A ruled line along the edge itself (the Gen 5 party's grid): the pixel beside it. (Not a button's outline
++        // beside the edge, HGSS's bag in battle: there the colour does not go on inwards.)
++        const bool line = surely > 10 && ruled * 2 > surely;
++        int last = -1;
++        for (int y = 0; y < 192; y++)
++        {
++            if (line) known[y] = sure[y];
++            if (!known[y]) continue;
++            const uint32_t here = bars[side][y] = 0xFF000000 | (at(line ? 1 : 0, y) & 0xFFFFFF);
++            if (last < 0) std::fill(bars[side], bars[side] + y, here);
++            else if (apart(bars[side][last], here) >= 48) std::fill(bars[side] + last + 1, bars[side] + y, here);
++            else
++                for (int g = last + 1; g < y; g++)
++                {
++                    uint32_t c = 0xFF000000;
++                    for (int k = 0; k < 24; k += 8)
++                    {
++                        const int a = (bars[side][last] >> k) & 0xFF, b = (here >> k) & 0xFF;
++                        c |= (uint32_t)(a + (b - a) * (g - last) / (y - last)) << k;
++                    }
++                    bars[side][g] = c;
++                }
++            last = y;
++        }
++        if (last < 0) return false;
++        std::fill(bars[side] + last + 1, bars[side] + 192, bars[side][last]);
++    }
++    std::copy(bars[0], bars[0] + 192, left);
++    std::copy(bars[1], bars[1] + 192, right);
++    return true;
++}
+ inline void MergedNarrowBars(const ScreenImage& s, uint32_t left[192], uint32_t right[192], bool calm = false)
+ {
+     const int reach = calm ? 40 : 8;
+@@ -1847,7 +1928,8 @@ inline void MergedCompose(const Scene& scene, const ScreenImage screens[2], int
+     uint32_t narrowBar[2][192];
+     const bool narrowBars = (scene.softBars || (scene.wide && scene.narrow)) && !scene.items.empty() && scene.items[0].screen >= 0 &&
+         v.originX > 0;
+-    if (narrowBars) MergedNarrowBars(screens[scene.items[0].screen], narrowBar[0], narrowBar[1], scene.wide && scene.narrow);
++    if (narrowBars && !(scene.menuBars && !scene.wide && MergedMenuBars(screens[scene.items[0].screen], narrowBar[0], narrowBar[1])))
++        MergedNarrowBars(screens[scene.items[0].screen], narrowBar[0], narrowBar[1], scene.wide && scene.narrow);
+     // (Beside a still picture of the world, the world as it last was, when it is of the same scene; the band
+     // across the picture still goes on over it.)
+     const bool heldWorld = narrowBars && scene.wide && scene.narrow && wide && MergedHeldWorld(*wide, screens[scene.items[0].screen], outW, outH);
+diff --git a/frontend/sm_buttons.h b/frontend/sm_buttons.h
+index 1cb92adf..18d0ddbf 100644
+--- a/frontend/sm_buttons.h
++++ b/frontend/sm_buttons.h
+@@ -26,12 +26,12 @@ constexpr int kScreen = 6;
+ struct Look { uint32_t fill, lip, outline, light; };
+ inline const Look& LookOf(int b)
+ {
+-    // (Measured from a picture of Sun and Moon's battle buttons.)
++    // (The launcher: deeper than Sun and Moon's own, with white words, as the DS games' buttons.)
+     static const Look looks[COUNT] = {
+-        { 0xE95245, 0x6C2622, 0x561E1B, 0xF47F72 },
+-        { 0x48C783, 0x29694D, 0x21543E, 0x8CE2B4 },
+-        { 0xE2B32F, 0x6B5216, 0x564112, 0xF0D682 },
+-        { 0x509AEA, 0x234766, 0x1C3952, 0x96C4F4 },
++        { 0x6B2029, 0xE0525A, 0x0E1013, 0x93404A },
++        { 0x17503C, 0x4FC08D, 0x0E1013, 0x2F7A5D },
++        { 0x6A4A12, 0xE8B23C, 0x0E1013, 0x94702C },
++        { 0x1D427A, 0x5B9BEE, 0x0E1013, 0x3A65A8 },
+     };
+     return looks[std::clamp(b, 0, COUNT - 1)];
+ }
+diff --git a/frontend/sm_buttons_art.h b/frontend/sm_buttons_art.h
+index 7010ad30..8e306515 100644
+--- a/frontend/sm_buttons_art.h
++++ b/frontend/sm_buttons_art.h
+@@ -65,8 +65,8 @@ inline void Ensure(int lang)
+         int hx0, hy0, hx1, hy1;
+         stbtt_GetCodepointBitmapBox(&font, 'H', scale, scale, &hx0, &hy0, &hx1, &hy1);
+         const std::vector<uint32_t> cps = Codepoints(word);
+-        // Letters closer than the font's own spacing (Sun and Moon's are tight): 7% of the size.
+-        const float track = -0.07f * sizes[b];
++        // (A little wider than the font's own spacing, so that the letters don't touch.)
++        const float track = 0.01f * sizes[b];
+         float pen = 3;
+         std::vector<float> at;
+         for (size_t i = 0; i < cps.size(); i++)
+@@ -105,7 +105,7 @@ inline void Ensure(int lang)
+                 if (x > 0) m = std::max(m, cover[(size_t)y * w + x - 1]);
+                 heavy[(size_t)y * w + x] = m;
+             }
+-        const uint32_t fill = SmButtons::LookOf(b).fill, ink = 0x100E12;
++        const uint32_t fill = SmButtons::LookOf(b).fill, ink = 0xFFFFFF;
+         // (A margin of the button's colour all round: the compositor's smoothing reads a little
+         // past the word's edges.)
+         for (int y = 0; y < h + 2 * pad; y++)

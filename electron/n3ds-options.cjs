@@ -2,32 +2,46 @@
 // que é do jogo em data/settings.toml; ele só lê os dois ao abrir, então as mudanças valem quando o jogo reabre.
 const path = require('node:path');
 const fs = require('node:fs');
+const sharp = require('./sharp-textures.cjs');
 
 const SCREEN = 'config/settings.toml';
 const GAME = 'data/settings.toml';
 const HACKS = ['quick_checks', 'half_precision', 'plain_math', 'tile_copies', 'gpu_clears', 'gpu_arrays', 'trust_meshes', 'trust_textures', 'small_cache', 'cull'];
 
-/** Opção: { id, page, values, labels, key e table (onde está no arquivo), text (valor entre aspas), games }. O padrão é o primeiro valor ou fallback. */
+/** Opção: { id, page, values, labels, key e table (onde está no arquivo), text (valor entre aspas), games; get e set, se não fica nesses arquivos }. O padrão é o primeiro valor ou fallback. */
 const choice = (page, id, pairs, extra = {}) => ({ id, page, file: SCREEN, key: id, values: Object.keys(pairs).map(key => key.replace(/^=/, '')), labels: Object.values(pairs), ...extra });
 const words = (page, id, pairs, extra = {}) => choice(page, id, pairs, { text: true, ...extra });
 const toggle = (page, id, on, extra = {}) => choice(page, id, on ? { true: 'lvl_on', false: 'lvl_off' } : { false: 'lvl_off', true: 'lvl_on' }, extra);
 const ofGame = (key, extra = {}) => ({ file: GAME, table: 'options', key, ...extra });
 const XY = ['x', 'y'];
 const ORAS = ['omega-ruby', 'alpha-sapphire'];
+const ULTRA = ['ultra-sun', 'ultra-moon'];
+const OWN_BATTLE = 'usumfix_off.txt'; // com este arquivo na pasta, Ultra Sun e Ultra Moon ficam com a batalha e o menu do X originais
+const AI_MODEL = 'models/textures.txa'; // não vem com o programa; sem ele, "IA" não faz nada
+const DIRECTIONS = 'data/launcher-direcional.txt'; // quem escolheu o direcional: o launcher ('auto') ou a pessoa
+const has = (folder, name) => fs.existsSync(path.join(folder, name));
+function redesign(folder, on) {
+  if (on) { fs.rmSync(path.join(folder, OWN_BATTLE), { force: true }); return; }
+  fs.writeFileSync(path.join(folder, OWN_BATTLE), '');
+  const target = path.join(folder, SCREEN); // o desenho novo tinha pedido a tela de baixo inteira
+  if (fs.existsSync(target)) fs.writeFileSync(target, setToml(read(target), 'battle_buttons', 'true'));
+}
 
 const OPTIONS = [
   choice('graphics', 'resolution', { '=1': '240p', '=2': '480p', '=3': '720p', '=4.5': '1080p', '=6': '1440p', '=9': '4K' }, { fallback: '4.5' }),
   choice('graphics', 'interpolate_to', { '=60': 'lvl_on', '=30': 'lvl_off' }),
   toggle('graphics', 'n3_outlines', true, ofGame('Outlines')),
   toggle('graphics', 'n3_battle_shading', false, ofGame('Battle shading', { games: ORAS })),
+  toggle('graphics', 'sharp_menus', false, { get: folder => sharp.isOn(folder), set: sharp.turn, note: 'sharpMenusNote' }),
   words('graphics', 'upscale', { Off: 'lvl_off', Smooth: 'lvl_smooth', Ai: 'lvl_ai' }),
   toggle('graphics', 'hd_textures', true),
   toggle('graphics', 'smooth', false),
   words('video', 'layout', { Merged: 'lvl_one_screen', SideBySide: 'lvl_side_by_side', TopOnly: 'lvl_top_only', BigBeside: 'lvl_big_beside', BigTop: 'lvl_big_top', Original: 'lvl_stacked' }),
   toggle('video', 'swapped', false),
   words('video', 'aspect', { SixteenNine: '16:9', Fill: 'lvl_fill', SixteenTen: '16:10', FourThree: '4:3', Original: 'lvl_console', Integer: 'lvl_exact', Stretch: 'lvl_stretch' }),
-  choice('video', 'battle_buttons', { true: 'lvl_buttons_only', false: 'lvl_whole_screen' }),
-  choice('video', 'battle_size', { '=75': '75%', '=100': '100%', '=125': '125%', '=150': '150%' }, { fallback: '100' }),
+  choice('video', 'battle_buttons', { true: 'lvl_buttons_only', false: 'lvl_whole_screen' }, { games: [...XY, ...ORAS] }),
+  toggle('video', 'n3_new_battle', true, { games: ULTRA, get: folder => !has(folder, OWN_BATTLE), set: redesign }),
+  choice('video', 'battle_size', Object.fromEntries([50, 60, 70, 75, 80, 90, 100, 110, 125, 150, 175, 200].map(size => [`=${size}`, `${size}%`])), { fallback: '100' }),
   toggle('video', 'menu_layouts', true),
   toggle('video', 'amie_stacked', true),
   choice('video', 'n3_bottom_rate', { false: '15 fps', true: '30 fps' }, ofGame('Bottom screen in battle')),
@@ -85,21 +99,24 @@ function setToml(text, key, value, table) {
 }
 
 const read = file => (fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : '');
-const optionsOf = gameId => OPTIONS.filter(option => !option.games || option.games.includes(gameId));
+const optionsOf = (gameId, folder) => OPTIONS.filter(option => !option.games || option.games.includes(gameId))
+  .map(option => (option.id !== 'upscale' || has(folder, AI_MODEL) ? option : { ...option, values: option.values.slice(0, 2), labels: option.labels.slice(0, 2) }));
 const same = (one, other) => one === other || (one !== '' && Number(one) === Number(other));
 
 function readOptions({ gameId, folder }) {
   const texts = { [SCREEN]: read(path.join(folder, SCREEN)), [GAME]: read(path.join(folder, GAME)) };
-  return optionsOf(gameId).map(({ id, page, values, labels, file, key, keys, table, fallback }) => {
-    const current = readToml(texts[file], keys?.[0] ?? key, table);
-    return { id, page, values, labels, value: values.find(value => current !== undefined && same(value, current)) ?? fallback ?? values[0] };
+  return optionsOf(gameId, folder).map(({ id, page, values, labels, file, key, keys, table, fallback, get, note }) => {
+    const current = get ? String(get(folder)) : readToml(texts[file], keys?.[0] ?? key, table);
+    return { id, page, values, labels, note, value: values.find(value => current !== undefined && same(value, current)) ?? fallback ?? values[0] };
   });
 }
 
 function writeOptions({ gameId, folder }, changes) {
-  for (const { id, values, file, key, keys, table, text } of optionsOf(gameId)) {
+  for (const { id, values, file, key, keys, table, text, set } of optionsOf(gameId, folder)) {
     const value = changes[id];
     if (!values.includes(value)) continue;
+    if (set) { set(folder, value === 'true'); continue; }
+    if (id === 'dpad') { fs.mkdirSync(path.join(folder, 'data'), { recursive: true }); fs.writeFileSync(path.join(folder, DIRECTIONS), 'pessoa'); }
     const target = path.join(folder, file);
     const written = value === 'default' ? undefined : text ? `"${value}"` : value;
     fs.mkdirSync(path.dirname(target), { recursive: true });
@@ -107,11 +124,28 @@ function writeOptions({ gameId, folder }, changes) {
   }
 }
 
-/** O estilo do controle escolhido nas Configurações do launcher. */
-function applyPadLayout(folder, padLayout) {
-  const target = path.join(folder, SCREEN);
+/**
+ * O que o launcher acerta antes de cada abertura: o estilo do controle das Configurações, o aumento de imagem que este
+ * programa não tem e, em Ultra Sun e Ultra Moon sem controle, as setas do teclado, que chamariam a Poké Montaria em vez de andar.
+ */
+function applyLaunch({ gameId, folder }, { padLayout, pad }) {
+  const target = path.join(folder, SCREEN), directions = path.join(folder, DIRECTIONS);
   fs.mkdirSync(path.dirname(target), { recursive: true });
-  fs.writeFileSync(target, setToml(read(target), 'buttons', padLayout === 'nintendo' ? '"Nintendo"' : '"Xbox"'));
+  let text = setToml(read(target), 'buttons', padLayout === 'nintendo' ? '"Nintendo"' : '"Xbox"');
+  if (readToml(text, 'upscale') === 'Ai' && !has(folder, AI_MODEL)) text = setToml(text, 'upscale', '"Smooth"');
+  if (sharp.isOn(folder)) text = setToml(text, 'hd_textures', 'true');
+  if (ULTRA.includes(gameId)) {
+    const chosen = read(directions), arrows = readToml(text, 'dpad') ?? 'Dpad';
+    if (!pad && chosen === '' && arrows === 'Dpad') {
+      text = setToml(text, 'dpad', '"CirclePad"');
+      fs.mkdirSync(path.dirname(directions), { recursive: true });
+      fs.writeFileSync(directions, 'auto');
+    } else if (pad && chosen === 'auto') {
+      text = setToml(text, 'dpad', '"Dpad"');
+      fs.rmSync(directions);
+    }
+  }
+  fs.writeFileSync(target, text);
 }
 
-module.exports = { OPTIONS, readToml, setToml, readOptions, writeOptions, applyPadLayout };
+module.exports = { OPTIONS, readToml, setToml, readOptions, writeOptions, applyLaunch };

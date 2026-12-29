@@ -1,5 +1,5 @@
 // Programas nossos, feitos a partir do código dos originais (ver forks/README.md). Ficam ao lado do original, que não muda.
-// Hoje há um: o FullDex com as nossas correções, que abre os jogos de Game Boy em tela larga.
+// Hoje há um: o FullDex com as nossas mudanças, que abre os jogos de Game Boy em tela larga e os de DS.
 const path = require('node:path');
 const fs = require('node:fs');
 const { createHash } = require('node:crypto');
@@ -35,9 +35,15 @@ function wideProgram(root, gameId, rom) {
   return executable && fs.existsSync(executable) && gameOf(rom) === gameId ? executable : null;
 }
 
+/** O programa que abre os jogos de DS com as nossas opções, na pasta do FullDex, ou null: aí abre o original. */
+function dsProgramIn(folder) {
+  const executable = path.join(folder ?? '', FULLDEX_FORK);
+  return folder && fs.existsSync(executable) ? executable : null;
+}
+
 /** O FullDex só abre um save com o nome dele: este é uma cópia, trocada com o da pessoa na abertura e no fechamento. */
 const liveSave = (executable, gameId) => path.join(path.dirname(executable), 'gb-saves', `${gameId}.sav`);
 /** Um save de Game Boy com algo dentro. */
 const isGameBoySave = data => data.length >= SAVE_BYTES && data.length <= SAVE_BYTES + CLOCK_BYTES && data.subarray(0, SAVE_BYTES).some(byte => byte !== 0 && byte !== 0xff);
 
-module.exports = { FULLDEX_FORK, WIDE_ROMS, WIDE_GAMES, wideProgram, liveSave, isGameBoySave };
+module.exports = { FULLDEX_FORK, WIDE_ROMS, WIDE_GAMES, wideProgram, dsProgramIn, liveSave, isGameBoySave };

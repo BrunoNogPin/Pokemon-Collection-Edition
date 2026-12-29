@@ -31,6 +31,7 @@
 | `electron/launch.cjs`, `roms.cjs`, `engines.cjs` | Escolha do motor, reconhecimento de ROMs, instalação (versão e SHA-256 fixados) |
 | `electron/overlay.cjs`, `shim.cjs`, `shim/` | Menu de pausa sobre os jogos e a ponte com eles |
 | `electron/forks.cjs`, `forks/`, `scripts/fork.mjs` | Programas adaptados por nós: quando abrem, as nossas mudanças e a compilação |
+| `electron/sharp-textures.cjs` | "Menus e letras nítidos" dos jogos de 3DS |
 | `electron/n3ds.cjs`, `recomp.cjs`, `nup.cjs`, `fast-cache.cjs` | Jogos de 3DS e de Switch |
 | `electron/generator.cjs`, `gerador/` | Acelerador do preparo dos jogos de Switch |
 | `electron/player.cjs`, `src/player/` | Jogos de GB e GBC, e o menu de pausa |
@@ -85,7 +86,7 @@ Com um jogo aberto, o launcher não reage a teclado, controle nem mouse.
 - O mapa mostra 48 colunas a mais de cada lado. Batalhas, menus e abertura têm faixas.
 - O FullDex só aceita um save com o nome dele: o da pessoa é copiado para `gb-saves/` na abertura e volta no fechamento (`syncSave`).
 - O ponto de "Continuar" e os estados não passam de um modo para o outro: são de emuladores diferentes. Troca de modo começa do último save do jogo (`pointFits`).
-- Pausa, equipe, mochila e mapa funcionam. As trapaças de 1ª e 2ª geração ainda só existem na janela do launcher.
+- Pausa, equipe, mochila, mapa e trapaças funcionam.
 
 ### GBA e DS (FullDex)
 
@@ -108,6 +109,12 @@ Com um jogo aberto, o launcher não reage a teclado, controle nem mouse.
 ### 3DS (FullDex)
 
 - `n3ds.cjs` cria `engines/fulldex/pokemon-ds-wide/3ds/<título>/` e monta o código **uma vez** (10 a 15 minutos, cerca de 1,2 GB).
+- **Menus e letras nítidos** (`sharp-textures.cjs`): o programa grava as imagens do jogo em `data/launcher-hd/originais` e lê as nossas de `data/launcher-hd/pacote`.
+  Elas são refeitas depois que o jogo fecha, das menores para as maiores, num processador só, até 1 GB por jogo. Letras e imagens grandes: ampliar e apertar as bordas.
+  Desenhos: seguir os contornos, alisar e devolver as cores originais; onde um detalhe se perde (olhos, "Lv."), vale o caminho das letras. Acima de 512 de lado, só o dobro: com 4 vezes, o Ultra Moon caía a 50% da velocidade ao abrir
+  a equipe; assim fica em 100% (medido em 1920x1080). Não liga se a pessoa já tem um pacote em `data/hd-textures`.
+- **Teclas do 3DS:** com o controle no estilo padrão, Z = A, X = B, A = X e S = Y; no estilo Nintendo, o contrário. Em Ultra Sun e Ultra Moon o Direcional chama a
+  Poké Montaria; sem controle, o launcher o faz andar (`applyLaunch`), a não ser que a pessoa tenha escolhido.
 - As ROMs de Ultra Sun e Ultra Moon não são criptografadas: só a marca do cabeçalho está trocada, e o launcher corrige esse byte ao abrir.
 - `launcher.state` (Quick Resume) e `launcher-manual.state` (Salvar estado) têm cerca de 150 MB cada, separados dos espaços da pessoa.
 
@@ -299,22 +306,34 @@ Segundo os autores dos programas, Shield nunca foi testado, ninguém terminou Sw
 
 ## Plano do fork (pedido do autor em 29/12/2026)
 
-O alvo são melhorias gerais de jogabilidade, vídeo e gráficos; a tela larga foi só a primeira. Lista levantada no código do FullDex 1.9.3. Nada abaixo está
-aprovado nem começado: o autor escolhe a ordem.
+O alvo são melhorias gerais de jogabilidade, vídeo e gráficos; a tela larga foi só a primeira. O autor aprovou a lista inteira em 29/12/2026, com uma regra:
+**cada melhoria é uma opção do menu de pausa**. Feito nos jogos de Game Boy em tela larga:
 
-| Frente | Melhoria nos jogos de Game Boy | Situação hoje | Tamanho |
-|---|---|---|---|
-| Jogabilidade | Trapaças do launcher também em tela larga | Só na janela do launcher (`src/player/cheats.ts`); o FullDex aceita códigos por arquivo | Pequeno |
-| Jogabilidade | Texto instantâneo e TM que não gasta | O FullDex tem os dois só no GBA (`gameplay.h`) | Médio |
-| Jogabilidade | Correr segurando B | Não existe | Médio |
-| Vídeo | Batalhas e menus com fundo que preenche a tela, no lugar das faixas | Só o mapa usa a tela toda | Médio |
-| Vídeo | Afastar a câmera (zoom) | O FullDex tem só no GBA; no Game Boy avisa "zoom: off" | Grande |
-| Gráficos | Cores completas em Red e Blue | O jogo usa uma paleta por cidade | Grande |
-| Gráficos | Dia e noite, e Pokémon seguindo o treinador | O FullDex tem os dois só no GBA | Grande |
+| Frente | Melhoria | Onde vale |
+|---|---|---|
+| Jogabilidade | Cheats, texto instantâneo, TM que não gasta, correr segurando B | Os seis jogos |
+| Vídeo | Fundo no lugar das faixas em batalhas e menus (já vem ligado) e câmera afastada | Os seis jogos |
+| Gráficos | Jogo todo colorido, dia e noite | Red, Blue e Yellow (os de Johto já têm) |
+| Gráficos | Pokémon seguindo o treinador, com a ROM de HeartGold ou SoulSilver | Todos menos Yellow, que já tem o Pikachu |
+
+Feito em DS e 3DS (o diagnóstico está em `docs/ds-3ds.md`):
+
+| Onde | Melhoria | Quem faz |
+|---|---|---|
+| DS | O fundo do menu continua no lugar das faixas pretas (já vem ligado). O autor não quer listras, desfoque nem a marca de seleção vazando | Nosso FullDex |
+| DS, menos HeartGold e SoulSilver | Pokétch ou C-Gear num canto ao andar | Nosso FullDex |
+| DS | Câmera afastada e relógio do jogo | Launcher |
+| 3DS | Menus e letras nítidos | Launcher |
+| Ultra Sun e Ultra Moon | Desligar a batalha e o menu do X feitos para uma tela | Launcher |
+
+Ficou para depois, do mesmo diagnóstico: letras e golpes maiores no DS (proposta 7) e os filtros de imagem no DS (proposta 8).
+
+As cores do mapa são nossas (`forks/ferramentas/gb-cores.txt`). Em Red e Blue, as das batalhas são as que o próprio jogo mandava ao Super Game Boy; em Yellow, as dele.
+No mesmo dia, o autor pediu também melhorias nos menus e no uso de uma tela só em DS e 3DS.
 
 Nitidez HD, imagem suave, efeito de LCD e velocidade do avanço rápido já funcionam em tela larga, no menu de pausa.
-Nos jogos de GBA, DS e 3DS o fork também serve, mas eles seguem no FullDex original enquanto não houver uma melhoria que justifique a troca: a ponte
-depende dos endereços do programa original (`shim/follower.h`, `shim/battle.h`).
+Os jogos de DS abrem pelo nosso FullDex quando ele está instalado: as cores de batalha que a ponte trocava na memória (`shim/battle.h`) já estão no código dele.
+Os de GBA seguem no original, porque a ponte depende dos endereços dele (`shim/follower.h`). A parte de 3DS é um programa à parte, sem código aberto: nela só dá para mudar o que o launcher alcança.
 
 ## O que falta
 

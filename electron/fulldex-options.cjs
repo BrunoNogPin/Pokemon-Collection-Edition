@@ -5,13 +5,13 @@ const fs = require('node:fs');
 const { mergeConfig } = require('./fulldex-config.cjs');
 const { readGameCode } = require('./roms.cjs');
 const n3ds = require('./n3ds-options.cjs');
-const { WIDE_GAMES } = require('./forks.cjs');
+const { WIDE_GAMES, dsProgramIn } = require('./forks.cjs');
 const DS_CHEATS = require('../src/data/fulldex-cheats.json');
 
 const ON_OFF = ['0', '1'];
 const SPEEDS = ['1', '2', '3', '4'];
 const LOUDNESS = ['100', '90', '80', '70', '60', '50', '40', '30', '20', '10', '0'];
-/** Configuração do FullDex: chave, página do menu, valores (o primeiro é o padrão) e jogos em que existe. */
+/** Configuração do FullDex: chave, página do menu, valores (o primeiro é o padrão) e jogos em que existe. ours: só no nosso FullDex. */
 const SINNOH_JOHTO = ['diamond', 'pearl', 'platinum', 'heartgold', 'soulsilver'];
 const UNOVA = ['black', 'white', 'black2', 'white2'];
 const DS_OPTIONS = [
@@ -27,9 +27,11 @@ const DS_OPTIONS = [
   { id: 'screen_filter', page: 'video', values: ['0', '1', '2'] },
   { id: 'battle_buttons', page: 'video', values: ['strip', 'sunmoon', 'panel', 'corner', 'classic'], games: UNOVA },
   { id: 'battle_buttons', page: 'video', values: ['strip', 'sunmoon'], games: SINNOH_JOHTO },
-  { id: 'zoom', page: 'video', values: ['1', '0'] },
+  { id: 'menu_fill', page: 'video', values: ['1', '0'], ours: true },
+  { id: 'touch_panel', page: 'video', values: ON_OFF, ours: true, games: ['diamond', 'pearl', 'platinum', ...UNOVA] },
+  { id: 'zoom_level', page: 'video', values: ['0', '3', '5'] },
   { id: 'zoom_text', page: 'video', values: ['1', '0'] },
-  { id: 'battle_zoom', page: 'video', values: ['0', '1', '2'] },
+  { id: 'battle_zoom', page: 'video', values: ['0', '1', '2'], games: UNOVA },
   { id: 'party_hud', page: 'video', values: ON_OFF },
   { id: 'map_hud', page: 'video', values: ON_OFF },
   { id: 'status_bar', page: 'video', values: ON_OFF },
@@ -48,7 +50,8 @@ const DS_OPTIONS = [
   { id: 'level_cap_warn', page: 'gameplay', values: ON_OFF },
   { id: 'encounters_shown', page: 'gameplay', values: ON_OFF },
   { id: 'hm_anywhere', page: 'gameplay', values: ON_OFF },
-  { id: 'both_versions', page: 'gameplay', values: ON_OFF, games: ['heartgold', 'soulsilver'] },
+  { id: 'both_versions', page: 'gameplay', values: ON_OFF, games: ['heartgold', 'soulsilver', ...UNOVA] },
+  { id: 'clock_shift', page: 'gameplay', values: ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9'] },
   { id: 'ff_low_res', page: 'advanced', values: ON_OFF },
   { id: 'busy_fast', page: 'advanced', values: ON_OFF },
   { id: 'wide_gpu', page: 'advanced', values: ['1', '0'] },
@@ -87,8 +90,21 @@ const GBA_OPTIONS = [
   { id: 'item_popups', page: 'gameplay', values: ['1', '0'] },
 ];
 
-/** As que valem também nos jogos de Game Boy; as outras mexem em jogos de GBA. */
-const GB_OPTIONS = ['widescreen', 'scaling', 'hd_filter', 'lcd', 'show_fps', 'ff_mute', 'ff_speed', 'fast_button'];
+/** Jogos de Game Boy em tela larga: as de GBA que valem neles e as do nosso FullDex (gba/frontend/gb_play.h e gb_look.h). */
+const KANTO = ['red', 'blue', 'yellow'];
+const gba = id => GBA_OPTIONS.find(option => option.id === id);
+const GB_OPTIONS = [
+  gba('widescreen'),
+  { id: 'fill_sides', page: 'video', values: ['1', '0'] },
+  { id: 'gb_zoom', page: 'video', values: ['1', '1.5', '2'] },
+  { id: 'full_colour', page: 'video', values: ON_OFF, games: KANTO },
+  { ...gba('day_night'), games: KANTO }, // Gold, Silver e Crystal já têm a deles
+  ...['scaling', 'hd_filter', 'lcd', 'show_fps', 'ff_mute'].map(gba),
+  { ...gba('follower'), games: ['red', 'blue', 'gold', 'silver', 'crystal'] }, // em Yellow, o Pikachu já segue
+  { id: 'run_b', page: 'gameplay', values: ON_OFF },
+  ...['instant_text', 'reusable_tms', 'ff_speed', 'fast_button'].map(gba),
+];
+const GB_CHEATS = ['walls', 'money', 'candies', 'balls', 'shiny', 'hp', 'pp', 'noWild', 'eggs', 'badges', 'tms', 'dex', 'fly'];
 
 const GBA_CHEATS = {
   walls: 'WALK THROUGH WALLS', money: 'MAX MONEY', candies: '99 RARE CANDIES', balls: '99 MASTER BALLS', shiny: 'WILD SHINY ENCOUNTERS', catch: 'ALWAYS CATCH POKEMON',
@@ -106,7 +122,7 @@ const read = file => (fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : '');
 const readConfig = file => new Map(read(file).split(/\r?\n/).map(line => [line.slice(0, line.indexOf('=')), line.slice(line.indexOf('=') + 1)]).filter(([key]) => key));
 
 function optionsFor({ gameId, engine, saves, folder }) {
-  const list = (engine === 'gba' ? GBA_OPTIONS : DS_OPTIONS).filter(option => (!option.games || option.games.includes(gameId)) && (!WIDE_GAMES.includes(gameId) || GB_OPTIONS.includes(option.id)));
+  const list = (engine !== 'gba' ? DS_OPTIONS : WIDE_GAMES.includes(gameId) ? GB_OPTIONS : GBA_OPTIONS).filter(option => (!option.games || option.games.includes(gameId)) && (!option.ours || dsProgramIn(folder)));
   return { list, files: engine === 'gba' ? [path.join(folder, 'gba-settings.ini'), path.join(folder, 'settings.cfg')] : [path.join(saves, 'ssrecomp.cfg')] };
 }
 
@@ -124,7 +140,9 @@ function writeOptions(game, changes) {
   const { list, files } = optionsFor(game);
   const valid = list.filter(({ id, values }) => values.includes(changes[id]));
   if (valid.length === 0) return;
-  fs.writeFileSync(files[0], mergeConfig(read(files[0]), Object.fromEntries(valid.map(({ id }) => [id, changes[id]]))));
+  // Sem "zoom", o FullDex de DS não afasta a câmera; não vira opção porque o analógico direito já move o toque.
+  const needed = game.engine === 'ds' && Number(changes.zoom_level) > 0 ? { zoom: '1' } : {};
+  fs.writeFileSync(files[0], mergeConfig(read(files[0]), { ...Object.fromEntries(valid.map(({ id }) => [id, changes[id]])), ...needed }));
   // No GBA, o arquivo geral do FullDex vale mais para algumas delas.
   const shared = valid.filter(option => option.host).map(option => [option.host, option.id === 'scaling' ? String(Number(changes.scaling === 'smooth')) : changes[option.id]]);
   if (shared.length > 0) fs.writeFileSync(files[1], mergeConfig(read(files[1]), Object.fromEntries(shared)));
@@ -132,6 +150,9 @@ function writeOptions(game, changes) {
 
 /** Trapaças do jogo: { id, line (como o FullDex a guarda), buttons (os que ativam, se for preciso apertar algo) }. code: o da ROM de DS. */
 function cheatsOf(engine, gameId, code) {
+  if (engine === 'gba' && WIDE_GAMES.includes(gameId)) {
+    return GB_CHEATS.filter(id => !KANTO.includes(gameId) || !['shiny', 'eggs', 'tms'].includes(id)).map(id => ({ id, line: id, buttons: id === 'walls' ? 'B' : null }));
+  }
   if (engine === 'gba') return ['emerald', 'firered', 'leafgreen'].includes(gameId) ? Object.entries(GBA_CHEATS).map(([id, line]) => ({ id, line, buttons: id === 'walls' ? 'B' : null })) : [];
   if (engine !== 'ds') return [];
   return (DS_CHEATS[code] ?? []).map(([name, note]) => ({ id: DS_CHEAT_IDS[name], line: `fulldex:${name}`, buttons: note.replace(/^Buttons?: |\.$/g, '') || null })).filter(cheat => cheat.id);

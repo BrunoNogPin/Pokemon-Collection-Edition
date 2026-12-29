@@ -10,11 +10,31 @@ Cada item fica num destes grupos: **Adicionado** (coisa nova), **Alterado** (fun
 
 - Página do projeto, em `pagina/`, com a logo, as telas e como instalar.
 - **Game Boy em tela larga:** Red, Blue, Yellow, Gold, Silver e Crystal podem mostrar mais do mapa dos dois lados, com o mesmo save e o mesmo menu de pausa. Liga-se em Menu → Tela e controle. Por enquanto só no computador do autor: usa a nossa versão adaptada do FullDex (`forks/README.md`).
+- **Mais opções nos jogos de Game Boy em tela larga**, cada uma ligada ou desligada no menu de pausa, sem perder o ponto do jogo: Red, Blue e Yellow
+  todos coloridos; dia e noite pelo relógio do computador nesses três; câmera afastada (dois níveis); o primeiro Pokémon da equipe andando atrás de você
+  (em Yellow, o Pikachu já anda; precisa da ROM de HeartGold ou SoulSilver); correr segurando B; texto instantâneo; e TM que não gasta.
+- Em batalhas e menus desses jogos, os lados da tela mostram um fundo suave no lugar das faixas pretas. Também se desliga no menu de pausa.
+- Os cheats desses jogos agora funcionam em tela larga.
 - Primeiro programa adaptado por nós (fork): o FullDex, com duas correções. As laterais não piscam mais ao andar para a direita, e os jogos de Game Boy abrem direto.
+- **DS em uma tela só**, tudo no menu de pausa: equipe, cartão de treinador, mochila de batalha e outros menus continuam até as beiradas, com o fundo do
+  próprio jogo no lugar das faixas pretas; e o Pokétch ou o C-Gear pode ficar pequeno num canto enquanto você anda (menos em HeartGold e SoulSilver). As duas opções usam a nossa versão do FullDex.
+- DS: opções de **câmera afastada** (dois níveis) e de **adiantar o relógio do jogo**, por horas, dias ou meses.
+- 3DS: opção **Menus e letras nítidos**. O launcher refaz, com mais detalhe, as imagens que o jogo já mostrou; cada tela nova fica nítida na próxima vez que você abrir o jogo. Vem desligada.
+- 3DS: a página de controles agora mostra os botões que escondem, tocam e trocam a tela de baixo.
+- Ultra Sun e Ultra Moon: dá para desligar a batalha e o menu do X feitos para uma tela só.
 
 ### Alterado
 
 - O projeto no GitHub agora se chama Pokemon-Collection-Edition. O endereço antigo leva ao novo.
+- DS: "Afastar a câmera com o analógico direito" deu lugar à opção Câmera. Com o controle, ela não afastava nada.
+- DS: "Aproximar a câmera nas batalhas" só aparece em Black, White, Black 2 e White 2, os únicos em que funciona; os Pokémon das duas versões agora também podem ser ligados neles.
+- 3DS: mais tamanhos para os botões na batalha, de 50% a 200%.
+
+### Corrigido
+
+- Ultra Sun e Ultra Moon: sem controle ligado, as setas do teclado fazem o personagem andar. Antes chamavam a Poké Montaria.
+- 3DS: a página de controles mostrava as teclas A e B, X e Y trocadas.
+- 3DS: "Melhorar as texturas" não oferece mais o modo por IA, que não fazia nada: falta um arquivo que o programa não traz. Quem o tinha escolhido passa para o Suave.
 
 ## 0.11.0 (28/12/2026)
 

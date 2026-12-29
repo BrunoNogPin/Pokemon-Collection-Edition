@@ -77,6 +77,10 @@ describe('abertura de jogos', () => {
       path.join(root, 'Roms', 'Pokemon - Black Version.nds'),
       '--save', path.join(root, 'saves', 'black.sav'), '--jit', '--funcs', path.join(funcs, 'IRBO.txt'),
     ]);
+    // Com o nosso FullDex ao lado, é ele que abre, do mesmo jeito.
+    const ours = path.join(path.dirname(exe), FULLDEX_FORK);
+    writeFileSync(ours, '');
+    expect(planLaunch(root, { gameId: 'black', paths: { savesDir: 'saves' }, fullscreen: true })).toMatchObject({ executable: ours, args: plan.args });
   });
 
   it('abre jogos de Game Boy, inclusive com o emulador escolhido no campo GBA', () => {
