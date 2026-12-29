@@ -1,0 +1,81 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Launcher <launcher@localhost>
+Date: Tue, 29 Dec 2026 16:08:05 -0300
+Subject: [PATCH 2/2] Saves: a Game Boy game's save is 32 KB, not 128 KB
+
+Play from --rom opened the saves page saying the save has a problem, for every
+Game Boy game. Gold, Silver and Crystal may keep 48 bytes of clock after it.
+---
+ frontend/saves_page.h | 24 ++++++++++++++++++------
+ 1 file changed, 18 insertions(+), 6 deletions(-)
+
+diff --git a/frontend/saves_page.h b/frontend/saves_page.h
+index 9669fbbe..705d47a6 100755
+--- a/frontend/saves_page.h
++++ b/frontend/saves_page.h
+@@ -35,6 +35,7 @@ struct SavesState
+     bool stacked = false;
+     Glass::Picture thumb[10];
+     long long thumbAt[10] = {};
++    bool gb = false; // a Game Boy game (SavesGb)
+     long long healthAt = -2; SaveHealth health; // (worked out again when the save changes)
+     long long linkAt = -2; std::string linkSub;  // (the Memory Link row's line, the same way)
+ };
+@@ -46,7 +47,16 @@ inline size_t DsSaveBytes(const Game& g)
+     const auto* profile = g.platform == DS && g.known ? DsHackProfiles::Find(g.code) : nullptr;
+     return profile && profile->saveMemType == 7 ? 1048576 : 524288;
+ }
+-inline size_t SavesWant(const SavesState& s) { return s.ds ? s.dsBytes : s.want; }
++// A Game Boy game (listed with the GBA ones): its cartridge RAM is 32 KB, not a GBA game's 128 KB.
++inline constexpr size_t GbSaveBytes = 32768;
++inline bool SavesGb(const std::string& rom, int platform)
++{
++    const size_t dot = rom.find_last_of('.');
++    std::string e = dot == std::string::npos ? "" : rom.substr(dot);
++    for (char& c : e) c = (char)tolower((unsigned char)c);
++    return platform == GBA && (e == ".gb" || e == ".gbc");
++}
++inline size_t SavesWant(const SavesState& s) { return s.ds ? s.dsBytes : s.gb ? GbSaveBytes : s.want; }
+ inline SavesState& Saves() { static SavesState s; return s; }
+ // A 3DS game's save size (X and Y, Omega Ruby and Alpha Sapphire, Sun and Moon, Ultra Sun and Moon); 0 for any other
+ // game. (Play's check used to take every game that is not a DS one for a GBA one: Ultra Moon's 435 KB save said
+@@ -57,8 +67,8 @@ inline size_t SavesWant3ds(const Game& g)
+     return (g.code == "EKJA" || g.code == "EK2A" ? 0x65600 : g.code == "A2AA" || g.code == "A2BA" ? 0x6CC00 : 0x76000);
+ }
+ // A game's save size for the save checks: a DS game's (DsSaveBytes: 512 KB, Boundless Black 2's 1 MB), a 3DS
+-// game's (SavesWant3ds), 0 a GBA game's (SaveHealthOfData's 128 KB). (PR #281)
+-inline size_t SavesWantOf(const Game& g) { return g.platform == DS ? DsSaveBytes(g) : SavesWant3ds(g); }
++// game's (SavesWant3ds), a Game Boy game's (GbSaveBytes), 0 a GBA game's (SaveHealthOfData's 128 KB). (PR #281)
++inline size_t SavesWantOf(const Game& g) { return g.platform == DS ? DsSaveBytes(g) : SavesGb(g.rom, g.platform) ? GbSaveBytes : SavesWant3ds(g); }
+ inline bool SavesDs() { return Saves().ds; }
+ // The state Play From Slot starts a game from (taken by the platform's launch, then cleared).
+ inline std::string& PlayState() { static std::string s; return s; }
+@@ -96,7 +106,9 @@ inline SaveHealth SaveHealthOfData(const std::vector<unsigned char>& d, bool ds,
+         return h;
+     }
+     const size_t want = own ? own : ds ? 524288 : 131072;
+-    if (d.size() != want && !(!ds && !own && d.size() == want + 16))
++    // (A Game Boy game with a clock, Gold, Silver or Crystal: mGBA keeps it after the 32 KB, 48 bytes or fewer.)
++    const bool clock = (!ds && !own && d.size() == want + 16) || (own == GbSaveBytes && d.size() > want && d.size() <= want + 48);
++    if (d.size() != want && !clock)
+     {
+         h.state = 2; h.label = "Problem";
+         h.why = "It is " + SvKB((long long)d.size()) + ", but this game's saves are " + SvKB((long long)want) + ".";
+@@ -218,7 +230,7 @@ inline void SavesFor(const Game& g, const std::string& save)
+ {
+     SavesState& s = Saves();
+     if (s.rom != g.rom || s.save != save) { s.deleted.clear(); for (long long& t : s.thumbAt) t = -1; s.healthAt = -2; s.linkAt = -2; }
+-    s.rom = g.rom; s.name = ShortName(g); s.save = save; s.cloudKey = HubSavePath(g); s.ds = g.platform == DS; s.dsBytes = DsSaveBytes(g); s.want = SavesWant3ds(g);
++    s.rom = g.rom; s.name = ShortName(g); s.save = save; s.cloudKey = HubSavePath(g); s.ds = g.platform == DS; s.dsBytes = DsSaveBytes(g); s.want = SavesWant3ds(g); s.gb = SavesGb(g.rom, g.platform);
+     s.link = g.platform == DS && (g.code.rfind("IRE", 0) == 0 || g.code.rfind("IRD", 0) == 0);
+     s.gameSave.clear();
+     if (g.platform == N3DS && !g.folder.empty())
+@@ -529,7 +541,7 @@ inline bool SavesPlayCheck(const Game& g, const std::string& save)
+ {
+     SavesState& s = Saves();
+     if (s.playAnyway == g.rom) { s.playAnyway.clear(); return false; }
+-    const SaveHealth h = SaveHealthOf(save, g.platform == DS, g.platform == DS ? DsSaveBytes(g) : SavesWant3ds(g));
++    const SaveHealth h = SaveHealthOf(save, g.platform == DS, SavesWantOf(g));
+     if (h.state != 2) return false;
+     SavesFor(g, save);
+     std::string when;

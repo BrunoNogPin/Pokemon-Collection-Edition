@@ -1,0 +1,2 @@
+# Os remendos têm as quebras de linha do autor original: trocá-las faria todos falharem.
+*.patch -text

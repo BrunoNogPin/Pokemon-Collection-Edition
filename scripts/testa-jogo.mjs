@@ -1,5 +1,6 @@
 // Abre um jogo de verdade pelo launcher e confere abertura, tela cheia, menu de pausa e controle.
-//   node scripts/testa-jogo.mjs <id do jogo> <pasta de trabalho> [configuração de vídeo a mudar]
+//   node scripts/testa-jogo.mjs <id do jogo> <pasta de trabalho> [configuração de vídeo a mudar] [--tela-larga]
+// --tela-larga abre um jogo de Game Boy pelo nosso FullDex (forks/README.md).
 // Trabalha numa cópia do launcher, do motor e dos saves: nada da pessoa é tocado. A pasta pode ser reaproveitada.
 // O jogo ocupa a tela por cerca de 1 minuto (os de Switch, 3). O controle é simulado só nas telas do launcher; dentro do jogo, só o teclado.
 import { spawnSync } from 'node:child_process';
@@ -14,7 +15,8 @@ const { TITLES, dumpState } = require('../electron/n3ds.cjs');
 const { scanRoms } = require('../electron/roms.cjs');
 const recomp = require('../electron/recomp.cjs');
 const { readOptions } = require('../electron/recomp-options.cjs');
-const [gameId, folder] = process.argv.slice(2);
+const wide = process.argv.includes('--tela-larga');
+const [gameId, folder, changed] = process.argv.slice(2).filter(value => value !== '--tela-larga');
 const group = require('../src/data/catalog.json').groups.find(item => item.games.some(game => game.id === gameId));
 if (!group || !folder) { console.error('Uso: node scripts/testa-jogo.mjs <id do jogo> <pasta de trabalho> [configuração de vídeo a mudar]'); process.exit(2); }
 const work = path.resolve(folder);
@@ -205,11 +207,11 @@ async function testSwitch(menu) {
 
 try {
   await page.waitForLoadState();
-  await page.evaluate(([savesDir, groupId, id]) => {
+  await page.evaluate(([savesDir, groupId, id, wideGameBoy]) => {
     localStorage.setItem('pokemon-collection.visual.v1', JSON.stringify({ schemaVersion: 1, selection: { groupId, versions: { [groupId]: id } }, preferences: { reducedMotion: true, skipIntro: true } }));
-    localStorage.setItem('pokemon-collection.settings.v1', JSON.stringify({ schemaVersion: 1, language: 'pt-BR', graphics: { screenMode: 'fullscreen' }, audio: { effects: false, music: false, volume: 0 }, paths: { romsDir: '', savesDir, emulators: {}, roms: {}, biosDir: '' } }));
+    localStorage.setItem('pokemon-collection.settings.v1', JSON.stringify({ schemaVersion: 1, language: 'pt-BR', wideGameBoy, graphics: { screenMode: 'fullscreen' }, audio: { effects: false, music: false, volume: 0 }, paths: { romsDir: '', savesDir, emulators: {}, roms: {}, biosDir: '' } }));
     Storage.prototype.setItem = () => {}; // o fechamento da página não pode desfazer o que foi gravado acima
-  }, [saves, group.id, gameId]);
+  }, [saves, group.id, gameId, wide]);
   await page.reload();
   await withPad(page);
   const library = page.getByTestId('library');
@@ -305,7 +307,7 @@ try {
     await view('menu2');
     {
       const gba = (await menu.evaluate(() => window.overlay.info())).engine === 'gba';
-      const option = process.argv[4] ?? (gba ? 'lcd' : 'smooth');
+      const option = changed ?? (gba ? 'lcd' : 'smooth');
       await click('settings');
       for (let step = 0; step < 5 && await menu.locator(`[data-item="${option}"]`).count() === 0; step++) await press(menu, 5);
       await menu.locator(`[data-item="${option}"]`).click();

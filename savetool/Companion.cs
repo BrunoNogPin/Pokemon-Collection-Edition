@@ -89,7 +89,7 @@ static class Companion
 
     static Current? Overlay(SaveFile stored, byte[] data, string file, string game, byte[] ram, string? rom) => ram.Length == 0 ? null : stored switch
     {
-        SAV1 or SAV2 => GameBoy(data, file, game, ram, rom),
+        SAV1 or SAV2 => GameBoy(stored, data, file, game, ram, rom),
         SAV3 save => Advance(save, game, Regions(ram)),
         SAV4 save => Sinnoh(save, game, Regions(ram)),
         SAV5 save => Unova(save, game, Regions(ram), rom),
@@ -127,18 +127,23 @@ static class Companion
         _ => [],
     };
 
-    static Current? GameBoy(byte[] data, string file, string game, byte[] ram, string? rom)
+    /** A janela do launcher manda só a memória do jogo; a ponte, em tela larga, todas as áreas do tamanho dela. */
+    static Current? GameBoy(SaveFile stored, byte[] data, string file, string game, byte[] ram, string? rom) =>
+        (ram.Length is 0x2000 or 0x8000 ? [new Region(0, ram)] : Regions(ram))
+            .Select(region => GameBoy(data, file, game, region, rom)).FirstOrDefault(current => current is not null && Sane(current.Save, stored));
+
+    static Current? GameBoy(byte[] data, string file, string game, Region region, string? rom)
     {
         var copies = Copies(game);
-        if (copies.Length == 0 || ram.Length < 0x2000) return null;
+        if (copies.Length == 0 || region.Bytes.Length < 0x2000) return null;
         var merged = data.ToArray();
-        foreach (var copy in copies) ram.AsSpan(copy.Memory - 0xC000, copy.Length).CopyTo(merged.AsSpan(copy.Saved));
+        foreach (var copy in copies) region.Bytes.Span.Slice(copy.Memory - 0xC000, copy.Length).CopyTo(merged.AsSpan(copy.Saved));
         if (SaveUtil.GetSaveFile(merged, file) is not { } save) return null;
         var before = save.Write().ToArray();
         return new Current(save, Try(() => GameBoyPlace(merged, game, rom)), () =>
         {
             var after = save.Write();
-            return copies.SelectMany(copy => Differences(0, copy.Memory - 0xC000, before[copy.Saved..(copy.Saved + copy.Length)], after.Slice(copy.Saved, copy.Length))).ToArray();
+            return copies.SelectMany(copy => Differences(region.Index, copy.Memory - 0xC000, before[copy.Saved..(copy.Saved + copy.Length)], after.Slice(copy.Saved, copy.Length))).ToArray();
         });
     }
 

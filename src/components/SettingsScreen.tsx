@@ -43,6 +43,7 @@ export function SettingsScreen({ ref, settings, cards, device, onChange, onClose
   const [engines, setEngines] = useState<EngineInfo[]>([]);
   const [roms, setRoms] = useState<Record<string, string>>({});
   const [unprepared, setUnprepared] = useState<string[]>([]);
+  const [canWiden, setCanWiden] = useState(false);
   const [tracks, setTracks] = useState(0);
   const [installing, setInstalling] = useState('');
   const [status, setStatus] = useState('');
@@ -65,6 +66,7 @@ export function SettingsScreen({ ref, settings, cards, device, onChange, onClose
     setEngines(library.engines);
     setRoms(library.roms);
     setUnprepared(library.unprepared ?? []);
+    setCanWiden(library.wideGameBoy === true);
     if (library.folders) setFolders(library.folders);
   }, [bridge, settings.paths]);
   // Voltar do Explorador de Arquivos também atualiza: o jogo recém-colocado na pasta aparece sozinho.
@@ -193,6 +195,7 @@ export function SettingsScreen({ ref, settings, cards, device, onChange, onClose
     ],
     screen: () => [
       { id: 'quick-resume', label: t('quickResume'), value: onOff(settings.quickResume), change: () => onChange({ ...settings, quickResume: !settings.quickResume }) },
+      ...(canWiden ? [{ id: 'wide-game-boy', label: t('wideGameBoy'), value: onOff(settings.wideGameBoy), change: () => set({ wideGameBoy: !settings.wideGameBoy }) }] : []),
       { id: 'look', label: t('look'), value: `${lookName(settings.look)} ›`, confirm: () => open('look', settings.look) },
       { id: 'tone', label: t('tone'), value: t(settings.tone === 'dark' ? 'toneDark' : 'toneLight'), change: () => set({ tone: settings.tone === 'dark' ? 'light' : 'dark' }) },
       { id: 'ui-scale', label: t('uiScale'), value: `${settings.uiSize}%`, change: step => onChange({ ...settings, uiSize: nextScale(settings.uiSize, step) }) },
@@ -298,7 +301,7 @@ export function SettingsScreen({ ref, settings, cards, device, onChange, onClose
     cheatGuide: guided && `${cheatText(guided.id, settings.language)}${guided.games.length === games.length ? '' : ` ${t('cheatWhere', { games: titles(guided.games) })}`}`,
     game: t(selected === 'cheats' ? 'cheatsGameNote' : 'gameNote'),
     look: t(tried === 'dynamic' ? 'lookDynamicNote' : tried === 'classic' ? 'lookClassicNote' : 'lookFixedNote', { games: tried === 'dynamic' || tried === 'classic' ? '' : titles(SKINS[tried]) }),
-    screen: page === 'screen' && selected === 'discord' ? t('discordNote') : page === 'screen' && (selected === 'look' || selected === 'tone') ? t(selected === 'look' ? 'lookNote' : 'toneNote') : page === 'screen' && selected === 'pad-layout' ? t(settings.padLayout === 'nintendo' ? 'padNintendoNote' : 'padStandardNote') : undefined,
+    screen: page === 'screen' && selected === 'discord' ? t('discordNote') : page === 'screen' && (selected === 'look' || selected === 'tone') ? t(selected === 'look' ? 'lookNote' : 'toneNote') : page === 'screen' && selected === 'pad-layout' ? t(settings.padLayout === 'nintendo' ? 'padNintendoNote' : 'padStandardNote') : page === 'screen' && selected === 'wide-game-boy' ? t('wideGameBoyNote') : undefined,
     sound: t('musicNote', { count: tracks }),
     engines: t(bridge ? 'enginesNote' : 'desktopAvailable'),
   };

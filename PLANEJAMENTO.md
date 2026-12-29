@@ -30,6 +30,7 @@
 | `electron/main.cjs`, `preload.cjs` | Janela, canais e abertura dos jogos |
 | `electron/launch.cjs`, `roms.cjs`, `engines.cjs` | Escolha do motor, reconhecimento de ROMs, instalação (versão e SHA-256 fixados) |
 | `electron/overlay.cjs`, `shim.cjs`, `shim/` | Menu de pausa sobre os jogos e a ponte com eles |
+| `electron/forks.cjs`, `forks/`, `scripts/fork.mjs` | Programas adaptados por nós: quando abrem, as nossas mudanças e a compilação |
 | `electron/n3ds.cjs`, `recomp.cjs`, `nup.cjs`, `fast-cache.cjs` | Jogos de 3DS e de Switch |
 | `electron/generator.cjs`, `gerador/` | Acelerador do preparo dos jogos de Switch |
 | `electron/player.cjs`, `src/player/` | Jogos de GB e GBC, e o menu de pausa |
@@ -46,6 +47,7 @@
 | Jogos | Motor | Save em `saves/` |
 |---|---|---|
 | Gerações 1 e 2 | mGBA dentro do launcher (`@thenick775/mgba-wasm` 2.7.1) | Sim (`<nome-da-rom>.sav`) |
+| Gerações 1 e 2 em tela larga (opcional) | Nosso FullDex (`forks/README.md`) | Sim, copiado na abertura e no fechamento |
 | Ruby, Sapphire, Emerald, FireRed, LeafGreen | FullDex v1.9.3 (`--rom`, widescreen) | Sim |
 | Diamond, Pearl, Platinum, HG, SS, Black, White, B2, W2 | FullDex (tela widescreen) | Sim |
 | X, Y, Omega Ruby, Alpha Sapphire, Ultra Sun, Ultra Moon | FullDex (parte de 3DS) | Sim, copiado na abertura e no fechamento |
@@ -75,6 +77,15 @@ Com um jogo aberto, o launcher não reage a teclado, controle nem mouse.
 - O estado fica em `saves/<rom>.state`; carregar um estado não troca o `.sav`. O save da sessão anterior fica em `saves/backups/*.anterior.sav`.
 - **Pokédex e trapaças** (`src/player/memory.ts`, `cheats.ts`): lidas e escritas na memória do jogo, com endereços do projeto pret. Andar pelas paredes
   para nas bordas do mapa (sair dele travava o jogo).
+
+### GB e GBC em tela larga (nosso FullDex)
+
+- Opção "Game Boy em tela larga", em Menu → Tela e controle, desligada de fábrica. Só aparece se `Pokemon Fulldex Launcher.exe` estiver ao lado do FullDex original.
+- Vale para as cópias americanas/europeias de Red, Blue, Yellow, Gold, Silver e Crystal, reconhecidas pelo SHA-1 (`electron/forks.cjs`). As outras abrem como sempre.
+- O mapa mostra 48 colunas a mais de cada lado. Batalhas, menus e abertura têm faixas.
+- O FullDex só aceita um save com o nome dele: o da pessoa é copiado para `gb-saves/` na abertura e volta no fechamento (`syncSave`).
+- O ponto de "Continuar" e os estados não passam de um modo para o outro: são de emuladores diferentes. Troca de modo começa do último save do jogo (`pointFits`).
+- Pausa, equipe, mochila e mapa funcionam. As trapaças de 1ª e 2ª geração ainda só existem na janela do launcher.
 
 ### GBA e DS (FullDex)
 
@@ -281,10 +292,29 @@ Segundo os autores dos programas, Shield nunca foi testado, ninguém terminou Sw
    - uDPRE é MIT e quase todo em Python.
    - Custo: os projetos mudam toda semana, e cada cópia precisa receber as novidades dos autores. Recomendação: só copiar quando a ponte (`electron/shim/`) não resolver, começando por um, e oferecer a melhoria ao autor original.
    - No GitHub, o fork de um repositório público é público. Para trabalhar em particular, o caminho é uma cópia num repositório privado nosso.
-   - Situação: o autor pediu para deixar para depois.
+   - Situação: retomado em 29/12/2026, na ramificação `forks`, pelo FullDex. Ver `forks/README.md`. O original continua instalado, e o nosso fica ao lado.
 5. **Fotos do guia: feito**, com o mapa, a Pokédex e o Bank novos.
 6. **Mapa: feito.** Pintura nova (`Assets/_standard/mapa/mundo.webp`, 4576 × 2574) a partir dos mapas oficiais. Anistar ficou a nordeste de Kalos, como no mapa do jogo.
    Mudou a pintura? Refazer o contorno em `worldLand.ts`, conferir `places.ts` e rodar `build-map-shades.mjs` e `npm run assets:sync`.
+
+## Plano do fork (pedido do autor em 29/12/2026)
+
+O alvo são melhorias gerais de jogabilidade, vídeo e gráficos; a tela larga foi só a primeira. Lista levantada no código do FullDex 1.9.3. Nada abaixo está
+aprovado nem começado: o autor escolhe a ordem.
+
+| Frente | Melhoria nos jogos de Game Boy | Situação hoje | Tamanho |
+|---|---|---|---|
+| Jogabilidade | Trapaças do launcher também em tela larga | Só na janela do launcher (`src/player/cheats.ts`); o FullDex aceita códigos por arquivo | Pequeno |
+| Jogabilidade | Texto instantâneo e TM que não gasta | O FullDex tem os dois só no GBA (`gameplay.h`) | Médio |
+| Jogabilidade | Correr segurando B | Não existe | Médio |
+| Vídeo | Batalhas e menus com fundo que preenche a tela, no lugar das faixas | Só o mapa usa a tela toda | Médio |
+| Vídeo | Afastar a câmera (zoom) | O FullDex tem só no GBA; no Game Boy avisa "zoom: off" | Grande |
+| Gráficos | Cores completas em Red e Blue | O jogo usa uma paleta por cidade | Grande |
+| Gráficos | Dia e noite, e Pokémon seguindo o treinador | O FullDex tem os dois só no GBA | Grande |
+
+Nitidez HD, imagem suave, efeito de LCD e velocidade do avanço rápido já funcionam em tela larga, no menu de pausa.
+Nos jogos de GBA, DS e 3DS o fork também serve, mas eles seguem no FullDex original enquanto não houver uma melhoria que justifique a troca: a ponte
+depende dos endereços do programa original (`shim/follower.h`, `shim/battle.h`).
 
 ## O que falta
 

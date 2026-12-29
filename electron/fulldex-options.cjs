@@ -5,6 +5,7 @@ const fs = require('node:fs');
 const { mergeConfig } = require('./fulldex-config.cjs');
 const { readGameCode } = require('./roms.cjs');
 const n3ds = require('./n3ds-options.cjs');
+const { WIDE_GAMES } = require('./forks.cjs');
 const DS_CHEATS = require('../src/data/fulldex-cheats.json');
 
 const ON_OFF = ['0', '1'];
@@ -86,6 +87,9 @@ const GBA_OPTIONS = [
   { id: 'item_popups', page: 'gameplay', values: ['1', '0'] },
 ];
 
+/** As que valem também nos jogos de Game Boy; as outras mexem em jogos de GBA. */
+const GB_OPTIONS = ['widescreen', 'scaling', 'hd_filter', 'lcd', 'show_fps', 'ff_mute', 'ff_speed', 'fast_button'];
+
 const GBA_CHEATS = {
   walls: 'WALK THROUGH WALLS', money: 'MAX MONEY', candies: '99 RARE CANDIES', balls: '99 MASTER BALLS', shiny: 'WILD SHINY ENCOUNTERS', catch: 'ALWAYS CATCH POKEMON',
   hp: 'INFINITE HP IN BATTLE', pp: 'INFINITE PP', exp: 'DOUBLE EXP', noWild: 'NO WILD ENCOUNTERS', eggs: 'FAST EGG HATCH', badges: 'ALL BADGES', tms: 'ALL TMS AND HMS',
@@ -102,7 +106,7 @@ const read = file => (fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : '');
 const readConfig = file => new Map(read(file).split(/\r?\n/).map(line => [line.slice(0, line.indexOf('=')), line.slice(line.indexOf('=') + 1)]).filter(([key]) => key));
 
 function optionsFor({ gameId, engine, saves, folder }) {
-  const list = (engine === 'gba' ? GBA_OPTIONS : DS_OPTIONS).filter(option => !option.games || option.games.includes(gameId));
+  const list = (engine === 'gba' ? GBA_OPTIONS : DS_OPTIONS).filter(option => (!option.games || option.games.includes(gameId)) && (!WIDE_GAMES.includes(gameId) || GB_OPTIONS.includes(option.id)));
   return { list, files: engine === 'gba' ? [path.join(folder, 'gba-settings.ini'), path.join(folder, 'settings.cfg')] : [path.join(saves, 'ssrecomp.cfg')] };
 }
 

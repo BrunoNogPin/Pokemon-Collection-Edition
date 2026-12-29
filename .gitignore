@@ -43,4 +43,6 @@ savetool/bin/
 savetool/obj/
 # Peças do Khronos usadas por scripts/build-shim.mjs e o executável montado por npm run package
 tools/vulkan/
+# Código dos projetos que adaptamos e o que sai da compilação (forks/README.md); no Git ficam só as nossas mudanças
+forks/codigo/
 release/

@@ -9,6 +9,8 @@ Cada item fica num destes grupos: **Adicionado** (coisa nova), **Alterado** (fun
 ### Adicionado
 
 - Página do projeto, em `pagina/`, com a logo, as telas e como instalar.
+- **Game Boy em tela larga:** Red, Blue, Yellow, Gold, Silver e Crystal podem mostrar mais do mapa dos dois lados, com o mesmo save e o mesmo menu de pausa. Liga-se em Menu → Tela e controle. Por enquanto só no computador do autor: usa a nossa versão adaptada do FullDex (`forks/README.md`).
+- Primeiro programa adaptado por nós (fork): o FullDex, com duas correções. As laterais não piscam mais ao andar para a direita, e os jogos de Game Boy abrem direto.
 
 ### Alterado
 

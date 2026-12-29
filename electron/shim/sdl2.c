@@ -1,7 +1,8 @@
 // Ponte entre o launcher e os programas do FullDex (DS, GBA e 3DS). Fica no lugar da SDL2.dll e repassa tudo à original
 // (SDL2_fulldex.dll), menos a leitura de eventos, botões e som. Serve para:
 //   - LAUNCHER_PIPE (common.h): Start/Esc param o jogo e abrem o menu do launcher, que responde com ordens (ver "command");
-//   - LAUNCHER_ENGINE=ds|gba|3ds: o que muda em cada um. No GBA, X do controle é o START do jogo;
+//   - LAUNCHER_ENGINE=ds|gba|gb|3ds: o que muda em cada um. No GBA, X do controle é o START do jogo. O gb é o Game Boy em
+//     tela larga, no nosso FullDex (forks/README.md): igual ao GBA, menos onde fica a memória;
 //   - LAUNCHER_FULLSCREEN=1: no 3DS, aperta F11 assim que o jogo abre (os outros leem do arquivo de configurações);
 //   - LAUNCHER_RESUME=<arquivo> (3DS): volta para esse estado ao abrir;
 //   - LAUNCHER_STATE=<arquivo> (3DS): guarda um estado ao fechar.
@@ -40,6 +41,7 @@ static void (*release_keys)(void);
 static DWORD (WINAPI *real_getenv)(LPCWSTR, LPWSTR, DWORD);
 
 static enum { DS, GBA, N3DS } engine;
+static int game_boy; // com engine == GBA
 static int menu_wanted, quitting, fullscreen;
 static ULONGLONG menu_after;
 
@@ -130,7 +132,7 @@ static int readable(const MEMORY_BASIC_INFORMATION *info) {
 
 /**
  * Próxima área de memória que pode ser a do jogo, a partir de *at; NULL quando acabam.
- * GBA: o bloco de 256 + 32 KB do mGBA. DS: blocos de 4 a 33 MB com a marca da Pokédex (0xBEEFCAFE).
+ * GBA: o bloco de 256 + 32 KB do mGBA. Game Boy: blocos de 32 KB, entre eles a memória do jogo. DS: blocos de 4 a 33 MB com a marca da Pokédex (0xBEEFCAFE).
  */
 static uint8_t *next_area(uint8_t **at, DWORD *length) {
     MEMORY_BASIC_INFORMATION info;
@@ -138,7 +140,8 @@ static uint8_t *next_area(uint8_t **at, DWORD *length) {
         SIZE_T size = info.RegionSize;
         *at = (uint8_t *)info.BaseAddress + size;
         if (!readable(&info)) continue;
-        if (engine == GBA) { if (size < 0x40000 || size > 0x50000) continue; }
+        if (game_boy) { if (size != 0x8000 || info.Type != MEM_PRIVATE || info.AllocationBase != info.BaseAddress) continue; }
+        else if (engine == GBA) { if (size < 0x40000 || size > 0x50000) continue; }
         else {
             if (size < 0x400000 || size > 0x2100000) continue;
             const uint32_t *words = info.BaseAddress;
@@ -152,7 +155,7 @@ static uint8_t *next_area(uint8_t **at, DWORD *length) {
     return NULL;
 }
 
-#define MAX_AREAS 4
+#define MAX_AREAS 16
 
 /** Grava essas áreas num arquivo: [tamanho (4 bytes)][conteúdo] cada uma. */
 static int dump_memory(const wchar_t *file) {
@@ -348,7 +351,7 @@ __declspec(dllexport) int SDL_PollEvent(Event *event) {
     if (!revealed && (frame > 1 || (own_window() && GetTickCount64() - opened_at > REVEAL_TIMEOUT_MS))) reveal();
     check_state();
     watch_window();
-    if (engine == GBA) fix_follower();
+    if (engine == GBA && !game_boy) fix_follower();
     while (next_command(line, sizeof line)) command(line);
     if (menu_wanted && !step_count) menu();
     if (kept_count) {
@@ -435,7 +438,10 @@ BOOL WINAPI DllMain(HINSTANCE self, DWORD reason, LPVOID reserved) {
     REAL(release_keys, "SDL_ResetKeyboard");
     real_getenv = GetEnvironmentVariableW;
     wchar_t text[1024];
-    if (GetEnvironmentVariableW(L"LAUNCHER_ENGINE", text, 8)) engine = !wcscmp(text, L"gba") ? GBA : !wcscmp(text, L"3ds") ? N3DS : DS;
+    if (GetEnvironmentVariableW(L"LAUNCHER_ENGINE", text, 8)) {
+        game_boy = !wcscmp(text, L"gb");
+        engine = game_boy || !wcscmp(text, L"gba") ? GBA : !wcscmp(text, L"3ds") ? N3DS : DS;
+    }
     if (GetEnvironmentVariableW(L"LAUNCHER_START_PAD", text, 8)) start_pad = _wtoi(text);
     if (GetEnvironmentVariableW(L"LAUNCHER_START_KEY", text, 8)) start_key = _wtoi(text) & 511;
     if (GetEnvironmentVariableW(L"LAUNCHER_STICKS", text, 8)) sticks = _wtoi(text);

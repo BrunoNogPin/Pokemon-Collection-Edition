@@ -9,6 +9,7 @@ const fulldexOptions = require('./fulldex-options.cjs');
 const recompOptions = require('./recomp-options.cjs');
 const engineControls = require('./engine-controls.cjs');
 const { manualStates } = require('./states.cjs');
+const { WIDE_GAMES } = require('./forks.cjs');
 const { applyPermission } = require('./cheats.cjs');
 const { giveItems, readCompanion, readGuide, wantedItems } = require('./trainers.cjs');
 
@@ -279,7 +280,7 @@ async function openOverlay(root, game, { language, title, keep, cheats, padLayou
     window,
     env: () => {
       automatic = game.engine === 'gba' ? readAutomatic(slot) ?? automatic : null;
-      return { LAUNCHER_PIPE: link.name, LAUNCHER_ENGINE: game.engine, LAUNCHER_VOLUME: String(state.volume), LAUNCHER_TITLE: title, LAUNCHER_ICON: ICON, LAUNCHER_APP_ID: APP_ID, LAUNCHER_FULLSCREEN: isFullscreen() ? '1' : '0',
+      return { LAUNCHER_PIPE: link.name, LAUNCHER_ENGINE: WIDE_GAMES.includes(game.gameId) ? 'gb' : game.engine, LAUNCHER_VOLUME: String(state.volume), LAUNCHER_TITLE: title, LAUNCHER_ICON: ICON, LAUNCHER_APP_ID: APP_ID, LAUNCHER_FULLSCREEN: isFullscreen() ? '1' : '0',
         // Botões contados pela posição em qualquer controle, como no launcher.
         SDL_GAMECONTROLLER_USE_BUTTON_LABELS: '0', ...engineControls.controlsEnv(controlled), LAUNCHER_ZOOM: game.engine === 'gba' && readOptions(source).find(option => option.id === 'zoom')?.value === '0' ? '0' : '1' };
     },

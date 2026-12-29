@@ -15,7 +15,9 @@ const { installShim } = require('./shim.cjs');
 const { programFolder, collectionFolder } = require('./folders.cjs');
 const { APP_ID, ICON, openOverlay, registerOverlayChannels } = require('./overlay.cjs');
 const { groups: catalog } = require('../src/data/catalog.json');
-const { leftState, recordOpen, recordClose, canResume, listResumable } = require('./resume.cjs');
+const { leftState, pointFits, recordOpen, recordClose, canResume, listResumable } = require('./resume.cjs');
+const { backupSave, syncSave } = require('./saves.cjs');
+const { WIDE_GAMES, isGameBoySave, wideProgram } = require('./forks.cjs');
 const { createPresence, isId } = require('./discord.cjs');
 const { musicDirectory, listMusic, readMusic } = require('./music.cjs');
 
@@ -160,7 +162,7 @@ handle('dialog:choose-rom', async (window, request) => {
 
 handle('launcher:library', (_window, paths) => {
   const roms = availableRoms(root, paths);
-  return { engines: listEngines(root), roms, unprepared: unprepared(root, roms, paths), folders: { roms: path.join(root, 'Roms'), saves: savesDirectory(root, paths) } };
+  return { engines: listEngines(root), roms, wideGameBoy: Object.keys(roms).some(id => wideProgram(root, id, roms[id]) !== null), unprepared: unprepared(root, roms, paths), folders: { roms: path.join(root, 'Roms'), saves: savesDirectory(root, paths) } };
 });
 
 handle('dialog:choose-folder', async window => {
@@ -251,7 +253,8 @@ handle('launcher:launch-game', async (window, request) => {
   const failed = { ok: false, error: { code: 'LAUNCH_FAILED', message: `Não foi possível abrir o ${plan.engine}.` } };
   // Quick Resume: só nos motores que guardam um estado ao fechar (o do launcher e o FullDex).
   const keep = request.quickResume !== false && Boolean(plan.save) && (plan.n3ds || plan.builtin || plan.engineId === 'fulldex');
-  const resume = keep && !request.fresh && canResume(plan.saves, request.gameId, plan.save, root);
+  const resume = keep && !request.fresh && canResume(plan.saves, request.gameId, plan.save, root)
+    && (!WIDE_GAMES.includes(request.gameId) || pointFits(root, request.gameId, plan.save, Boolean(plan.live)));
   let overlay = null;
   const title = catalog.flatMap(group => group.games).find(game => game.id === request.gameId)?.title ?? '';
   // Só uma janela por vez: o launcher sai quando o jogo já tem imagem e volta antes de ele sumir.
@@ -292,7 +295,7 @@ handle('launcher:launch-game', async (window, request) => {
   /** Menu do launcher nos jogos do FullDex e de Switch. Se algo falhar, o jogo abre com o menu dele. */
   const openMenu = async (engine, extra) => {
     if (!plan.save) return;
-    try { overlay = await openOverlay(root, { gameId: request.gameId, engine, rom: plan.rom, save: plan.save, saves: plan.saves, ...extra }, { language: request.language, title, keep, cheats: request.cheats === true, padLayout: request.padLayout, uiSize: request.uiSize, look: request.look, tone: request.tone, onReady: leave, onLeaving: comeBack, isFullscreen, onFullscreen: setFullscreen }); }
+    try { overlay = await openOverlay(root, { gameId: request.gameId, engine, rom: plan.rom, save: plan.live ?? plan.save, saves: plan.saves, ...extra }, { language: request.language, title, keep, cheats: request.cheats === true, padLayout: request.padLayout, uiSize: request.uiSize, look: request.look, tone: request.tone, onReady: leave, onLeaving: comeBack, isFullscreen, onFullscreen: setFullscreen }); }
     catch (error) { console.error('[menu]', error); }
   };
   try {
@@ -329,13 +332,15 @@ handle('launcher:launch-game', async (window, request) => {
     const configure = back => {
       const quick = { keep: keep || overlay !== null, resume: back };
       const choices = { fullscreen, padLayout: request.padLayout };
-      if (plan.gba) applyGbaSettings(folder, plan.saves, choices, quick);
+      if (plan.gba) applyGbaSettings(folder, plan.live ? path.dirname(plan.live) : plan.saves, choices, quick);
       else if (fulldex) applyPlugAndPlay(plan.saves, request.language, choices, quick);
     };
     if (plan.engineId === 'azahar') n3ds.markPlainDump(plan.rom);
-    if (plan.gba) adoptGbaSave(plan.saves, plan.rom, request.gameId);
+    const shareSave = () => { if (plan.live) try { syncSave(plan.save, plan.live, isGameBoySave); } catch (error) { console.error('[launch]', error); } };
+    if (plan.live) { backupSave(plan.save); fs.mkdirSync(path.dirname(plan.live), { recursive: true }); shareSave(); }
+    else if (plan.gba) adoptGbaSave(plan.saves, plan.rom, request.gameId);
     else if (fulldex) adoptDsSave(plan.save, plan.rom);
-    if (plan.gba) lendFollowers(folder, availableRoms(root, request.paths));
+    if (plan.gba && !plan.live) lendFollowers(folder, availableRoms(root, request.paths));
     if (fulldex && installShim('sdl2', folder)) await openMenu(plan.gba ? 'gba' : 'ds', { folder });
     // Argumentos em array, sem shell: caminhos com espaços e acentos chegam inteiros.
     const open = async back => {
@@ -344,6 +349,7 @@ handle('launcher:launch-game', async (window, request) => {
       running = child;
       await new Promise((resolve, reject) => { child.once('spawn', resolve); child.once('error', reject); });
       child.once('exit', async code => {
+        shareSave();
         const next = await overlay?.ended(code);
         if (!next) { finished(code, !fulldex || leftState(root, request.gameId, plan.save, openedAt, resume)); return; }
         open(next === 'same').catch(error => { console.error('[launch]', error); finished(1); });

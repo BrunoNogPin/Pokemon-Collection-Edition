@@ -11,7 +11,8 @@ const require = createRequire(import.meta.url);
 const { identifyHeader, switchGamesIn } = require('../../electron/roms.cjs');
 const { extract } = require('../../electron/nup.cjs');
 const { engineFor, fileProblem, gameIds, planLaunch, unprepared } = require('../../electron/launch.cjs');
-const { canResume, recordClose, recordOpen } = require('../../electron/resume.cjs');
+const { canResume, pointFits, recordClose, recordOpen } = require('../../electron/resume.cjs');
+const { FULLDEX_FORK, WIDE_ROMS, isGameBoySave } = require('../../electron/forks.cjs');
 const { applyGbaSettings, applyPlugAndPlay, mergeConfig } = require('../../electron/fulldex-config.cjs');
 const recomp = require('../../electron/recomp.cjs');
 const { prepareGame } = require('../../electron/prepare.cjs');
@@ -117,6 +118,40 @@ describe('abertura de jogos', () => {
     writeFileSync(rom, header(0xac, 'BPEE'));
     const plan = planLaunch(root, { gameId: 'emerald', paths: {}, fullscreen: true });
     expect(plan.args).toEqual(['--rom', rom]);
+  });
+
+  it('abre o Game Boy em tela larga só quando a pessoa pede e a cópia é das conhecidas', () => {
+    const rom = path.join(root, 'Roms', 'vermelho.gb');
+    const open = (wideGameBoy: boolean) => planLaunch(root, { gameId: 'red', paths: {}, wideGameBoy });
+    const folder = path.dirname(fakeEngine('fulldex', 'Pokemon Fulldex.exe'));
+    expect(open(true).builtin).toBe(true); // sem o nosso programa
+    writeFileSync(path.join(folder, FULLDEX_FORK), '');
+    expect(open(true).builtin).toBe(true); // cópia desconhecida
+    utimesSync(rom, new Date(), new Date(Date.now() - 60_000)); // a resposta de uma ROM fica guardada até ela mudar
+    WIDE_ROMS[createHash('sha1').update(readFileSync(rom)).digest('hex')] = 'red';
+    expect(open(false).builtin).toBe(true);
+    expect(open(true)).toMatchObject({ ok: true, engineId: 'fulldex', gba: true, executable: path.join(folder, FULLDEX_FORK), args: ['--rom', rom], save: path.join(root, 'saves', 'vermelho.sav'), live: path.join(folder, 'gb-saves', 'red.sav') });
+  });
+
+  it('não leva o ponto de um modo do Game Boy para o outro', () => {
+    const save = path.join(root, 'saves', 'vermelho.sav');
+    const states = path.join(root, 'engines', 'fulldex', 'pokemon-ds-wide', 'states');
+    mkdirSync(states, { recursive: true });
+    mkdirSync(path.dirname(save), { recursive: true });
+    const own = save.replace('.sav', '.resume');
+    const wide = path.join(states, 'red.ss.auto-1');
+    writeFileSync(own, 'a');
+    expect([pointFits(root, 'red', save, false), pointFits(root, 'red', save, true)]).toEqual([true, false]);
+    writeFileSync(wide, 'b');
+    utimesSync(own, new Date(), new Date(Date.now() - 60_000));
+    expect([pointFits(root, 'red', save, false), pointFits(root, 'red', save, true)]).toEqual([false, true]);
+    rmSync(own);
+    rmSync(wide);
+  });
+
+  it('reconhece um save de Game Boy, com ou sem relógio', () => {
+    const save = (size: number, value = 1) => Buffer.alloc(size, value);
+    expect([save(32768), save(32816), save(8192), save(131072), save(32768, 0), save(32768, 0xff)].map(isGameBoySave)).toEqual([true, true, false, false, false, false]);
   });
 
   it('desliga os extras do FullDex sem perder as outras opções', () => {

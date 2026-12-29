@@ -5,6 +5,7 @@ const { groups: catalog } = require('../src/data/catalog.json');
 const { ENGINES, engineExecutable } = require('./engines.cjs');
 const { TITLES: FULLDEX_3DS_GAMES, dumpState, isPrepared } = require('./n3ds.cjs');
 const recomp = require('./recomp.cjs');
+const { wideProgram, liveSave } = require('./forks.cjs');
 const { ROM_EXTENSIONS, SWITCH_EXTENSIONS, NUP_EXTENSION, readGameCode, scanRoms, switchGamesIn, nupOtherVersion } = require('./roms.cjs');
 
 const FULLDEX_GBA_GAMES = new Set(['ruby', 'sapphire', 'emerald', 'firered', 'leafgreen']);
@@ -124,7 +125,7 @@ function engineArgs(engineId, { rom, gameId, save, fullscreen, executable }) {
 const fail = (code, message, extra) => ({ ok: false, error: { code, message, ...extra } });
 
 function planLaunch(root, request) {
-  const { gameId, paths, fullscreen } = request ?? {};
+  const { gameId, paths, fullscreen, wideGameBoy } = request ?? {};
   const platform = typeof gameId === 'string' ? platformOf(gameId) : null;
   if (!platform) return fail('UNKNOWN_GAME', 'Jogo desconhecido.');
 
@@ -161,6 +162,9 @@ function planLaunch(root, request) {
   if (!executable) {
     return fail('ENGINE_MISSING', `Falta instalar o ${engine.name} (${engine.sizeMb} MB).`, { engineId, engine: engine.name, sizeMb: engine.sizeMb });
   }
+  // Game Boy em tela larga: pelo nosso FullDex, como um jogo de GBA dele.
+  const wide = wideGameBoy === true && wideProgram(root, gameId, rom);
+  if (wide) return { ok: true, engineId: 'fulldex', gba: true, live: liveSave(wide, gameId), engine: ENGINES.fulldex.name, executable: wide, args: ['--rom', rom], rom, saves, save };
   if (engine.builtin) {
     return { ok: true, engineId, builtin: true, engine: engine.name, rom, saves, save };
   }

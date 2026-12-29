@@ -15,6 +15,7 @@ estão em [`PLANEJAMENTO.md`](PLANEJAMENTO.md); as artes, em [`ASSETS_GUIDE.md`]
 | `npm run package` | Monta o executável em `release/` |
 | `npm run savetool:build` | Compila o leitor de saves (baixa o SDK do .NET, se faltar) |
 | `node scripts/build-shim.mjs` | Refaz as pontes com os jogos, e o acelerador do preparo, depois de mexer em `electron/shim/` ou `electron/gerador/` |
+| `node scripts/fork.mjs` | Baixa, compila e atualiza o nosso FullDex (Game Boy em tela larga). Ver `forks/README.md` |
 
 | Pasta do código | O que tem |
 |---|---|

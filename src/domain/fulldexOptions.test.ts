@@ -42,6 +42,14 @@ describe('opções dos jogos do FullDex', () => {
     expect(on().sort()).toEqual(['money', 'pp']);
   });
 
+  it('nos jogos de Game Boy, mostra só o que vale neles', () => {
+    const yellow = { ...emerald(), gameId: 'yellow' };
+    const ids = readOptions(yellow).map((option: { id: string }) => option.id);
+    expect(ids).toContain('widescreen');
+    expect(ids).not.toContain('item_popups');
+    expect(readCheats(yellow)).toEqual([]);
+  });
+
   it('traz o volume do FullDex uma vez e deixa o dele no máximo', () => {
     writeFileSync(path.join(root, 'settings.cfg'), 'volume=50\n');
     expect(readVolume(emerald())).toBe(50);

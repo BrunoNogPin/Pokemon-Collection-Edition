@@ -1,0 +1,37 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Launcher <launcher@localhost>
+Date: Tue, 29 Dec 2026 16:08:04 -0300
+Subject: [PATCH 1/2] Game Boy widescreen: keep the sides while walking right
+
+A step to the right moves the BG anchor before SCX, so the columns on the screen
+are up to 16 pixels left of it. Those wrapped to 240-255, the check against the
+real screen failed, and the sides went blank for part of every step.
+---
+ gba/frontend/gb_wide.h | 7 ++++---
+ 1 file changed, 4 insertions(+), 3 deletions(-)
+
+diff --git a/gba/frontend/gb_wide.h b/gba/frontend/gb_wide.h
+index c96279aa..7ed6bab7 100755
+--- a/gba/frontend/gb_wide.h
++++ b/gba/frontend/gb_wide.h
+@@ -59,8 +59,9 @@ struct Layer
+         const int acol = anchor & 31, arow = (anchor >> 5) & 31;
+         int v = (scx + x - 8 * acol) & 255, w = (scy + y - 8 * arow) & 255;
+         // (Left of the screen it is -64 to 15 from the anchor, right of it 144 to 223, while a step
+-        // scrolls: the side says which; rows -16 to 159.)
+-        if (x < 0 && v >= 128) v -= 256;
++        // scrolls: the side says which; rows -16 to 159. On the screen itself it is -16 to 175: a step to the
++        // right moves the anchor first, and without this Check took every such step for a screen with no map.)
++        if (x < 0 ? v >= 128 : x < 160 && v >= 200) v -= 256;
+         if (w >= 200) w -= 256;
+         const int sx = 2 * R(p.metaX, 1) + FloorDiv(v, 8), sy = 2 * R(p.metaY, 1) + FloorDiv(w, 8);
+         const int bx = FloorDiv(sx, 4), by = FloorDiv(sy, 4);
+@@ -90,7 +91,7 @@ struct Layer
+         const uint16_t vp = R16(p.vramPtr, 0);
+         const int acol = vp & 31, arow = (vp >> 5) & 31;
+         int v = (scx + x - 8 * acol) & 255, w = (scy + y - 8 * arow) & 255;
+-        if (x < 0 && v >= 128) v -= 256;
++        if (x < 0 ? v >= 128 : x < 160 && v >= 200) v -= 256;
+         if (w >= 200) w -= 256;
+         const int sx = 2 * R(p.xBlock, 0) + FloorDiv(v, 8), sy = 2 * R(p.yBlock, 0) + FloorDiv(w, 8);
+         const int bx = FloorDiv(sx, 4), by = FloorDiv(sy, 4);
