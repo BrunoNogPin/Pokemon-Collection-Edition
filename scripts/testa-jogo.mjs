@@ -207,11 +207,11 @@ async function testSwitch(menu) {
 
 try {
   await page.waitForLoadState();
-  await page.evaluate(([savesDir, groupId, id, wideGameBoy]) => {
+  await page.evaluate(([savesDir, groupId, id, gameBoyMode]) => {
     localStorage.setItem('pokemon-collection.visual.v1', JSON.stringify({ schemaVersion: 1, selection: { groupId, versions: { [groupId]: id } }, preferences: { reducedMotion: true, skipIntro: true } }));
-    localStorage.setItem('pokemon-collection.settings.v1', JSON.stringify({ schemaVersion: 1, language: 'pt-BR', wideGameBoy, graphics: { screenMode: 'fullscreen' }, audio: { effects: false, music: false, volume: 0 }, paths: { romsDir: '', savesDir, emulators: {}, roms: {}, biosDir: '' } }));
+    localStorage.setItem('pokemon-collection.settings.v1', JSON.stringify({ schemaVersion: 1, language: 'pt-BR', gameBoyMode, graphics: { screenMode: 'fullscreen' }, audio: { effects: false, music: false, volume: 0 }, paths: { romsDir: '', savesDir, emulators: {}, roms: {}, biosDir: '' } }));
     Storage.prototype.setItem = () => {}; // o fechamento da página não pode desfazer o que foi gravado acima
-  }, [saves, group.id, gameId, wide]);
+  }, [saves, group.id, gameId, wide ? 'wide' : 'classic']);
   await page.reload();
   await withPad(page);
   const library = page.getByTestId('library');

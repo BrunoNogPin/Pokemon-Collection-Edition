@@ -4,8 +4,8 @@ Um fork é uma cópia do código de outro projeto, com mudanças nossas. Hoje h�
 
 ## Como funciona
 
-- O programa original continua instalado e **não muda**. O nosso, `Pokemon Fulldex Launcher.exe`, fica ao lado dele. Abre os jogos de DS e, quando "Game Boy em tela larga"
-  está ligado no Menu, Red, Blue, Yellow, Gold, Silver e Crystal. GBA e 3DS seguem no original. Sem o nosso, tudo volta ao original.
+- O programa original continua instalado e **não muda**. O nosso, `Pokemon Fulldex Launcher.exe`, fica ao lado dele. Abre os jogos de DS e de GBA e, enquanto "Game Boy em tela larga"
+  estiver ligado no Menu, Red, Blue, Yellow, Gold, Silver e Crystal. Só o 3DS segue no original. Sem o nosso, tudo volta ao original.
 - No Git ficam só as nossas mudanças, em `fulldex/*.patch`, uma por arquivo. O código e o que sai da compilação vão para `codigo/`, fora do Git.
 - A base é a versão 1.9.3 do FullDex (`BASE`, em `scripts/fork.mjs`).
 
@@ -46,9 +46,9 @@ A pasta `codigo/fulldex/gen` recebe código tirado da ROM: nunca vai para o Git,
 2. **Os jogos de Game Boy abrem direto.** O FullDex esperava um save de 128 KB, o tamanho dos de GBA, e parava num aviso de defeito.
 3. **Opções dos jogos de Game Boy** (`gba/frontend/gb_play.h`): texto instantâneo, TM que não gasta, correr segurando B e os cheats do launcher. As trocas são feitas só na
    memória, e só quando os bytes do jogo são os esperados: num jogo modificado, a opção não faz nada.
-4. **Imagem dos jogos de Game Boy** (`gba/frontend/gb_look.h`): cores, dia e noite, câmera afastada, Pokémon seguidor e o fundo dos lados.
-5. **DS** (`frontend/main.cpp`): na tela larga (`wide`, fora do 4:3), o fundo do menu continua no lugar das faixas pretas (`MergedMenuBars` e, para o
-   desenho que se repete, `MergedMenuPattern`, em `merged.h`); no tamanho original, os lados ficam pretos. `touch_panel` mostra a tela de toque num canto ao andar. O cursor de toque não
+4. **Imagem dos jogos de Game Boy** (`gba/frontend/gb_look.h`): cores, dia e noite, câmera afastada e Pokémon seguidor. O fundo dos lados, também no GBA, está em `sides.h`.
+5. **DS** (`frontend/main.cpp`): na tela larga (`wide`, fora do 4:3), o fundo do menu continua no lugar das faixas pretas (`MenuFill`, em `merged.h`, com as regras de
+   cor e de desenho repetido em `menufill.h`, que o Game Boy e o GBA também usam); no tamanho original, os lados ficam pretos. `touch_panel` mostra a tela de toque num canto ao andar. O cursor de toque não
    sai mais da tela de toque, e as cores de batalha que o launcher trocava na memória estão no código (`sm_buttons.h`).
 
 ## Tabelas dos jogos de Game Boy

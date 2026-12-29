@@ -92,7 +92,7 @@ export const PlayAction = forwardRef<PlayHandle, { game: Game; logo?: string; ma
           tone: settings.tone,
           fullscreen: settings.graphics.screenMode !== 'windowed',
           quickResume: settings.quickResume,
-          wideGameBoy: settings.wideGameBoy,
+          wideGameBoy: settings.gameBoyMode === 'wide',
           cheats: cheatsAllowed(settings, gameId),
           fresh,
         });

@@ -81,11 +81,11 @@ Com um jogo aberto, o launcher não reage a teclado, controle nem mouse.
 
 ### GB e GBC em tela larga (nosso FullDex)
 
-- Opção "Game Boy em tela larga", em Menu → Tela e controle, desligada de fábrica. Só aparece se `Pokemon Fulldex Launcher.exe` estiver ao lado do FullDex original.
+- Opção "Game Boy em tela larga", em Menu → Tela e controle, ligada de fábrica (`gameBoyMode`). Só aparece se `Pokemon Fulldex Launcher.exe` estiver ao lado do FullDex original.
 - Vale para as cópias americanas/europeias de Red, Blue, Yellow, Gold, Silver e Crystal, reconhecidas pelo SHA-1 (`electron/forks.cjs`). As outras abrem como sempre.
-- O mapa mostra 48 colunas a mais de cada lado. Batalhas, menus e abertura têm faixas.
+- O mapa mostra 48 colunas a mais de cada lado. Em batalhas, menus e abertura, o fundo da tela continua para os lados (`gba/frontend/sides.h`, opção `fill_sides`).
 - O FullDex só aceita um save com o nome dele: o da pessoa é copiado para `gb-saves/` na abertura e volta no fechamento (`syncSave`).
-- O ponto de "Continuar" e os estados não passam de um modo para o outro: são de emuladores diferentes. Troca de modo começa do último save do jogo (`pointFits`).
+- O ponto de "Continuar" e o estado salvo passam de um modo para o outro (`electron/gb-points.cjs`): vale o mais novo. Os dois emuladores são mGBA, mas o nosso FullDex só lê o estado puro e o modo normal só o lê dentro de um PNG (puro, ele trava). A tela larga roda sempre como Game Boy Color; o modo normal, Red e Blue como Super Game Boy. A moldura dele vem do ponto anterior do modo normal; sem um, ela fica branca até reiniciar o jogo.
 - Pausa, equipe, mochila, mapa e trapaças funcionam.
 
 ### GBA e DS (FullDex)
@@ -93,7 +93,7 @@ Com um jogo aberto, o launcher não reage a teclado, controle nem mouse.
 - `electron/fulldex-config.cjs` grava `saves/ssrecomp.cfg` antes de abrir: desliga avisos e os HUDs de equipe e mapa (cobrem os nomes na batalha).
 - **Widescreen e segunda tela no DS:** precisa de `--funcs data/funcs/<código>.txt` e `--jit` (`launch.cjs`); HeartGold e SoulSilver têm a tabela embutida.
   Para a tela de toque, o analógico direito move um cursor e o gatilho esquerdo toca.
-- **Widescreen no GBA** vale no mapa; abertura, caixas e outras telas têm faixas dos lados. É do FullDex.
+- **Widescreen no GBA** vale no mapa; na abertura, nas caixas e em outras telas, o nosso FullDex continua o fundo para os lados (`fill_sides`, a mesma opção do Game Boy); no original, são faixas pretas.
 - **Pontos que o FullDex não guarda no GBA:** ele toma um ponto retomado numa tela estreita por "sem widescreen" e deixa de guardar o Quick Resume até
   fechar. Avisa em `game.log` ("not kept as the automatic state"); `overlay.cjs` lê isso (`watchPoint`) e, ao fechar, salva pela vaga manual, devolve a
   vaga como estava e grava o ponto como automático (`keepPoint`, `writeAutomatic`). Na abertura não há progresso: o jogo recomeça.
@@ -312,7 +312,8 @@ O alvo são melhorias gerais de jogabilidade, vídeo e gráficos; a tela larga f
 | Frente | Melhoria | Onde vale |
 |---|---|---|
 | Jogabilidade | Cheats, texto instantâneo, TM que não gasta, correr segurando B | Os seis jogos |
-| Vídeo | Fundo no lugar das faixas em batalhas e menus (já vem ligado) e câmera afastada | Os seis jogos |
+| Vídeo | Fundo no lugar das faixas em batalhas e menus (já vem ligado) | Os seis jogos e os de GBA |
+| Vídeo | Câmera afastada | Os seis jogos |
 | Gráficos | Jogo todo colorido, dia e noite | Red, Blue e Yellow (os de Johto já têm) |
 | Gráficos | Pokémon seguindo o treinador, com a ROM de HeartGold ou SoulSilver | Todos menos Yellow, que já tem o Pikachu |
 
@@ -335,7 +336,7 @@ No mesmo dia, o autor pediu também melhorias nos menus e no uso de uma tela só
 
 Nitidez HD, imagem suave, efeito de LCD e velocidade do avanço rápido já funcionam em tela larga, no menu de pausa.
 Os jogos de DS abrem pelo nosso FullDex quando ele está instalado: as cores de batalha que a ponte trocava na memória (`shim/battle.h`) já estão no código dele.
-Os de GBA seguem no original, porque a ponte depende dos endereços dele (`shim/follower.h`). A parte de 3DS é um programa à parte, sem código aberto: nela só dá para mudar o que o launcher alcança.
+Os de GBA também: a ponte acha a lista de figuras por busca (`shim/follower.h`), e a função que ela procura saiu igual na nossa compilação. A parte de 3DS é um programa à parte, sem código aberto: nela só dá para mudar o que o launcher alcança.
 
 ## O que falta
 

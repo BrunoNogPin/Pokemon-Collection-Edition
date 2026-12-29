@@ -61,6 +61,7 @@ const DS_OPTIONS = [
 ];
 const GBA_OPTIONS = [
   { id: 'widescreen', page: 'video', values: ['auto', '16:9', '16:10', '3:2', '4:3'], host: 'aspect' },
+  { id: 'fill_sides', page: 'video', values: ['1', '0'], ours: true },
   { id: 'scaling', page: 'video', values: ['sharp', 'smooth', 'whole'], host: 'smooth' },
   { id: 'hd_filter', page: 'video', values: ON_OFF },
   { id: 'lcd', page: 'video', values: ON_OFF, host: 'gba_lcd' },
@@ -94,7 +95,7 @@ const KANTO = ['red', 'blue', 'yellow'];
 const gba = id => GBA_OPTIONS.find(option => option.id === id);
 const GB_OPTIONS = [
   gba('widescreen'),
-  { id: 'fill_sides', page: 'video', values: ['1', '0'] },
+  gba('fill_sides'),
   { id: 'gb_zoom', page: 'video', values: ['1', '1.5', '2'] },
   { id: 'full_colour', page: 'video', values: ON_OFF, games: KANTO },
   { ...gba('day_night'), games: KANTO }, // Gold, Silver e Crystal já têm a deles

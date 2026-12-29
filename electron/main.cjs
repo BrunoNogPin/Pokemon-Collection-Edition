@@ -16,9 +16,10 @@ const { installShim } = require('./shim.cjs');
 const { programFolder, collectionFolder } = require('./folders.cjs');
 const { APP_ID, ICON, openOverlay, registerOverlayChannels } = require('./overlay.cjs');
 const { groups: catalog } = require('../src/data/catalog.json');
-const { leftState, pointFits, recordOpen, recordClose, canResume, listResumable } = require('./resume.cjs');
+const { leftState, recordOpen, recordClose, canResume, listResumable } = require('./resume.cjs');
 const { backupSave, syncSave } = require('./saves.cjs');
 const { WIDE_GAMES, isGameBoySave, wideProgram } = require('./forks.cjs');
+const { sharePoints } = require('./gb-points.cjs');
 const { createPresence, isId } = require('./discord.cjs');
 const { musicDirectory, listMusic, readMusic } = require('./music.cjs');
 
@@ -254,8 +255,7 @@ handle('launcher:launch-game', async (window, request) => {
   const failed = { ok: false, error: { code: 'LAUNCH_FAILED', message: `Não foi possível abrir o ${plan.engine}.` } };
   // Quick Resume: só nos motores que guardam um estado ao fechar (o do launcher e o FullDex).
   const keep = request.quickResume !== false && Boolean(plan.save) && (plan.n3ds || plan.builtin || plan.engineId === 'fulldex');
-  const resume = keep && !request.fresh && canResume(plan.saves, request.gameId, plan.save, root)
-    && (!WIDE_GAMES.includes(request.gameId) || pointFits(root, request.gameId, plan.save, Boolean(plan.live)));
+  const resume = keep && !request.fresh && canResume(plan.saves, request.gameId, plan.save, root);
   let overlay = null;
   const title = catalog.flatMap(group => group.games).find(game => game.id === request.gameId)?.title ?? '';
   // Só uma janela por vez: o launcher sai quando o jogo já tem imagem e volta antes de ele sumir.
@@ -304,6 +304,10 @@ handle('launcher:launch-game', async (window, request) => {
   try {
     fs.mkdirSync(plan.saves, { recursive: true });
     if (keep) recordOpen(plan.saves, request.gameId);
+    // Game Boy: o que foi guardado na tela larga vale no modo normal, e o contrário.
+    let point = null;
+    const wideFolder = WIDE_GAMES.includes(request.gameId) && engineExecutable(root, 'fulldex');
+    if (wideFolder) try { point = sharePoints({ gameId: request.gameId, rom: plan.rom, save: plan.save, folder: path.dirname(wideFolder), wide: Boolean(plan.live), resume }); } catch (error) { console.error('[launch]', error); }
     if (plan.builtin) {
       running = plan;
       await openPlayer(plan, { ...request, title, keep, resume, onFullscreen: setFullscreen }, finished);
@@ -348,7 +352,8 @@ handle('launcher:launch-game', async (window, request) => {
     // Argumentos em array, sem shell: caminhos com espaços e acentos chegam inteiros.
     const open = async back => {
       configure(back);
-      const child = spawn(plan.executable, plan.args, { cwd: folder, stdio: 'ignore', env: { ...process.env, ...overlay?.env() } });
+      const child = spawn(plan.executable, plan.args, { cwd: folder, stdio: 'ignore', env: { ...process.env, ...overlay?.env(), ...(point ? { FULLDEX_POINT: point } : {}) } });
+      point = null; // só na primeira abertura
       running = child;
       await new Promise((resolve, reject) => { child.once('spawn', resolve); child.once('error', reject); });
       child.once('exit', async code => {

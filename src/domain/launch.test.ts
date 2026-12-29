@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { zstdCompressSync } from 'node:zlib';
+import { deflateSync, zstdCompressSync } from 'node:zlib';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 // Testa o processo principal (CommonJS) com ROMs falsas: só o cabeçalho importa.
@@ -11,7 +11,8 @@ const require = createRequire(import.meta.url);
 const { identifyHeader, switchGamesIn } = require('../../electron/roms.cjs');
 const { extract } = require('../../electron/nup.cjs');
 const { engineFor, fileProblem, gameIds, planLaunch, unprepared } = require('../../electron/launch.cjs');
-const { canResume, pointFits, recordClose, recordOpen } = require('../../electron/resume.cjs');
+const { canResume, recordClose, recordOpen } = require('../../electron/resume.cjs');
+const { readPoint, sharePoints } = require('../../electron/gb-points.cjs');
 const { FULLDEX_FORK, WIDE_ROMS, isGameBoySave } = require('../../electron/forks.cjs');
 const { applyGbaSettings, applyPlugAndPlay, mergeConfig } = require('../../electron/fulldex-config.cjs');
 const recomp = require('../../electron/recomp.cjs');
@@ -122,6 +123,11 @@ describe('abertura de jogos', () => {
     writeFileSync(rom, header(0xac, 'BPEE'));
     const plan = planLaunch(root, { gameId: 'emerald', paths: {}, fullscreen: true });
     expect(plan.args).toEqual(['--rom', rom]);
+    // Com o nosso FullDex ao lado, é ele que abre, do mesmo jeito.
+    const ours = path.join(path.dirname(plan.executable), FULLDEX_FORK);
+    writeFileSync(ours, '');
+    expect(planLaunch(root, { gameId: 'emerald', paths: {}, fullscreen: true })).toMatchObject({ gba: true, executable: ours, args: plan.args });
+    rmSync(ours);
   });
 
   it('abre o Game Boy em tela larga só quando a pessoa pede e a cópia é das conhecidas', () => {
@@ -137,20 +143,36 @@ describe('abertura de jogos', () => {
     expect(open(true)).toMatchObject({ ok: true, engineId: 'fulldex', gba: true, executable: path.join(folder, FULLDEX_FORK), args: ['--rom', rom], save: path.join(root, 'saves', 'vermelho.sav'), live: path.join(folder, 'gb-saves', 'red.sav') });
   });
 
-  it('não leva o ponto de um modo do Game Boy para o outro', () => {
-    const save = path.join(root, 'saves', 'vermelho.sav');
-    const states = path.join(root, 'engines', 'fulldex', 'pokemon-ds-wide', 'states');
+  it('leva o ponto mais novo de um modo do Game Boy para o outro', () => {
+    const rom = path.join(root, 'Roms', 'vermelho.gb');
+    const save = path.join(root, 'saves', 'ponto.sav');
+    const folder = path.join(root, 'engines', 'fulldex', 'pokemon-ds-wide');
+    const states = path.join(folder, 'states');
     mkdirSync(states, { recursive: true });
     mkdirSync(path.dirname(save), { recursive: true });
-    const own = save.replace('.sav', '.resume');
-    const wide = path.join(states, 'red.ss.auto-1');
-    writeFileSync(own, 'a');
-    expect([pointFits(root, 'red', save, false), pointFits(root, 'red', save, true)]).toEqual([true, false]);
-    writeFileSync(wide, 'b');
-    utimesSync(own, new Date(), new Date(Date.now() - 60_000));
-    expect([pointFits(root, 'red', save, false), pointFits(root, 'red', save, true)]).toEqual([false, true]);
-    rmSync(own);
-    rmSync(wide);
+    const state = (mark: number, model: number) => { const data = Buffer.alloc(0x11800, mark); data.writeUInt32LE(0x400003, 0); data[8] = model; return data; };
+    const chunk = (name: string, data: Buffer) => { const head = Buffer.alloc(8); head.writeUInt32BE(data.length, 0); head.write(name, 4, 'latin1'); return Buffer.concat([head, data, Buffer.alloc(4)]); };
+    const picture = (data: Buffer) => Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), chunk('IHDR', Buffer.alloc(13)), chunk('gbAs', deflateSync(data)), chunk('IEND', Buffer.alloc(0))]);
+    const put = (file: string, data: Buffer, age: number) => { writeFileSync(file, data); utimesSync(file, new Date(), new Date(Date.now() - age * 1000)); };
+    const share = (wide: boolean) => sharePoints({ gameId: 'red', rom, save, folder, wide, resume: true });
+    const [point, manual, automatic] = [save.replace('.sav', '.resume'), save.replace('.sav', '.state'), path.join(states, 'red.ss.auto-1-2')];
+    put(point, picture(state(1, 0x20)), 50);
+    put(manual, picture(state(2, 0x20)), 50);
+    expect(share(true)).toBe(path.join(states, 'red.point'));
+    expect(readFileSync(path.join(states, 'red.point'))).toEqual(state(1, 0x80));
+    expect(readFileSync(path.join(states, 'red.ss'))).toEqual(state(2, 0x80));
+    put(automatic, state(3, 0x80), 20);
+    writeFileSync(`${automatic}.save`, 'marca');
+    expect(share(true)).toBeNull(); // o da tela larga é o mais novo
+    share(false);
+    // Volta como Super Game Boy, dentro de uma imagem, com a moldura e as cores que estavam no ponto anterior.
+    const back = state(3, 0x20).fill(1, 0xd4, 0xf4).fill(1, 0xc780);
+    expect(readFileSync(point).toString('latin1', 1, 4)).toBe('PNG');
+    expect([readPoint(readFileSync(point)), readPoint(readFileSync(manual))]).toEqual([back, state(2, 0x20)]);
+    put(automatic, Buffer.from('cortado'), 0);
+    share(false);
+    expect(readPoint(readFileSync(point))).toEqual(back);
+    for (const file of [point, `${point}.previous`, manual, automatic, `${automatic}.save`]) rmSync(file, { force: true });
   });
 
   it('reconhece um save de Game Boy, com ou sem relógio', () => {

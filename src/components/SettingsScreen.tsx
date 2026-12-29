@@ -195,7 +195,7 @@ export function SettingsScreen({ ref, settings, cards, device, onChange, onClose
     ],
     screen: () => [
       { id: 'quick-resume', label: t('quickResume'), value: onOff(settings.quickResume), change: () => onChange({ ...settings, quickResume: !settings.quickResume }) },
-      ...(canWiden ? [{ id: 'wide-game-boy', label: t('wideGameBoy'), value: onOff(settings.wideGameBoy), change: () => set({ wideGameBoy: !settings.wideGameBoy }) }] : []),
+      ...(canWiden ? [{ id: 'wide-game-boy', label: t('wideGameBoy'), value: onOff(settings.gameBoyMode === 'wide'), change: () => set({ gameBoyMode: settings.gameBoyMode === 'wide' ? 'classic' : 'wide' }) }] : []),
       { id: 'look', label: t('look'), value: `${lookName(settings.look)} ›`, confirm: () => open('look', settings.look) },
       { id: 'tone', label: t('tone'), value: t(settings.tone === 'dark' ? 'toneDark' : 'toneLight'), change: () => set({ tone: settings.tone === 'dark' ? 'light' : 'dark' }) },
       { id: 'ui-scale', label: t('uiScale'), value: `${settings.uiSize}%`, change: step => onChange({ ...settings, uiSize: nextScale(settings.uiSize, step) }) },

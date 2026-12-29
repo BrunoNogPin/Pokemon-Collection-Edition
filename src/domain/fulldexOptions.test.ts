@@ -45,6 +45,9 @@ describe('opções dos jogos do FullDex', () => {
 
   it('nos jogos de Game Boy, mostra só o que vale neles', () => {
     const idsOf = (gameId: string) => readOptions({ ...emerald(), gameId }).map((option: { id: string }) => option.id);
+    expect(idsOf('emerald')).not.toContain('fill_sides'); // só o nosso FullDex preenche
+    writeFileSync(path.join(root, 'Pokemon Fulldex Launcher.exe'), '');
+    expect(idsOf('emerald')).toContain('fill_sides');
     for (const gameId of ['red', 'yellow', 'silver', 'crystal']) {
       expect(idsOf(gameId), gameId).toEqual(expect.arrayContaining(['widescreen', 'fill_sides', 'gb_zoom', 'run_b', 'instant_text', 'reusable_tms']));
       expect(idsOf(gameId), gameId).not.toContain('item_popups');

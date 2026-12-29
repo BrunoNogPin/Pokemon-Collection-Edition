@@ -9,14 +9,14 @@ Cada item fica num destes grupos: **Adicionado** (coisa nova), **Alterado** (fun
 ### Adicionado
 
 - Página do projeto, em `pagina/`, com a logo, as telas e como instalar.
-- **Game Boy em tela larga:** Red, Blue, Yellow, Gold, Silver e Crystal podem mostrar mais do mapa dos dois lados, com o mesmo save e o mesmo menu de pausa. Liga-se em Menu → Tela e controle. Por enquanto só no computador do autor: usa a nossa versão adaptada do FullDex (`forks/README.md`).
+- **Game Boy em tela larga:** Red, Blue, Yellow, Gold, Silver e Crystal mostram mais do mapa dos dois lados, com o mesmo save, os mesmos estados salvos e o mesmo menu de pausa. Já vem ligada; desliga-se em Menu → Tela e controle, e o jogo continua do mesmo ponto. Por enquanto só no computador do autor: usa a nossa versão adaptada do FullDex (`forks/README.md`).
 - **Mais opções nos jogos de Game Boy em tela larga**, cada uma ligada ou desligada no menu de pausa, sem perder o ponto do jogo: Red, Blue e Yellow
   todos coloridos; dia e noite pelo relógio do computador nesses três; câmera afastada (dois níveis); o primeiro Pokémon da equipe andando atrás de você
   (em Yellow, o Pikachu já anda; precisa da ROM de HeartGold ou SoulSilver); correr segurando B; texto instantâneo; e TM que não gasta.
-- Em batalhas e menus desses jogos, os lados da tela mostram um fundo suave no lugar das faixas pretas. Também se desliga no menu de pausa.
+- **Game Boy e Advance:** em batalhas e menus, o fundo da tela continua até as beiradas no lugar das faixas pretas. Onde a beirada é um desenho, como num mapa, fica um fundo suave. Desliga-se no menu de pausa.
 - Os cheats desses jogos agora funcionam em tela larga.
 - Primeiro programa adaptado por nós (fork): o FullDex, com duas correções. As laterais não piscam mais ao andar para a direita, e os jogos de Game Boy abrem direto.
-- **DS em uma tela só:** na tela larga, equipe, cartão de treinador, mochila de batalha e outros menus continuam até as beiradas, com o fundo do
+- **DS em uma tela só:** na tela larga, equipe, opções, mochila, Pokédex, resumo, caixas, loja, cartão de treinador e os outros menus continuam até as beiradas, dos lados, em cima e embaixo, com o fundo do
   próprio jogo no lugar das faixas pretas, até o quadriculado de Black e White. Quem preferir o tamanho original desliga **Tela larga** (antes "Mundo em tela larga") no menu de pausa.
 - DS: opção de deixar o Pokétch ou o C-Gear pequeno num canto enquanto você anda (menos em HeartGold e SoulSilver). Como os lados dos menus, usa a nossa versão do FullDex.
 - DS: opções de **câmera afastada** (dois níveis) e de **adiantar o relógio do jogo**, por horas, dias ou meses.
@@ -35,7 +35,8 @@ Cada item fica num destes grupos: **Adicionado** (coisa nova), **Alterado** (fun
 
 - Ultra Sun e Ultra Moon: sem controle ligado, as setas do teclado fazem o personagem andar. Antes chamavam a Poké Montaria.
 - 3DS: a página de controles mostrava as teclas A e B, X e Y trocadas.
-- 3DS: "Melhorar as texturas" não oferece mais o modo por IA, que não fazia nada: falta um arquivo que o programa não traz. Quem o tinha escolhido passa para o Suave.
+- 3DS: **"Melhorar as texturas" saiu do menu.** O modo Suave enchia a memória da placa de vídeo em segundos e derrubava o jogo para menos de 20 quadros
+  por segundo; o modo por IA não fazia nada, porque falta um arquivo que o programa não traz. Quem tinha escolhido um dos dois volta para o desligado. Para mais nitidez, use **Menus e letras nítidos**.
 
 ## 0.11.0 (28/12/2026)
 

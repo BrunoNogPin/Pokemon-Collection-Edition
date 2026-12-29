@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Launcher <launcher@localhost>
 Date: Tue, 29 Dec 2026 17:29:38 -0300
-Subject: [PATCH 4/5] DS games: carry a menu's background on beside it, touch
+Subject: [PATCH 4/6] DS games: carry a menu's background on beside it, touch
  screen in a corner while walking
 
 menu_fill (on): beside a menu shown alone, its background's own colours go on to

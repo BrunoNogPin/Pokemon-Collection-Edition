@@ -92,12 +92,17 @@ describe('opções de 3DS', () => {
 
   const now = (id: string) => n3ds.readOptions(game()).find((option: { id: string }) => option.id === id);
 
-  it('não oferece o aumento por IA sem o arquivo dele, e troca pelo suave ao abrir', () => {
+  it('desliga ao abrir o aumento de imagem que trava o jogo e o que não tem o arquivo de IA', () => {
     mkdirSync(path.join(root, 'config'));
-    writeFileSync(path.join(root, 'config/settings.toml'), 'upscale = "Ai"\n');
-    expect(now('upscale').values).toEqual(['Off', 'Smooth']);
-    n3ds.applyLaunch(game(), { padLayout: 'standard', pad: true });
-    expect(now('upscale').value).toBe('Smooth');
+    const opened = (value: string) => {
+      writeFileSync(path.join(root, 'config/settings.toml'), `upscale = "${value}"\n`);
+      n3ds.applyLaunch(game(), { padLayout: 'standard', pad: true });
+      return n3ds.readToml(read('config/settings.toml'), 'upscale');
+    };
+    expect([now('upscale'), opened('Smooth'), opened('Ai')]).toEqual([undefined, 'Off', 'Off']);
+    mkdirSync(path.join(root, 'models'));
+    writeFileSync(path.join(root, 'models/textures.txa'), '');
+    expect([now('upscale').values, opened('Smooth'), opened('Ai')]).toEqual([['Off', 'Ai'], 'Off', 'Ai']);
   });
 
   it('desliga e liga o desenho novo da batalha em Ultra Sun', () => {

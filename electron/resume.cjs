@@ -38,13 +38,6 @@ function closingStates(root, gameId, save) {
 /** O motor deixou um estado para retomar? since: quando o jogo abriu; before: já havia um válido antes. */
 const leftState = (root, gameId, save, since, before) => closingStates(root, gameId, save).some(file => modified(file) >= (before ? 1 : since));
 
-/** Game Boy: o ponto guardado por último é o da tela larga (wide) ou o do launcher? Um não abre no outro. */
-function pointFits(root, gameId, save, wide) {
-  const own = save.replace(/\.sav$/, '.resume');
-  const others = closingStates(root, gameId, save).filter(file => file !== own).map(modified);
-  return (Math.max(0, ...others) > modified(own)) === wide;
-}
-
 /** Anota que o jogo abriu: se o launcher for encerrado antes dele, o estado deixado ainda pode ser reconhecido. */
 function recordOpen(saves, gameId) {
   const record = readRecord(saves);
@@ -82,4 +75,4 @@ function listResumable(root, paths) {
   });
 }
 
-module.exports = { leftState, pointFits, recordOpen, recordClose, canResume, listResumable };
+module.exports = { leftState, recordOpen, recordClose, canResume, listResumable };

@@ -176,7 +176,7 @@ function planLaunch(root, request) {
     if (!isPrepared(executable, gameId)) return fail('NEEDS_PREPARE', 'O jogo precisa ser preparado uma vez.', { engine: engine.name });
     return { ok: true, engineId, n3ds: true, engine: engine.name, executable, rom, saves, save };
   }
-  const program = (engineId === 'fulldex' && platform === 'nds' && dsProgramIn(path.dirname(executable))) || executable;
+  const program = (engineId === 'fulldex' && dsProgramIn(path.dirname(executable))) || executable;
   return { ok: true, engineId, gba: FULLDEX_GBA_GAMES.has(gameId), engine: engine.name, executable: program, args: engineArgs(engineId, { rom, gameId, save, fullscreen, executable }), rom, saves, save };
 }
 

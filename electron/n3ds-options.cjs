@@ -33,7 +33,7 @@ const OPTIONS = [
   toggle('graphics', 'n3_outlines', true, ofGame('Outlines')),
   toggle('graphics', 'n3_battle_shading', false, ofGame('Battle shading', { games: ORAS })),
   toggle('graphics', 'sharp_menus', false, { get: folder => sharp.isOn(folder), set: sharp.turn, note: 'sharpMenusNote' }),
-  words('graphics', 'upscale', { Off: 'lvl_off', Smooth: 'lvl_smooth', Ai: 'lvl_ai' }),
+  words('graphics', 'upscale', { Off: 'lvl_off', Ai: 'lvl_ai' }),
   toggle('graphics', 'hd_textures', true),
   toggle('graphics', 'smooth', false),
   words('video', 'layout', { Merged: 'lvl_one_screen', SideBySide: 'lvl_side_by_side', TopOnly: 'lvl_top_only', BigBeside: 'lvl_big_beside', BigTop: 'lvl_big_top', Original: 'lvl_stacked' }),
@@ -99,8 +99,7 @@ function setToml(text, key, value, table) {
 }
 
 const read = file => (fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : '');
-const optionsOf = (gameId, folder) => OPTIONS.filter(option => !option.games || option.games.includes(gameId))
-  .map(option => (option.id !== 'upscale' || has(folder, AI_MODEL) ? option : { ...option, values: option.values.slice(0, 2), labels: option.labels.slice(0, 2) }));
+const optionsOf = (gameId, folder) => OPTIONS.filter(option => (!option.games || option.games.includes(gameId)) && (option.id !== 'upscale' || has(folder, AI_MODEL)));
 const same = (one, other) => one === other || (one !== '' && Number(one) === Number(other));
 
 function readOptions({ gameId, folder }) {
@@ -125,14 +124,16 @@ function writeOptions({ gameId, folder }, changes) {
 }
 
 /**
- * O que o launcher acerta antes de cada abertura: o estilo do controle das Configurações, o aumento de imagem que este
- * programa não tem e, em Ultra Sun e Ultra Moon sem controle, as setas do teclado, que chamariam a Poké Montaria em vez de andar.
+ * O que o launcher acerta antes de cada abertura: o estilo do controle das Configurações, o aumento de imagem que trava
+ * o jogo e, em Ultra Sun e Ultra Moon sem controle, as setas do teclado, que chamariam a Poké Montaria em vez de andar.
  */
 function applyLaunch({ gameId, folder }, { padLayout, pad }) {
   const target = path.join(folder, SCREEN), directions = path.join(folder, DIRECTIONS);
   fs.mkdirSync(path.dirname(target), { recursive: true });
   let text = setToml(read(target), 'buttons', padLayout === 'nintendo' ? '"Nintendo"' : '"Xbox"');
-  if (readToml(text, 'upscale') === 'Ai' && !has(folder, AI_MODEL)) text = setToml(text, 'upscale', '"Smooth"');
+  // O "Smooth" do programa enche a memória da placa de vídeo em segundos (mais de 100 MB por segundo) e o jogo trava.
+  const upscale = readToml(text, 'upscale');
+  if (upscale === 'Smooth' || (upscale === 'Ai' && !has(folder, AI_MODEL))) text = setToml(text, 'upscale', '"Off"');
   if (sharp.isOn(folder)) text = setToml(text, 'hd_textures', 'true');
   if (ULTRA.includes(gameId)) {
     const chosen = read(directions), arrows = readToml(text, 'dpad') ?? 'Dpad';

@@ -1,0 +1,1219 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Launcher <launcher@localhost>
+Date: Tue, 29 Dec 2026 19:36:17 -0300
+Subject: [PATCH 6/6] Menus: every DS menu's background goes on around it; Game
+ Boy and GBA screens' to the sides
+
+DS: the pieces of a menu scene are filled on the four sides from their own edges (MenuFill). Game Boy and GBA:
+FILL THE SIDES carries the screen's background on (sides.h) and keeps the blurred picture for edges that are
+a drawing. FULLDEX_POINT: a state to start a Game Boy game from.
+---
+ frontend/gpucompose.h       |  32 ++--
+ frontend/main.cpp           |   4 +-
+ frontend/menufill.h         | 262 +++++++++++++++++++++++++++++
+ frontend/merged.h           | 324 +++++++++++++++---------------------
+ gba/frontend/gb_look.h      |  72 +-------
+ gba/frontend/main.cpp       |  46 ++++-
+ gba/frontend/sides.h        | 188 +++++++++++++++++++++
+ gba/patches/mgba-wide.patch |  10 +-
+ 8 files changed, 649 insertions(+), 289 deletions(-)
+ create mode 100644 frontend/menufill.h
+ create mode 100644 gba/frontend/sides.h
+
+diff --git a/frontend/gpucompose.h b/frontend/gpucompose.h
+index 24863c0e..e4da12f7 100644
+--- a/frontend/gpucompose.h
++++ b/frontend/gpucompose.h
+@@ -55,6 +55,7 @@ public:
+ 
+         if (useWide) DrawWide(scene, screens, outW, outH, v, smooth, *wide);
+         else if (scene.edgeFill && !scene.items.empty() && scene.items[0].screen >= 0) DrawEdgeFill(screens[scene.items[0].screen], outW, v);
++        else if (scene.menuBars && DrawMenuFill(scene, screens, outW, outH, v)) {}
+         else if ((scene.softBars || (scene.wide && scene.narrow)) && !scene.items.empty() && scene.items[0].screen >= 0 && v.originX > 0)
+         {
+             const bool held = scene.wide && scene.narrow && wide && MergedHeldWorld(*wide, screens[scene.items[0].screen], outW, outH);
+@@ -742,34 +743,27 @@ private:
+         SDL_RenderSetClipRect(R, nullptr);
+     }
+ 
+-    // The bars beside a menu (MergedMenuBars), a pixel per screen pixel, with one more column under the screen itself.
+-    void DrawMenuBars(int outW, const MergedView& v)
++    // What goes around a menu (MenuFill), a pixel per screen pixel. False: nothing does.
++    bool DrawMenuFill(const Scene& scene, const ScreenImage screens[2], int outW, int outH, const MergedView& v)
+     {
+-        const int w = std::min((int)std::ceil(v.originX / v.unit), 1024) + 1;
+-        MenuPixels.resize((size_t)w * 192);
+-        for (int side = 0; side < 2; side++)
++        Menu.Make(scene, screens, -v.originX / v.unit, -v.originY / v.unit, (outW - v.originX) / v.unit, (outH - v.originY) / v.unit);
++        if (MenuTex.size() < Menu.strips.size()) MenuTex.resize(Menu.strips.size());
++        for (size_t i = 0; i < Menu.strips.size(); i++)
+         {
+-            const int first = side ? 255 : 1 - w; // (columns 0 and 255 lie under the screen)
+-            for (int y = 0; y < 192; y++)
+-                for (int k = 0; k < w; k++)
+-                {
+-                    const int x = first + k;
+-                    MenuPixels[(size_t)y * w + k] = Menu.At(side ? std::max(x, 256) : std::min(x, -1), y);
+-                }
+-            SDL_Texture* t = Make(NarrowTex[side], w, 192);
++            const MenuStrip& s = Menu.strips[i];
++            SDL_Texture* t = Make(MenuTex[i], s.w, s.h);
+             if (!t) continue;
+             SDL_SetTextureBlendMode(t, SDL_BLENDMODE_NONE);
+             SDL_SetTextureScaleMode(t, SDL_ScaleModeNearest);
+-            SDL_UpdateTexture(t, nullptr, MenuPixels.data(), w * 4);
+-            const SDL_FRect dst { v.originX + first * v.unit, v.originY, w * v.unit, 192 * v.unit };
++            SDL_UpdateTexture(t, nullptr, s.px.data(), s.w * 4);
++            const SDL_FRect dst { v.originX + s.x * v.unit, v.originY + s.y * v.unit, s.w * s.scale * v.unit, s.h * s.scale * v.unit };
+             SDL_RenderCopyF(R, t, nullptr, &dst);
+         }
+-        (void)outW;
++        return !Menu.strips.empty();
+     }
+ 
+     void DrawNarrowBars(const Scene& scene, const ScreenImage& top, int outW, int outH, const MergedView& v, bool calm, bool held = false)
+     {
+-        if (scene.menuBars && !scene.wide && MergedMenuBars(top, Menu)) { DrawMenuBars(outW, v); return; }
+         uint32_t bars[2][192];
+         MergedNarrowBars(top, bars[0], bars[1], calm);
+         // (Over the held world only the band's rows: see MergedHeldWorld.)
+@@ -898,8 +892,8 @@ private:
+     std::vector<uint8_t> CrispAny;
+     std::vector<uint32_t> CrispBuf;
+     std::vector<bool> CachedPremul; // (each slot's last blend mode, for a texture not uploaded again)
+-    MenuBars Menu;
+-    std::vector<uint32_t> MenuPixels;
++    MenuFill Menu;
++    std::vector<Tex> MenuTex;
+     Tex WideTex, LiveTex, EdgeTex[2], EdgeInTex[2], FillTex[2], CoverTex[2], NarrowTex[2], WeatherTex[2];
+     Tex BackdropWingTex[2];
+     std::vector<uint32_t> BackdropWing;
+diff --git a/frontend/main.cpp b/frontend/main.cpp
+index 7b2eb483..c36fb23d 100644
+--- a/frontend/main.cpp
++++ b/frontend/main.cpp
+@@ -16849,6 +16849,9 @@ int main(int argc, char** argv)
+             // smaller, stand on the colour of their own upper and lower edges, darker. Part of the wide picture: at the
+             // game's own size (WIDESCREEN WORLD off, or 4:3), the sides stay black.
+             const bool fillSides = cfg.wide && cfg.aspect != 4;
++            // (Its pieces' own backgrounds go on around them: MenuFill. Not around the films, whose edges are not a menu's.)
++            picked.menuBars = fillSides && !picked.wide && !picked.edgeFill && picked.bgScreen < 0 && !picked.bgColor &&
++                strcmp(picked.name, "intro") && strcmp(picked.name, "evolution") && strcmp(picked.name, "battle");
+             if (fillSides && !picked.wide && !picked.edgeFill && picked.bgScreen < 0 && !picked.bgColor)
+             {
+                 if (picked.items.size() == 1 && whole(picked.items[0])) picked.softBars = true;
+@@ -16865,7 +16868,6 @@ int main(int argc, char** argv)
+                         for (int k = 0; k < 3; k++) picked.bgColor |= (sum[k] / n * 150 >> 8) << (8 * k);
+                 }
+             }
+-            picked.menuBars = fillSides;
+             if (!fillSides && picked.items.size() == 1 && whole(picked.items[0]))
+             {
+                 picked.softBars = false;
+diff --git a/frontend/menufill.h b/frontend/menufill.h
+new file mode 100644
+index 00000000..69d56544
+--- /dev/null
++++ b/frontend/menufill.h
+@@ -0,0 +1,262 @@
++#pragma once
++// The background of a menu, carried on beyond the edges of its screen (launcher): the DS games' menus around their
++// pieces (merged.h, MenuFill), and the sides of the Game Boy and Game Boy Advance screens drawn at their own width
++// (gba/frontend/sides.h).
++#include <algorithm>
++#include <cstdint>
++#include <cstdlib>
++#include <vector>
++
++// A piece of a screen, copied out (no side over 256), with the layer each of its pixels came from.
++struct MenuCrop
++{
++    enum { Sprite = 0x10 }; // (LAYER_OBJ in merged.h)
++    int w = 0, h = 0;
++    std::vector<uint32_t> px;
++    std::vector<uint8_t> layer;
++    uint32_t At(int x, int y) const { return px[(size_t)y * w + x]; }
++    int Layer(int x, int y) const { return layer[(size_t)y * w + x]; }
++    void Size(int width, int height) { w = width; h = height; px.resize((size_t)w * h); layer.resize((size_t)w * h); }
++};
++inline int MenuApart(uint32_t a, uint32_t b)
++{
++    int most = 0;
++    for (int k = 0; k < 24; k += 8) most = std::max(most, std::abs((int)((a >> k) & 0xFF) - (int)((b >> k) & 0xFF)));
++    return most;
++}
++// Each row's outermost pixel, where it is of the background. Not of the background: sprites, and a layer that shows at
++// an edge between two stretches of another one (buttons, a selection frame), unless it takes over a quarter of the edge.
++// The rows without a colour go from the one above to the one below when the two are close, else take the one below.
++// Where the background repeats a drawing across (a grid, a ruling), its rows go on with the drawing instead: `period`.
++struct MenuBars
++{
++    int w = 256;
++    uint32_t side[2][256];
++    uint8_t period[256];    // 0: one colour, side[]; else the drawing's width, 8 to 64
++    uint32_t cell[256][64]; // ...and its colours, by column modulo that width (0: side[] there)
++    // x: the column in the piece's pixels, below 0 on the left and from w on the right.
++    uint32_t At(int x, int y) const
++    {
++        const uint32_t c = period[y] ? cell[y][((x % period[y]) + period[y]) % period[y]] : 0;
++        return c ? c : side[x >= 0][y];
++    }
++};
++inline void MergedMenuPattern(const MenuCrop& s, const bool over[128], MenuBars& out, bool all);
++// The layers that are not the background.
++inline void MergedMenuOver(const MenuCrop& s, bool over[128])
++{
++    std::fill(over, over + 128, false);
++    over[MenuCrop::Sprite] = true;
++    for (int x : { 0, 1, 2, 3, s.w - 4, s.w - 3, s.w - 2, s.w - 1 })
++        for (int y = 1, before = -1, now = s.Layer(x, 0); y < s.h; y++)
++        {
++            const int next = s.Layer(x, y);
++            if (next == now) continue;
++            if (before == next) over[now] = true;
++            before = now;
++            now = next;
++        }
++    for (int x : { 0, s.w - 1 })
++    {
++        int rows[128] = {};
++        for (int y = 0; y < s.h; y++) rows[s.Layer(x, y)]++;
++        for (int l = 0; l < 128; l++)
++            if (l != MenuCrop::Sprite && rows[l] * 4 > s.h) over[l] = false;
++    }
++}
++// False (nothing written) where a side has no row of the background.
++inline bool MergedMenuBars(const MenuCrop& s, MenuBars& out)
++{
++    bool over[128];
++    MergedMenuOver(s, over);
++    for (int side = 0; side < 2; side++)
++    {
++        uint32_t* const bar = out.side[side];
++        auto column = [&](int k) { return side ? s.w - 1 - k : k; };
++        auto at = [&](int k, int y) { return s.At(column(k), y); };
++        bool known[256], sure[256];
++        int surely = 0, ruled = 0;
++        for (int y = 0; y < s.h; y++)
++        {
++            const int l = s.Layer(column(0), y);
++            known[y] = !over[l];
++            sure[y] = known[y] && s.Layer(column(1), y) == l && s.Layer(column(2), y) == l;
++            if (!sure[y]) continue;
++            surely++;
++            const int step = MenuApart(at(0, y), at(1, y));
++            ruled += step > 5 && MenuApart(at(1, y), at(3, y)) * 3 < step; // (in proportion: a fading menu's colours lie closer)
++        }
++        // A ruled line along the edge itself (the Gen 5 party's grid): the pixel beside it. (Not a button's outline
++        // beside the edge, HGSS's bag in battle: there the colour does not go on inwards.)
++        const bool line = surely * 19 > s.h && ruled * 2 > surely;
++        int last = -1;
++        for (int y = 0; y < s.h; y++)
++        {
++            if (line) known[y] = sure[y];
++            if (!known[y]) continue;
++            const uint32_t here = bar[y] = at(line ? 1 : 0, y);
++            if (last < 0) std::fill(bar, bar + y, here);
++            else if (MenuApart(bar[last], here) >= 48) std::fill(bar + last + 1, bar + y, here);
++            else
++                for (int g = last + 1; g < y; g++)
++                {
++                    uint32_t c = 0xFF000000;
++                    for (int k = 0; k < 24; k += 8)
++                    {
++                        const int a = (bar[last] >> k) & 0xFF, b = (here >> k) & 0xFF;
++                        c |= (uint32_t)(a + (b - a) * (g - last) / (y - last)) << k;
++                    }
++                    bar[g] = c;
++                }
++            last = y;
++        }
++        if (last < 0) return false;
++        std::fill(bar + last + 1, bar + s.h, bar[last]);
++    }
++    out.w = s.w;
++    MergedMenuPattern(s, over, out, false);
++    return true;
++}
++// Above and below a piece (turned on its side: its rows are the screen's columns): the drawing its background repeats,
++// or, where one colour fills most of that edge, that colour. Never each column's own: that would draw stripes.
++// Per side, false where there is neither.
++inline void MergedMenuCaps(const MenuCrop& s, MenuBars& out, bool good[2])
++{
++    bool over[128];
++    MergedMenuOver(s, over);
++    out.w = s.w;
++    for (int side = 0; side < 2; side++)
++    {
++        const int x = side ? s.w - 1 : 0;
++        int best = 0, seen = 0;
++        uint32_t colour = 0;
++        for (int y = 0; y < s.h; y++) seen += !over[s.Layer(x, y)];
++        for (int y = 0; y < s.h; y += 3)
++        {
++            if (over[s.Layer(x, y)]) continue;
++            int like = 0;
++            for (int o = 0; o < s.h; o++) like += !over[s.Layer(x, o)] && MenuApart(s.At(x, o), s.At(x, y)) <= 6;
++            if (like > best) { best = like; colour = s.At(x, y); }
++        }
++        good[side] = seen * 2 > s.h && best * 5 >= seen * 3;
++        std::fill(out.side[side], out.side[side] + s.h, colour);
++    }
++    MergedMenuPattern(s, over, out, true);
++    int rows = 0;
++    for (int y = 0; y < s.h; y++) rows += out.period[y] > 0;
++    // (And it has to be what the edge shows, not only something further in: the wall of the Gen 5 boxes.)
++    int seen = 0, same = 0;
++    for (int y = 0; y < s.h; y++)
++        for (int k = 0; k < 8; k++)
++            for (int x : { k, s.w - 1 - k })
++            {
++                if (over[s.Layer(x, y)]) continue;
++                seen++;
++                same += out.period[y] && MenuApart(out.At(x, y), s.At(x, y)) <= 12;
++            }
++    if (rows * 10 >= s.h * 9 && same * 10 >= seen * 7) good[0] = good[1] = true;
++    else std::fill(out.period, out.period + s.h, (uint8_t)0);
++}
++// The drawing a menu's background repeats across, if it does: for each background layer at an edge, the smallest step
++// (8 to 64, by 8) at which its drawn pixels come again; then each place of that square is the median of all its copies
++// on the screen, with the row's own light, so that what lies over one of them does not show.
++// all: a layer along most of an edge has all the rows (and no light of their own is taken off), and the drawing has to
++// repeat downwards too (each row by itself would be a column of the screen, drawn out: stripes).
++inline void MergedMenuPattern(const MenuCrop& s, const bool over[128], MenuBars& out, bool all)
++{
++    const int W = s.w, H = s.h;
++    std::fill(out.period, out.period + H, (uint8_t)0);
++    int area[128] = {};
++    for (uint8_t l : s.layer) area[l]++;
++    auto part = [](uint32_t c, int k) { return (int)((c >> (8 * k)) & 0xFF); };
++    // The background row each row goes by: itself, or the nearest one (as the colours above).
++    int by[256];
++    bool any = false;
++    for (int y = 0; y < H; y++)
++    {
++        by[y] = -1;
++        for (int d = 0; d < H && by[y] < 0; d++)
++            for (int row : { y - d, y + d })
++                if (by[y] < 0 && row >= 0 && row < H && (!over[s.Layer(0, row)] || !over[s.Layer(W - 1, row)])) by[y] = row;
++        any |= by[y] >= 0;
++    }
++    if (!any) return;
++    static thread_local bool drawn[256][256];
++    for (int l = 0; l < 128; l++)
++    {
++        if (over[l] || area[l] * 12 < W * H) continue;
++        bool owns[256];
++        int owner = 0;
++        for (int y = 0; y < H; y++) owner += owns[y] = by[y] >= 0 && (s.Layer(0, by[y]) == l || s.Layer(W - 1, by[y]) == l);
++        if (!owner) continue;
++        if (all)
++        {
++            if (owner * 5 < H * 3) continue;
++            std::fill(owns, owns + H, true);
++        }
++        int marks = 0;
++        for (int y = 0; y < H; y++)
++            for (int x = 0; x < W; x++)
++                marks += drawn[y][x] = x > 0 && s.Layer(x, y) == l && s.Layer(x - 1, y) == l && MenuApart(s.At(x, y), s.At(x - 1, y)) > 4;
++        if (marks * 100 < area[l]) continue;
++        int width = 0;
++        for (int step = 8; step <= 64 && step * 2 <= W && !width; step += 8)
++        {
++            int pairs = 0, same = 0;
++            for (int y = 0; y < H; y++)
++                for (int x = step; x < W; x++)
++                    if ((drawn[y][x] || drawn[y][x - step]) && s.Layer(x, y) == l && s.Layer(x - step, y) == l)
++                    {
++                        pairs++;
++                        same += MenuApart(s.At(x, y), s.At(x - step, y)) <= 6;
++                    }
++            if (pairs >= 100 && same * 5 > pairs * 4) width = step;
++        }
++        if (!width) continue;
++        // One place of the square, seen in the rows from `first` on: its median (over the row's own light), and whether most agree.
++        auto place = [&](int column, int first, int step, int middle[3], int& seen) {
++            static thread_local int16_t votes[3][256 * 32];
++            seen = 0;
++            for (int y = first; y < H; y += step)
++                if (owns[y])
++                    for (int x = column; x < W; x += width)
++                        if (s.Layer(x, y) == l)
++                        {
++                            const uint32_t c = s.At(x, y), light = all ? 0 : out.side[0][y];
++                            for (int k = 0; k < 3; k++) votes[k][seen] = (int16_t)(part(c, k) - part(light, k));
++                            seen++;
++                        }
++            if (!seen) return false;
++            static thread_local int16_t sorted[256 * 32];
++            for (int k = 0; k < 3; k++)
++            {
++                std::copy(votes[k], votes[k] + seen, sorted);
++                std::nth_element(sorted, sorted + seen / 2, sorted + seen);
++                middle[k] = sorted[seen / 2];
++            }
++            int agree = 0;
++            for (int i = 0; i < seen; i++)
++                agree += std::abs(votes[0][i] - middle[0]) <= 12 && std::abs(votes[1][i] - middle[1]) <= 12 && std::abs(votes[2][i] - middle[2]) <= 12;
++            return seen >= 3 && agree * 20 >= seen * 11;
++        };
++        int lone = 0;
++        for (int row = 0; row < width; row++)
++            for (int column = 0; column < width; column++)
++            {
++                int middle[3], seen;
++                const bool square = place(column, row, width, middle, seen);
++                if (!square && all) { lone++; seen = 0; }
++                for (int y = row; y < H; y += width)
++                {
++                    if (!owns[y]) continue;
++                    if (!square && !all) place(column, y, H, middle, seen); // (it does not repeat downwards: this row alone)
++                    out.period[y] = (uint8_t)width;
++                    uint32_t c = seen ? 0xFF000000 : 0;
++                    if (seen)
++                        for (int k = 0; k < 3; k++) c |= (uint32_t)std::clamp(middle[k] + (all ? 0 : part(out.side[0][y], k)), 0, 255) << (8 * k);
++                    out.cell[y][column] = c;
++                }
++            }
++        if (lone * 4 > width * width) std::fill(out.period, out.period + H, (uint8_t)0);
++    }
++}
+diff --git a/frontend/merged.h b/frontend/merged.h
+index 73e763e7..2ea83d90 100644
+--- a/frontend/merged.h
++++ b/frontend/merged.h
+@@ -15,6 +15,7 @@
+ #include <vector>
+ #include <SDL.h>
+ #include "../melonDS/src/SsrEdge.h"
++#include "menufill.h"
+ 
+ // Layer classes, derived from the 2D renderer's per-pixel flags.
+ enum : uint8_t
+@@ -153,7 +154,8 @@ struct Scene
+     // fill is blended with the wide world instead of the screen's own 3D (stripes otherwise).
+     bool smartEdges = false;
+     // Rows of a closed 2D window whose non-repeating border must stay inside the
+-    // original screen, including its otherwise-flat top and bottom strokes.
++    // original screen, including its otherwise-flat top and bottom strokes. (2: not a window but
++    // a menu's margin, whose colours go on: MergedPrepareEdgeWindows.)
+     uint8_t edgeWindow[2][192] = {};
+     // With `wide`: rows of a wipe made of bands that come in from the screen's sides behind a
+     // row of teeth (HeartGold's and SoulSilver's wild encounters). Per side and row, 1: the
+@@ -171,8 +173,8 @@ struct Scene
+     // A single screen at full height on a wide view: the bars beside it in soft colours from
+     // its edges (MergedNarrowBars) rather than one colour.
+     bool softBars = false;
+-    // With `softBars`, beside a menu: its background's own colours carried on, sharp, with the buttons and the
+-    // cursor left out (MergedMenuBars). Without the picture's layers, the soft ones.
++    // Around a menu's pieces: their background's own colours carried on to the edges of the view, sharp, with the
++    // buttons and the cursor left out (MenuFill). Without the picture's layers, softBars' ones.
+     bool menuBars = false;
+     // With `wide`: the game's weather particles (sprites over the world: sand, rain, snow) are
+     // on the top screen; they are repeated beside it (the screen's sprites at their place one
+@@ -569,7 +571,17 @@ inline void MergedPrepareEdgeWindows(Scene& scene, const ScreenImage* screens)
+                 }
+                 ++y;
+             } while (y < 192 && LayerClass(top.flags[y * 256 + x]) == cls && (top.edgeBlend[y * 2 + side] >> 8) == 0);
+-            if (window) std::fill(scene.edgeWindow[side] + first, scene.edgeWindow[side] + y, 1);
++            if (!window) continue;
++            // The whole height in a few plain colours is a menu's margin, not a window (Black's and White's shops: the
++            // list's border and the description under it, the room's darkness beside them): those colours go on.
++            int changes = 0;
++            bool picture = y - first < 184;
++            for (int r = first; r < y && !picture; ++r)
++            {
++                picture = (top.edgeFlat[r * 2 + side] & 2) != 0;
++                changes += r > first && ((top.pixels[r * 256 + x] ^ top.pixels[(r - 1) * 256 + x]) & 0xFFFFFF) != 0;
++            }
++            std::fill(scene.edgeWindow[side] + first, scene.edgeWindow[side] + y, picture || changes > 12 ? 1 : 2);
+         }
+     }
+ }
+@@ -707,7 +719,7 @@ inline EdgeContinuation MergedEdgeContinuation(const Scene& scene, const ScreenI
+             if (dist[0] < 99 && dist[1] < 99) return band[dist[1] < dist[0]];
+         }
+     }
+-    if (scene.edgeWindow[side][sy]) return none;
++    if (scene.edgeWindow[side][sy] == 1) return none;
+     const uint8_t cls = LayerClass(top.flags[sy * 256 + sx]);
+     // (Not a layer the scene leaves out: that one is not drawn on the screen either.)
+     if (cls == LAYER_3D || (cls & scene.items[0].drop)) return none;
+@@ -731,6 +743,7 @@ inline EdgeContinuation MergedEdgeContinuation(const Scene& scene, const ScreenI
+     }
+     const uint16_t blend = top.edgeBlend[sy * 2 + side];
+     const int eva = blend & 0xFF, evb = blend >> 8;
++    if (scene.edgeWindow[side][sy] == 2) return finished;
+     if (!(top.edgeFlat[sy * 2 + side] & 1))
+     {
+         // Not one colour at the edge. A band of one background, not mixed with the world,
+@@ -1704,193 +1717,107 @@ inline const uint32_t* MergedFillWideHoles(const WideImage& wide, int screenX0,
+ // picture's rows keep their bars.
+ struct Scene;
+ inline void MergedNarrowBands(const Scene& scene, const ScreenImage& top, uint32_t left[192], uint32_t right[192]);
+-// The bars beside a menu (Scene::menuBars): each row's outermost pixel, where it is of the background. Not of the background:
+-// sprites, and a layer that shows at an edge between two stretches of another one (buttons, a selection frame), unless it
+-// takes over a quarter of the edge. The rows without a colour go from the one above to the one below when the two are
+-// close, else take the one below. False (nothing written) where a side has no row of the background.
+-// Where the background repeats a drawing across (a grid, a ruling), its rows go on with the drawing instead: `period`.
+-struct MenuBars
+-{
+-    uint32_t side[2][192];
+-    uint8_t period[192];    // 0: one colour, side[]; else the drawing's width, 8 to 64
+-    uint32_t cell[192][64]; // ...and its colours, by column modulo that width (0: side[] there)
+-    // x: the column in screen pixels, below 0 on the left and from 256 on the right.
+-    uint32_t At(int x, int y) const
+-    {
+-        const uint32_t c = period[y] ? cell[y][((x % period[y]) + period[y]) % period[y]] : 0;
+-        return c ? c : side[x >= 0][y];
+-    }
+-};
+-inline void MergedMenuPattern(const ScreenImage& s, const bool over[128], MenuBars& out);
+-inline bool MergedMenuBars(const ScreenImage& s, MenuBars& out)
+-{
+-    if (!s.flags) return false;
+-    auto layer = [&](int x, int y) { return LayerClass(s.flags[y * 256 + x]) & 0x7F; };
+-    auto apart = [](uint32_t a, uint32_t b) {
+-        int most = 0;
+-        for (int k = 0; k < 24; k += 8) most = std::max(most, std::abs((int)((a >> k) & 0xFF) - (int)((b >> k) & 0xFF)));
+-        return most;
+-    };
+-    bool over[128] = {};
+-    over[LAYER_OBJ] = true;
+-    for (int x : { 0, 1, 2, 3, 252, 253, 254, 255 })
+-        for (int y = 1, before = -1, now = layer(x, 0); y < 192; y++)
++// The bars around a menu (Scene::menuBars), from menufill.h. A piece of a screen, copied out (and turned on its side
++// for the bars above and below it).
++static_assert(MenuCrop::Sprite == LAYER_OBJ, "menufill.h");
++inline void MenuTake(MenuCrop& to, const ScreenImage& s, const Element& el, bool turned)
++{
++    to.Size(turned ? el.sh : el.sw, turned ? el.sw : el.sh);
++    for (int y = 0; y < el.sh; y++)
++        for (int x = 0; x < el.sw; x++)
+         {
+-            const int next = layer(x, y);
+-            if (next == now) continue;
+-            if (before == next) over[now] = true;
+-            before = now;
+-            now = next;
++            const size_t from = (size_t)(el.sy + y) * 256 + el.sx + x, i = turned ? (size_t)x * to.w + y : (size_t)y * to.w + x;
++            to.px[i] = 0xFF000000 | (s.pixels[from] & 0xFFFFFF);
++            to.layer[i] = LayerClass(s.flags[from]) & 0x7F;
+         }
+-    for (int x : { 0, 255 })
+-    {
+-        int rows[128] = {};
+-        for (int y = 0; y < 192; y++) rows[layer(x, y)]++;
+-        for (int l = 0; l < 128; l++)
+-            if (l != LAYER_OBJ && rows[l] > 48) over[l] = false;
+-    }
+-    uint32_t bars[2][192];
+-    for (int side = 0; side < 2; side++)
++}
++// What is drawn around a menu, under its pieces: pictures of the pieces' own pixels, placed in the view as they are.
++struct MenuStrip { std::vector<uint32_t> px; int w = 0, h = 0; float x = 0, y = 0, scale = 1; };
++struct MenuFill
++{
++    std::vector<MenuStrip> strips;
++    // left, top, right, bottom: the view, in the coordinates the pieces are placed in.
++    void Make(const Scene& scene, const ScreenImage screens[2], float left, float top, float right, float bottom)
+     {
+-        auto at = [&](int k, int y) { return s.pixels[y * 256 + (side ? 255 - k : k)]; };
+-        bool known[192], sure[192];
+-        int surely = 0, ruled = 0;
+-        for (int y = 0; y < 192; y++)
++        strips.clear();
++        std::vector<const Element*> pieces;
++        for (const Element& e : scene.items)
+         {
+-            const int l = layer(side ? 255 : 0, y);
+-            known[y] = !over[l];
+-            sure[y] = known[y] && layer(side ? 254 : 1, y) == l && layer(side ? 253 : 2, y) == l;
+-            if (!sure[y]) continue;
+-            surely++;
+-            const int step = apart(at(0, y), at(1, y));
+-            ruled += step > 5 && apart(at(1, y), at(3, y)) * 3 < step; // (in proportion: a fading menu's colours lie closer)
++            if (e.screen < 0 || e.screen > 1 || !screens[e.screen].flags || !screens[e.screen].pixels) continue;
++            if (e.wideOnly || e.alpha != 255 || e.drop || e.keys[0] != 0xFFFFFFFF || e.keyGrey || e.flipX || e.flipY || e.stretchX != 1.0f) continue;
++            if (e.sw < 32 || e.sh < 16 || e.sx < 0 || e.sy < 0 || e.sx + e.sw > 256 || e.sh > 256) continue;
++            bool within = false; // (a piece over another one)
++            for (const Element& o : scene.items)
++                within |= &o != &e && o.screen >= 0 && (o.sw * o.scale > e.sw * e.scale + 0.5f || o.sh * o.scale > e.sh * e.scale + 0.5f) && o.dx <= e.dx + 0.5f &&
++                    o.dy <= e.dy + 0.5f && o.dx + o.sw * o.scale >= e.dx + e.sw * e.scale - 0.5f && o.dy + o.sh * o.scale >= e.dy + e.sh * e.scale - 0.5f;
++            if (!within) pieces.push_back(&e);
+         }
+-        // A ruled line along the edge itself (the Gen 5 party's grid): the pixel beside it. (Not a button's outline
+-        // beside the edge, HGSS's bag in battle: there the colour does not go on inwards.)
+-        const bool line = surely > 10 && ruled * 2 > surely;
+-        int last = -1;
+-        for (int y = 0; y < 192; y++)
++        static thread_local MenuCrop crop;
++        static thread_local MenuBars bars;
++        auto add = [&](int w, int h, float x, float y, float scale) -> MenuStrip& {
++            strips.push_back({});
++            MenuStrip& s = strips.back();
++            s.px.resize((size_t)w * h);
++            s.w = w; s.h = h; s.x = x; s.y = y; s.scale = scale;
++            return s;
++        };
++        // Above and below first; then beside, the outermost piece of a side last. (Each a pixel under its piece.)
++        // Screens side by side: only where all of them have a colour there and these go together, else a patchwork.
++        struct Cap { const Element* e; int side, n; MenuBars bars; };
++        static thread_local std::vector<Cap> caps;
++        caps.clear();
++        bool apart[2] = { false, false };
++        for (const Element* e : pieces)
+         {
+-            if (line) known[y] = sure[y];
+-            if (!known[y]) continue;
+-            const uint32_t here = bars[side][y] = 0xFF000000 | (at(line ? 1 : 0, y) & 0xFFFFFF);
+-            if (last < 0) std::fill(bars[side], bars[side] + y, here);
+-            else if (apart(bars[side][last], here) >= 48) std::fill(bars[side] + last + 1, bars[side] + y, here);
+-            else
+-                for (int g = last + 1; g < y; g++)
+-                {
+-                    uint32_t c = 0xFF000000;
+-                    for (int k = 0; k < 24; k += 8)
+-                    {
+-                        const int a = (bars[side][last] >> k) & 0xFF, b = (here >> k) & 0xFF;
+-                        c |= (uint32_t)(a + (b - a) * (g - last) / (y - last)) << k;
+-                    }
+-                    bars[side][g] = c;
+-                }
+-            last = y;
++            const int beyond[2] = { (int)std::ceil((e->dy - top) / e->scale - 0.01f), (int)std::ceil((bottom - e->dy) / e->scale - e->sh - 0.01f) };
++            bool open[2];
++            for (int side = 0; side < 2; side++) open[side] = beyond[side] > 0 && beyond[side] <= 512;
++            for (const Element* o : pieces) // (another piece is there: a stack)
++                if (o != e && o->dx < e->dx + e->sw * e->scale - 1 && o->dx + o->sw * o->scale > e->dx + 1) open[o->dy > e->dy] = false;
++            if (!open[0] && !open[1]) continue;
++            MenuTake(crop, screens[e->screen], *e, true);
++            bool good[2];
++            MergedMenuCaps(crop, bars, good);
++            for (int side = 0; side < 2; side++)
++            {
++                if (!open[side]) continue;
++                for (const Cap& c : caps) apart[side] |= c.side == side && MenuApart(c.bars.side[side][0], bars.side[side][0]) > 40;
++                if (good[side]) caps.push_back({ e, side, beyond[side] + 1, bars });
++                else apart[side] = true;
++            }
+         }
+-        if (last < 0) return false;
+-        std::fill(bars[side] + last + 1, bars[side] + 192, bars[side][last]);
+-    }
+-    std::copy(&bars[0][0], &bars[0][0] + 2 * 192, &out.side[0][0]);
+-    MergedMenuPattern(s, over, out);
+-    return true;
+-}
+-// The drawing a menu's background repeats across, if it does: for each background layer at an edge, the smallest step
+-// (8 to 64, by 8) at which its drawn pixels come again; then each place of that square is the median of all its copies
+-// on the screen, with the row's own light, so that what lies over one of them does not show.
+-inline void MergedMenuPattern(const ScreenImage& s, const bool over[128], MenuBars& out)
+-{
+-    std::fill(out.period, out.period + 192, (uint8_t)0);
+-    static thread_local uint8_t layer[192][256];
+-    int area[128] = {};
+-    for (int y = 0; y < 192; y++)
+-        for (int x = 0; x < 256; x++) area[layer[y][x] = LayerClass(s.flags[y * 256 + x]) & 0x7F]++;
+-    auto pixel = [&](int x, int y) { return s.pixels[y * 256 + x]; };
+-    auto part = [](uint32_t c, int k) { return (int)((c >> (8 * k)) & 0xFF); };
+-    auto apart = [&](uint32_t a, uint32_t b) { return std::max({ std::abs(part(a, 0) - part(b, 0)), std::abs(part(a, 1) - part(b, 1)), std::abs(part(a, 2) - part(b, 2)) }); };
+-    // The background row each row goes by: itself, or the nearest one (as the colours above).
+-    int by[192];
+-    bool any = false;
+-    for (int y = 0; y < 192; y++)
+-    {
+-        by[y] = -1;
+-        for (int d = 0; d < 192 && by[y] < 0; d++)
+-            for (int row : { y - d, y + d })
+-                if (by[y] < 0 && row >= 0 && row < 192 && (!over[layer[row][0]] || !over[layer[row][255]])) by[y] = row;
+-        any |= by[y] >= 0;
+-    }
+-    if (!any) return;
+-    static thread_local bool drawn[192][256];
+-    for (int l = 0; l < 128; l++)
+-    {
+-        if (over[l] || area[l] < 4000) continue;
+-        bool owns[192], owner = false;
+-        for (int y = 0; y < 192; y++) owner |= owns[y] = by[y] >= 0 && (layer[by[y]][0] == l || layer[by[y]][255] == l);
+-        if (!owner) continue;
+-        int marks = 0;
+-        for (int y = 0; y < 192; y++)
+-            for (int x = 0; x < 256; x++)
+-                marks += drawn[y][x] = x > 0 && layer[y][x] == l && layer[y][x - 1] == l && apart(pixel(x, y), pixel(x - 1, y)) > 4;
+-        if (marks * 100 < area[l]) continue;
+-        int width = 0;
+-        for (int step = 8; step <= 64 && !width; step += 8)
++        for (const Cap& c : caps)
+         {
+-            int pairs = 0, same = 0;
+-            for (int y = 0; y < 192; y++)
+-                for (int x = step; x < 256; x++)
+-                    if ((drawn[y][x] || drawn[y][x - step]) && layer[y][x] == l && layer[y][x - step] == l)
+-                    {
+-                        pairs++;
+-                        same += apart(pixel(x, y), pixel(x - step, y)) <= 6;
+-                    }
+-            if (pairs >= 100 && same * 5 > pairs * 4) width = step;
++            if (apart[c.side]) continue;
++            const Element* const e = c.e;
++            const int first = c.side ? e->sh - 1 : 1 - c.n;
++            MenuStrip& s = add(e->sw, c.n, e->dx, e->dy + first * e->scale, e->scale);
++            for (int y = 0; y < c.n; y++)
++                for (int x = 0; x < e->sw; x++) s.px[(size_t)y * e->sw + x] = c.bars.At(c.side ? std::max(first + y, e->sh) : std::min(first + y, -1), x);
+         }
+-        if (!width) continue;
+-        // One place of the square, seen in the rows from `first` on: its median (over the row's own light), and whether most agree.
+-        auto place = [&](int column, int first, int step, int middle[3], int& seen) {
+-            static thread_local int16_t votes[3][192 * 32];
+-            seen = 0;
+-            for (int y = first; y < 192; y += step)
+-                if (owns[y])
+-                    for (int x = column; x < 256; x += width)
+-                        if (layer[y][x] == l)
+-                        {
+-                            const uint32_t c = pixel(x, y), light = out.side[0][y];
+-                            for (int k = 0; k < 3; k++) votes[k][seen] = (int16_t)(part(c, k) - part(light, k));
+-                            seen++;
+-                        }
+-            if (!seen) return false;
+-            static thread_local int16_t sorted[192 * 32];
+-            for (int k = 0; k < 3; k++)
+-            {
+-                std::copy(votes[k], votes[k] + seen, sorted);
+-                std::nth_element(sorted, sorted + seen / 2, sorted + seen);
+-                middle[k] = sorted[seen / 2];
+-            }
+-            int agree = 0;
+-            for (int i = 0; i < seen; i++)
+-                agree += std::abs(votes[0][i] - middle[0]) <= 12 && std::abs(votes[1][i] - middle[1]) <= 12 && std::abs(votes[2][i] - middle[2]) <= 12;
+-            return seen >= 3 && agree * 20 >= seen * 11;
+-        };
+-        for (int row = 0; row < width; row++)
+-            for (int column = 0; column < width; column++)
++        for (int side = 0; side < 2; side++)
++        {
++            std::vector<const Element*> order = pieces;
++            auto edge = [&](const Element* e) { return side ? -(e->dx + e->sw * e->scale) : e->dx; };
++            std::stable_sort(order.begin(), order.end(), [&](const Element* a, const Element* b) { return edge(a) > edge(b); });
++            for (const Element* e : order)
+             {
+-                int middle[3], seen;
+-                const bool square = place(column, row, width, middle, seen);
+-                for (int y = row; y < 192; y += width)
+-                {
+-                    if (!owns[y]) continue;
+-                    if (!square) place(column, y, 192, middle, seen); // (it does not repeat downwards: this row alone)
+-                    out.period[y] = (uint8_t)width;
+-                    uint32_t c = seen ? 0xFF000000 : 0;
+-                    if (seen)
+-                        for (int k = 0; k < 3; k++) c |= (uint32_t)std::clamp(middle[k] + part(out.side[0][y], k), 0, 255) << (8 * k);
+-                    out.cell[y][column] = c;
+-                }
++                const int beside = (int)std::ceil(side ? (right - e->dx) / e->scale - e->sw - 0.01f : (e->dx - left) / e->scale - 0.01f);
++                if (beside <= 0 || beside > 512) continue;
++                bool covered = false; // (another piece along all of that side)
++                for (const Element* o : pieces)
++                    covered |= o != e && edge(o) < edge(e) - 1 && o->dy <= e->dy + 1 && o->dy + o->sh * o->scale >= e->dy + e->sh * e->scale - 1;
++                if (covered) continue;
++                MenuTake(crop, screens[e->screen], *e, false);
++                if (!MergedMenuBars(crop, bars)) continue;
++                const int n = beside + 1, first = side ? e->sw - 1 : 1 - n;
++                MenuStrip& s = add(n, e->sh, e->dx + first * e->scale, e->dy, e->scale);
++                for (int y = 0; y < e->sh; y++)
++                    for (int x = 0; x < n; x++) s.px[(size_t)y * n + x] = bars.At(side ? std::max(first + x, e->sw) : std::min(first + x, -1), y);
+             }
++        }
+     }
+-}
++};
+ inline void MergedNarrowBars(const ScreenImage& s, uint32_t left[192], uint32_t right[192], bool calm = false)
+ {
+     const int reach = calm ? 40 : 8;
+@@ -2035,11 +1962,14 @@ inline void MergedCompose(const Scene& scene, const ScreenImage screens[2], int
+     }
+ 
+     uint32_t narrowBar[2][192];
+-    const bool narrowBars = (scene.softBars || (scene.wide && scene.narrow)) && !scene.items.empty() && scene.items[0].screen >= 0 &&
++    bool narrowBars = (scene.softBars || (scene.wide && scene.narrow)) && !scene.items.empty() && scene.items[0].screen >= 0 &&
+         v.originX > 0;
+-    static thread_local MenuBars menu;
+-    const MenuBars* const menuBars = narrowBars && scene.menuBars && !scene.wide && MergedMenuBars(screens[scene.items[0].screen], menu) ? &menu : nullptr;
+-    if (narrowBars && !menuBars)
++    static thread_local MenuFill made;
++    MenuFill& menu = made; // (this thread's: the rows are drawn by others too)
++    if (scene.menuBars) menu.Make(scene, screens, -v.originX / v.unit, -v.originY / v.unit, (outW - v.originX) / v.unit, (outH - v.originY) / v.unit);
++    const bool menuBars = scene.menuBars && !menu.strips.empty();
++    if (menuBars) narrowBars = false;
++    if (narrowBars)
+         MergedNarrowBars(screens[scene.items[0].screen], narrowBar[0], narrowBar[1], scene.wide && scene.narrow);
+     // (Beside a still picture of the world, the world as it last was, when it is of the same scene; the band
+     // across the picture still goes on over it.)
+@@ -2055,6 +1985,22 @@ inline void MergedCompose(const Scene& scene, const ScreenImage screens[2], int
+         if (!useWide)
+         {
+             std::fill(out.begin() + (size_t)ya * outW, out.begin() + (size_t)yb * outW, bg);
++            if (menuBars)
++                for (const MenuStrip& s : menu.strips)
++                {
++                    const float x0 = v.originX + s.x * v.unit, y0 = v.originY + s.y * v.unit, size = s.scale * v.unit;
++                    for (int y = std::max(ya, (int)std::ceil(y0 - 0.5f)); y < yb; y++)
++                    {
++                        const int sy = (int)((y + 0.5f - y0) / size);
++                        if (sy >= s.h) break;
++                        for (int x = std::max(0, (int)std::ceil(x0 - 0.5f)); x < outW; x++)
++                        {
++                            const int sx = (int)((x + 0.5f - x0) / size);
++                            if (sx >= s.w) break;
++                            out[(size_t)y * outW + x] = s.px[(size_t)sy * s.w + sx];
++                        }
++                    }
++                }
+             if (narrowBars)
+                 for (int y = ya; y < yb; y++)
+                 {
+@@ -2074,16 +2020,6 @@ inline void MergedCompose(const Scene& scene, const ScreenImage screens[2], int
+                     }
+                     else
+                     {
+-                        if (menuBars)
+-                        {
+-                            for (int side = 0; side < 2; side++)
+-                                for (int x = side ? right : 0; x < (side ? outW : left); x++)
+-                                {
+-                                    const int sx = (int)std::floor((x + 0.5f - v.originX) / v.unit);
+-                                    dst[x] = menuBars->At(side ? std::max(sx, 256) : std::min(sx, -1), sy);
+-                                }
+-                            continue;
+-                        }
+                         std::fill(dst, dst + left, narrowBar[0][sy]);
+                         std::fill(dst + right, dst + outW, narrowBar[1][sy]);
+                         if (liveOverBars)
+diff --git a/gba/frontend/gb_look.h b/gba/frontend/gb_look.h
+index a1327de7..591d3cf3 100644
+--- a/gba/frontend/gb_look.h
++++ b/gba/frontend/gb_look.h
+@@ -3,7 +3,7 @@
+ // each tile and person of the map; in Red and Blue also the Super Game Boy's own for the Pokemon), DAY AND
+ // NIGHT over their map, the party's lead FOLLOWING the player (Gold, Silver, Crystal, Red, Blue; sprites from
+ // the player's own HeartGold or SoulSilver), a CAMERA further back, and the SIDES of the screens that have no
+-// map filled with their own picture, blurred. Only the picture changes: nothing here writes to the game.
++// map filled with their own background (sides.h). Only the picture changes: nothing here writes to the game.
+ #include <algorithm>
+ #include <cmath>
+ #include <cstdint>
+@@ -20,6 +20,7 @@
+ 
+ #include "gb_look_tables.h"
+ #include "gb_wide.h"
++#include "sides.h"
+ 
+ namespace GbLook
+ {
+@@ -114,12 +115,12 @@ public:
+         {
+             zoomNow = 1;
+             for (int i = 0; i < 3; i++) tint[i] = 256;
+-            if (opt.sides && extra > 0) FillSides(video, stride, extra);
+-            sidesFresh = true;
++            if (opt.sides && extra > 0) sides.Fill(video, stride, W, H, extra);
++            else sides.Reset();
+             Walk(false);
+             return false;
+         }
+-        sidesFresh = true;
++        sides.Reset();
+         ReadCamera();
+         ReadText();
+         Walk(true);
+@@ -696,68 +697,7 @@ private:
+             }
+         }
+     }
+-
+-    // ---- THE SIDES of a screen with no map: its own picture behind, large, soft and darker ----------------
+-    static constexpr int SW = 20, SH = 18;
+-    float soft[SH][SW][3] = {};
+-    bool sidesFresh = true;
+-    void FillSides(uint32_t* video, int stride, int extra)
+-    {
+-        float now[SH][SW][3], tmp[SH][SW][3];
+-        for (int y = 0; y < SH; y++)
+-            for (int x = 0; x < SW; x++)
+-            {
+-                unsigned sum[3] = {};
+-                for (int j = 0; j < 8; j += 2)
+-                    for (int i = 0; i < 8; i += 2)
+-                    {
+-                        const uint32_t v = video[(size_t)(y * 8 + j) * stride + extra + x * 8 + i];
+-                        sum[0] += v & 255; sum[1] += (v >> 8) & 255; sum[2] += (v >> 16) & 255;
+-                    }
+-                for (int k = 0; k < 3; k++) now[y][x][k] = sum[k] / 16.0f;
+-            }
+-        for (int pass = 0; pass < 2; pass++)
+-        {
+-            auto at = [&](int y, int x, int k) { return now[std::max(0, std::min(SH - 1, y))][std::max(0, std::min(SW - 1, x))][k]; };
+-            for (int y = 0; y < SH; y++)
+-                for (int x = 0; x < SW; x++)
+-                    for (int k = 0; k < 3; k++)
+-                    {
+-                        float s = 0;
+-                        for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) s += at(y + j, x + i, k);
+-                        tmp[y][x][k] = s / 9;
+-                    }
+-            memcpy(now, tmp, sizeof now);
+-        }
+-        const float mix = sidesFresh ? 1.0f : 0.12f; // (eased: a flash in the battle doesn't flash the sides)
+-        sidesFresh = false;
+-        for (int y = 0; y < SH; y++)
+-            for (int x = 0; x < SW; x++)
+-                for (int k = 0; k < 3; k++) soft[y][x][k] += (now[y][x][k] - soft[y][x][k]) * mix;
+-        const int w = W + 2 * extra;
+-        const float grow = (float)w / W;
+-        for (int y = 0; y < H; y++)
+-        {
+-            const float v = std::max(0.0f, std::min(SH - 1.001f, ((y - H / 2) / grow + H / 2) / 8 - 0.5f));
+-            for (int i = 0; i < extra * 2; i++)
+-            {
+-                const int x = i < extra ? i : i + W;
+-                const float u = std::max(0.0f, std::min(SW - 1.001f, x / grow / 8 - 0.5f));
+-                const int a = (int)u, b = (int)v;
+-                const float du = u - a, dv = v - b;
+-                // (Darker next to the picture, so its edge is clear.)
+-                const int edge = x < extra ? extra - 1 - x : x - extra - W;
+-                const float light = 0.62f * std::min(1.0f, 0.55f + edge / 14.0f);
+-                uint32_t o = 0xFF000000u;
+-                for (int k = 0; k < 3; k++)
+-                {
+-                    const float c = (soft[b][a][k] * (1 - du) + soft[b][a + 1][k] * du) * (1 - dv) + (soft[b + 1][a][k] * (1 - du) + soft[b + 1][a + 1][k] * du) * dv;
+-                    o |= (uint32_t)std::max(0.0f, std::min(255.0f, c * light)) << (8 * k);
+-                }
+-                video[(size_t)y * stride + x] = o;
+-            }
+-        }
+-    }
++    Sides sides;
+ };
+ 
+ }
+diff --git a/gba/frontend/main.cpp b/gba/frontend/main.cpp
+index d1a996ae..61603317 100755
+--- a/gba/frontend/main.cpp
++++ b/gba/frontend/main.cpp
+@@ -18,6 +18,7 @@
+ #include <mgba/core/log.h>
+ #include <mgba/core/serialize.h>
+ #include <mgba/internal/gba/gba.h>
++#include <mgba/internal/gba/renderers/video-software.h>
+ #include <mgba/internal/gb/gb.h>
+ #include <mgba-util/audio-buffer.h>
+ #include <mgba-util/audio-resampler.h>
+@@ -236,7 +237,7 @@ const std::vector<Setting>& SettingsList()
+         { "reusable_tms", "REUSABLE TMS", onOff, "0",
+           "ON: EVERY TM STAYS IN THE BAG AFTER TEACHING ITS MOVE, AS AN HM DOES. NOTHING ELSE CHANGES." },
+         { "full_colour", "FULL COLOUR", onOff, "0", "GAME BOY GAMES: RED, BLUE AND YELLOW IN FULL COLOUR." },
+-        { "fill_sides", "FILL THE SIDES", onOff, "1", "GAME BOY GAMES. ON: BATTLES AND MENUS HAVE THEIR OWN PICTURE, BLURRED, AT THE SIDES." },
++        { "fill_sides", "FILL THE SIDES", onOff, "1", "WITH WIDESCREEN. ON: THE BACKGROUND OF BATTLES AND MENUS GOES ON TO THE SIDES. OFF: BLACK SIDES." },
+         { "gb_zoom", "CAMERA", { { "1", "NORMAL" }, { "1.5", "FURTHER" }, { "2", "FURTHEST" } }, "1", "GAME BOY GAMES: HOW MUCH OF THE MAP IS SHOWN." },
+         { "run_b", "RUN WITH B", onOff, "0", "GAME BOY GAMES. ON: HOLD B TO WALK AT THE BIKE'S SPEED." },
+         { "run_indoors", "RUN INDOORS", onOff, "0",
+@@ -1986,8 +1987,28 @@ struct App
+         }
+         if (!saved) { autoStateBlocked = true; Toast("AUTO STATE FAILED - PREVIOUS STATE KEPT"); }
+     }
++    // The launcher's own Game Boy player leaves off in a state of the same kind: FULLDEX_POINT names it, so the game
++    // goes on in widescreen from there. One that doesn't load leaves the game to start from its save.
++    bool ResumePoint()
++    {
++        const char* point = getenv("FULLDEX_POINT");
++        if (!point || !*point || !core || core->platform(core) != mPLATFORM_GB) return false;
++        VFile* state = VFileOpen(point, O_RDONLY);
++        const bool loaded = state && mCoreLoadStateNamed(core, state, SAVESTATE_RTC);
++        if (state) state->close(state);
++        fprintf(stderr, "[launcher] the point left in the other mode: %s\n", loaded ? "resumed" : "could not be loaded");
++        if (!loaded) return false;
++        autoStatePlayed = true;
++        shiny.Reset();
++        camera.Reset();
++#ifdef GBAW_CHEATS
++        cheats.Reset();
++#endif
++        return true;
++    }
+     bool ResumeAutomatic()
+     {
++        if (ResumePoint()) return true;
+         if (set.Get("auto_resume") != "1" || !AutoState::Present(autoStatePath)) return true;
+         {
+             char kept[40] = "";
+@@ -4367,6 +4388,17 @@ struct App
+             followShown = show;
+         }
+     }
++    // FILL THE SIDES in the Game Boy Advance games, whose menus and battles are drawn 240 wide (sides.h).
++    Sides gbaSides;
++    bool GbaNarrow() const
++    {
++        return !gb && core && wideExtra > 0 && reinterpret_cast<const GBAVideoSoftwareRenderer*>(static_cast<const GBA*>(core->board)->video.renderer)->xOrigin == 0;
++    }
++    void GbaSidesFrame()
++    {
++        if (!zoomShown && !noPatch && GbaNarrow() && set.Get("fill_sides") == "1") gbaSides.Fill(video.data(), MaxW, GbaW, GbaH, wideExtra);
++        else if (!gb) gbaSides.Reset();
++    }
+     // The Game Boy games' looks (gb_look.h), once a frame shown.
+     int gbFollowDex = -1;
+     bool gbFollowShiny = false;
+@@ -6622,11 +6654,9 @@ struct App
+         // Retain the check for older save states created without the widescreen patch.
+         if (wideExtra > 0 && !gb && narrowCheckUntil && gameFrames < narrowCheckUntil)
+         {
+-            // (Centred: the outer columns on both sides black, the 240 between them not.)
+-            bool outerBlack = true, middleLit = false;
+-            for (int y = 0; y < GbaH && outerBlack; y += 4)
+-                for (int x = 0; x < wideExtra && outerBlack; x += 2)
+-                    if ((video[(size_t)y * MaxW + x] & 0xFFFFFF) || (video[(size_t)y * MaxW + GbaW + wideExtra + x] & 0xFFFFFF)) outerBlack = false;
++            // (Centred: drawn 240 wide, and those not black. The sides may be filled: FILL THE SIDES.)
++            const bool outerBlack = GbaNarrow();
++            bool middleLit = false;
+             for (int y = 0; y < GbaH && !middleLit; y += 8)
+                 for (int x = wideExtra; x < wideExtra + GbaW && !middleLit; x += 8)
+                     if (video[(size_t)y * MaxW + x] & 0xFFFFFF) middleLit = true;
+@@ -7878,13 +7908,13 @@ struct App
+                     }
+                     const Uint64 s0 = SDL_GetPerformanceCounter();
+                     RunFrame(true, true, true);
+-                    SceneFrame(); FogFrame(); DayNightFrame(); FollowerFrame(); GbLookFrame();
++                    SceneFrame(); FogFrame(); DayNightFrame(); FollowerFrame(); GbLookFrame(); GbaSidesFrame();
+                     shownFrameDur = (double)(SDL_GetPerformanceCounter() - s0) / freq;
+                 }
+                 else
+                 {
+                     for (int i = 0; i < run * speed; i++) RunFrame(true, speed > 1, i == run * speed - 1);
+-                    if (run > 0) { SceneFrame(); FogFrame(); DayNightFrame(); FollowerFrame(); GbLookFrame(); }
++                    if (run > 0) { SceneFrame(); FogFrame(); DayNightFrame(); FollowerFrame(); GbLookFrame(); GbaSidesFrame(); }
+                 }
+             }
+             else
+diff --git a/gba/frontend/sides.h b/gba/frontend/sides.h
+new file mode 100644
+index 00000000..0eacd7f7
+--- /dev/null
++++ b/gba/frontend/sides.h
+@@ -0,0 +1,188 @@
++#pragma once
++// The SIDES of a Game Boy or Game Boy Advance screen drawn at its own width in a wide picture (launcher): menus,
++// battles, the films. The screen's background goes on to the edges, as beside the DS games' menus (menufill.h); where
++// its edge is a picture, which would only draw streaks (a town map, a film), the screen itself, large, soft and darker.
++#include <algorithm>
++#include <cstdint>
++#include <cstring>
++
++#include "menufill.h" // (Fulldex's frontend folder)
++
++class Sides
++{
++public:
++    void Reset() { fresh = true; }
++    // video: the picture, `extra` columns to fill each side of the screen's W.
++    void Fill(uint32_t* video, int stride, int W, int H, int extra)
++    {
++        crop.Size(W, H);
++        for (int y = 0; y < H; y++)
++            for (int x = 0; x < W; x++) crop.px[(size_t)y * W + x] = 0xFF000000u | video[(size_t)y * stride + extra + x];
++        const bool left = Background(0), right = Background(1), picture = !(left && right);
++        // (Only after a few frames of the other kind: an animation passing the edge doesn't change the sides.)
++        waited = picture == soft ? 0 : waited + 1;
++        const bool changed = fresh || waited > 5;
++        if (changed) { soft = picture; waited = 0; }
++        fresh = false;
++        if (soft) { Soft(video, stride, W, H, extra, changed); return; }
++        for (int side = 0; side < 2; side++) Unmark(side);
++        for (int y = 0; y < H; y++)
++            for (int i = 0; i < extra; i++)
++            {
++                video[(size_t)y * stride + extra - 1 - i] = Side(0, i, y);
++                video[(size_t)y * stride + extra + W + i] = Side(1, i, y);
++            }
++    }
++
++private:
++    static constexpr int SW = 30, SH = 20;
++    MenuCrop crop;
++    uint32_t colour[2][256] = {}; // each row's, and how it goes on
++    float blurred[SH][SW][3] = {};
++    bool fresh = true, soft = false; // soft: the sides are the picture
++    int waited = 0;
++    uint8_t row[2][256] = {};
++    bool one[256] = {};
++    enum : uint8_t { Flat, Tile, Uneven };
++    uint32_t At(int side, int k, int y) const { return crop.At(side ? crop.w - 1 - k : k, y); } // k: from the edge inwards
++    bool Alike(int side, int k, int y, int other, int row) const { return MenuApart(At(side, k, y), At(side, other, row)) <= 12; }
++    bool SameTile(int side, int y, int from, int row) const // the edge's 8 columns, and another 8
++    {
++        for (int k = 0; k < 8; k++) if (!Alike(side, k, y, from + k, row)) return false;
++        return true;
++    }
++    // How each row goes on, and whether the edge is a background (most rows do go on): one colour; a tile drawn twice
++    // there (water, a ruling), again and again; or, where a frame of tiles runs along the whole edge (the Johto games'
++    // trainer card), its outer tile, side by side.
++    bool Background(int side)
++    {
++        const int H = crop.h;
++        uint8_t* const how = row[side];
++        for (int y = 0, first = 0, tiles = 0, last = -9; y < H; y++)
++        {
++            colour[side][y] = At(side, 0, y);
++            how[y] = Alike(side, 0, y, 1, y) ? Flat : Uneven;
++            one[y] = true;
++            for (int k = 2; k < 8 && one[y]; k++) one[y] = Alike(side, 0, y, k, y);
++            one[y] = one[y] && how[y] == Flat;
++            if (one[y] || !SameTile(side, y, 8, y)) continue;
++            // (Over eight rows of it: two letters alike at the end of a word are not a drawing.)
++            if (y - last > 4) { first = y; tiles = 0; }
++            last = y;
++            if (++tiles == 9) std::replace_if(how + first, how + y, [&](uint8_t& h) { const int o = (int)(&h - how); return !one[o] && SameTile(side, o, 8, o); }, (uint8_t)Tile);
++            if (tiles >= 9) how[y] = Tile;
++        }
++        // (The same tile above or below, with something else beside it.)
++        for (int y = 8; y < H; y++) if (how[y - 8] == Tile && !one[y] && SameTile(side, y, 0, y - 8)) how[y] = Tile;
++        for (int y = H - 9; y >= 0; y--) if (how[y + 8] == Tile && !one[y] && SameTile(side, y, 0, y + 8)) how[y] = Tile;
++        // (One column of background beside a panel: the other edge shows the same colour there, and goes on with it.)
++        int shared = 0;
++        for (int y = 0; y < H; y++)
++        {
++            bool same = how[y] == Uneven;
++            for (int k = 0; k < 8 && same; k++) same = MenuApart(At(side, 0, y), At(1 - side, k, y)) <= 6;
++            if (same) how[y] = Flat;
++            shared += same;
++        }
++        auto uneven = [&] { return (int)std::count(how, how + H, (uint8_t)Uneven); };
++        if (uneven() * 10 < H * 3) return true;
++        int again = 0, drawn = 0;
++        for (int y = 8; y < H - 8; y++) again += SameTile(side, y, 0, y < H / 2 ? y + 8 : y - 8);
++        for (int k = 0; k < 8; k++)
++        {
++            int changes = 0;
++            for (int y = 1; y < H; y++) changes += !Alike(side, k, y, k, y - 1);
++            drawn += changes * 10 >= H;
++        }
++        if (shared * 10 < H && again * 10 >= (H - 16) * 7 && drawn >= 4) { std::fill(how, how + H, (uint8_t)Tile); return true; }
++        // A line down the edge (a box's side): eight rows of it at least go on as its colour.
++        for (int y = 0, from = 0; y <= H; y++)
++        {
++            if (y < H && y > from && Alike(side, 0, y, 0, from)) continue;
++            if (y - from >= 8) std::replace(how + from, how + y, (uint8_t)Uneven, (uint8_t)Flat);
++            from = y;
++        }
++        return uneven() * 10 < H * 3;
++    }
++    uint32_t Side(int side, int k, int y) const // k: from the edge outwards
++    {
++        return row[side][y] == Tile ? At(side, 7 - k % 8, y) : colour[side][y];
++    }
++    // Marks on the edge (a cursor, a letter, the party's icons): where one colour has most of it, up to 16 rows of others
++    // between two of its own take it.
++    void Unmark(int side)
++    {
++        const int H = crop.h;
++        uint32_t* const bar = colour[side];
++        uint32_t own = 0;
++        int most = 0;
++        for (int y = 0; y < H; y += 4)
++        {
++            int like = 0;
++            for (int o = 0; o < H; o++) like += MenuApart(bar[o], bar[y]) <= 6;
++            if (like > most) { most = like; own = bar[y]; }
++        }
++        if (most * 2 <= H) return;
++        for (int y = 0, last = -1; y < H; y++)
++        {
++            if (row[side][y] == Tile || MenuApart(bar[y], own) > 6) continue;
++            if (last >= 0 && y - last <= 17 && std::count(row[side] + last, row[side] + y, (uint8_t)Tile) == 0) std::fill(bar + last, bar + y, own);
++            last = y;
++        }
++    }
++    void Soft(uint32_t* video, int stride, int W, int H, int extra, bool first)
++    {
++        const int sw = W / 8, sh = H / 8;
++        float now[SH][SW][3], tmp[SH][SW][3];
++        for (int y = 0; y < sh; y++)
++            for (int x = 0; x < sw; x++)
++            {
++                unsigned sum[3] = {};
++                for (int j = 0; j < 8; j += 2)
++                    for (int i = 0; i < 8; i += 2)
++                    {
++                        const uint32_t v = crop.At(x * 8 + i, y * 8 + j);
++                        for (int k = 0; k < 3; k++) sum[k] += (v >> (8 * k)) & 255;
++                    }
++                for (int k = 0; k < 3; k++) now[y][x][k] = sum[k] / 16.0f;
++            }
++        for (int pass = 0; pass < 2; pass++)
++        {
++            for (int y = 0; y < sh; y++)
++                for (int x = 0; x < sw; x++)
++                    for (int k = 0; k < 3; k++)
++                    {
++                        float s = 0;
++                        for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) s += now[std::clamp(y + j, 0, sh - 1)][std::clamp(x + i, 0, sw - 1)][k];
++                        tmp[y][x][k] = s / 9;
++                    }
++            memcpy(now, tmp, sizeof now);
++        }
++        const float mix = first ? 1.0f : 0.12f; // (eased: a flash in the battle doesn't flash the sides)
++        for (int y = 0; y < sh; y++)
++            for (int x = 0; x < sw; x++)
++                for (int k = 0; k < 3; k++) blurred[y][x][k] += (now[y][x][k] - blurred[y][x][k]) * mix;
++        const float grow = (float)(W + 2 * extra) / W;
++        for (int y = 0; y < H; y++)
++        {
++            const float v = std::clamp(((y - H / 2) / grow + H / 2) / 8 - 0.5f, 0.0f, sh - 1.001f);
++            for (int i = 0; i < extra * 2; i++)
++            {
++                const int x = i < extra ? i : i + W;
++                const float u = std::clamp(x / grow / 8 - 0.5f, 0.0f, sw - 1.001f);
++                const int a = (int)u, b = (int)v;
++                const float du = u - a, dv = v - b;
++                // (Darker next to the picture, so its edge is clear.)
++                const int edge = x < extra ? extra - 1 - x : x - extra - W;
++                const float light = 0.62f * std::min(1.0f, 0.55f + edge / 14.0f);
++                uint32_t o = 0xFF000000u;
++                for (int k = 0; k < 3; k++)
++                {
++                    const float c = (blurred[b][a][k] * (1 - du) + blurred[b][a + 1][k] * du) * (1 - dv) + (blurred[b + 1][a][k] * (1 - du) + blurred[b + 1][a + 1][k] * du) * dv;
++                    o |= (uint32_t)std::clamp(c * light, 0.0f, 255.0f) << (8 * k);
++                }
++                video[(size_t)y * stride + x] = o;
++            }
++        }
++    }
++};
+diff --git a/gba/patches/mgba-wide.patch b/gba/patches/mgba-wide.patch
+index 8ec9b154..728aa61f 100755
+--- a/gba/patches/mgba-wide.patch
++++ b/gba/patches/mgba-wide.patch
+@@ -174,7 +174,7 @@ index ed16917..64861b6 100644
+  CXX_GUARD_END
+  
+ diff --git a/include/mgba/internal/gba/renderers/video-software.h b/include/mgba/internal/gba/renderers/video-software.h
+-index ce91877..54ecb4f 100644
++index ce91877..adbe98a 100644
+ --- a/include/mgba/internal/gba/renderers/video-software.h
+ +++ b/include/mgba/internal/gba/renderers/video-software.h
+ @@ -40,6 +40,7 @@ struct GBAVideoSoftwareBackground {
+@@ -225,6 +225,14 @@ index ce91877..54ecb4f 100644
+  	int32_t spriteCyclesRemaining;
+  
+  	// BLDCNT
++@@ -155,6 +176,6 @@ struct GBAVideoSoftwareRenderer {
++ 
++ void GBAVideoSoftwareRendererCreate(struct GBAVideoSoftwareRenderer* renderer);
++ 
++-CXX_GUARD_START
+++CXX_GUARD_END
++ 
++ #endif
+ diff --git a/include/mgba/internal/gba/video.h b/include/mgba/internal/gba/video.h
+ index 2896894..c80402a 100644
+ --- a/include/mgba/internal/gba/video.h

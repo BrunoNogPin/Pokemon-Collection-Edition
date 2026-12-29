@@ -154,7 +154,7 @@ Comparações: só o meu método contra o original em `fotos/3ds/nit1080.png`; f
 
 *Entrega A (pequena, já dá ganho).* Em `electron/n3ds-options.cjs:23`:
 - tirar `Ai` da lista quando `models\textures.txa` não existir ao lado do programa;
-- na abertura (`play`, `n3ds.cjs:88`), se o valor gravado for `Ai` e o arquivo faltar, gravar `Smooth`. O "Suave" já arredonda os ícones (`fotos/3ds/tex.png`), mas não melhora as letras.
+- na abertura (`play`, `n3ds.cjs:88`), se o valor gravado for `Ai` e o arquivo faltar, gravar `Off`. **Nunca `Smooth`:** medido em 29/12/2026 no Ultra Moon, ele vaza cerca de 130 MB de memória de vídeo por segundo (5 GB em 35 s) e o jogo cai para menos de 20 quadros por segundo, em qualquer resolução. Por isso o launcher não o oferece e o desliga a cada abertura.
 
 *Entrega B (média).*
 1. Opção nova `sharp_menus` (sim/não), na página de gráficos. Ela não é uma chave do programa: guarde num arquivo do launcher na pasta do jogo, como `data/launcher-hd/ligado.txt`. `readOptions` e `writeOptions` (`n3ds-options.cjs:91` e `99`) precisam aprender a tratar essa opção à parte.

@@ -49,8 +49,8 @@ export interface AppSettings {
   audio: AudioSettings;
   /** Reabrir o jogo de onde parou. */
   quickResume: boolean;
-  /** Jogos de Game Boy em tela larga, pelo nosso FullDex. */
-  wideGameBoy: boolean;
+  /** Jogos de Game Boy pelo nosso FullDex, em tela larga e com as opções novas, ou pelo núcleo do launcher. */
+  gameBoyMode: 'wide' | 'classic';
   padLayout: PadLayout;
   /** Telas no estilo de cada jogo; desligado, o visual único do launcher. */
   look: Look;
@@ -109,7 +109,7 @@ export function defaultSettings(): AppSettings {
     },
     letterbox: { fill: '#0b1b1a', enabled: true },
     quickResume: true,
-    wideGameBoy: false,
+    gameBoyMode: 'wide',
     padLayout: 'standard',
     look: 'dynamic',
     tone: 'light',
@@ -130,7 +130,7 @@ export function parseSettings(raw: unknown): AppSettings {
   const out: AppSettings = structuredClone(fallback);
   out.language = LANGUAGE_CODES.find(code => code === record.language) ?? fallback.language;
   if (typeof record.quickResume === 'boolean') out.quickResume = record.quickResume;
-  if (typeof record.wideGameBoy === 'boolean') out.wideGameBoy = record.wideGameBoy;
+  if (record.gameBoyMode === 'classic') out.gameBoyMode = 'classic';
   if (isLook(record.look)) out.look = record.look;
   else if (record.gameLook === false) out.look = 'classic'; // até a 0.7.1 era só ligar ou desligar
   // Até a 0.9.0 cada tema era só claro ou só escuro: quem fixou um escuro continua com ele.
