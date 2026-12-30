@@ -3,6 +3,7 @@
 const path = require('node:path');
 const fs = require('node:fs');
 const sharp = require('./sharp-textures.cjs');
+const { N3DS_FORK } = require('./forks.cjs');
 
 const SCREEN = 'config/settings.toml';
 const GAME = 'data/settings.toml';
@@ -16,8 +17,8 @@ const ofGame = (key, extra = {}) => ({ file: GAME, table: 'options', key, ...ext
 const XY = ['x', 'y'];
 const ORAS = ['omega-ruby', 'alpha-sapphire'];
 const ULTRA = ['ultra-sun', 'ultra-moon'];
-const OWN_BATTLE = 'usumfix_off.txt'; // com este arquivo na pasta, Ultra Sun e Ultra Moon ficam com a batalha e o menu do X originais
-const GAME_PIECES = 'usumfix_pieces.txt'; // com este, os comandos e os golpes são montados com as peças do jogo, e não com as nossas
+const OWN_BATTLE = 'usumfix_off.txt'; // com este arquivo na pasta, a peça das telas não redesenha nada: ficam a batalha e os menus do programa
+const GAME_PIECES = 'usumfix_pieces.txt'; // com este, menus e batalha são montados com as peças do jogo, e não com as nossas
 const SAVE_BESIDE = 'usumfix_save_off.txt'; // com este, a tela de salvar volta a ficar ao lado do jogo encolhido
 // O contorno dos jogos de Alola na batalha é desenhado de outro jeito, que o programa não conhece: só tirava o do mundo.
 const BATTLE_OUTLINE = 'a9ec3967b2e970f1';
@@ -25,6 +26,9 @@ const ALOLA_TITLES = { 'ultra-sun': '00040000001B5000', 'ultra-moon': '000400000
 const AI_MODEL = 'models/textures.txa'; // não vem com o programa; sem ele, "IA" não faz nada
 const DIRECTIONS = 'data/launcher-direcional.txt'; // quem escolheu o direcional: o launcher ('auto') ou a pessoa
 const has = (folder, name) => fs.existsSync(path.join(folder, name));
+/** A nossa peça das telas está ao lado do FullDex (engines/fulldex/<versão>/3ds/<título>)? A do programa só redesenha os jogos Ultra. */
+const hasOwnScreens = (gameId, folder) => ULTRA.includes(gameId) || has(folder, path.join('..', '..', N3DS_FORK));
+const lookOf = folder => (has(folder, OWN_BATTLE) ? 'original' : has(folder, GAME_PIECES) ? 'pieces' : 'own');
 function redesign(folder, look) {
   for (const [file, wanted] of [[OWN_BATTLE, 'original'], [GAME_PIECES, 'pieces']]) {
     if (look === wanted) fs.writeFileSync(path.join(folder, file), '');
@@ -56,8 +60,8 @@ const OPTIONS = [
   words('video', 'layout', { Merged: 'lvl_one_screen', SideBySide: 'lvl_side_by_side', TopOnly: 'lvl_top_only', BigBeside: 'lvl_big_beside', BigTop: 'lvl_big_top', Original: 'lvl_stacked' }),
   toggle('video', 'swapped', false),
   words('video', 'aspect', { SixteenNine: '16:9', Fill: 'lvl_fill', SixteenTen: '16:10', FourThree: '4:3', Original: 'lvl_console', Integer: 'lvl_exact', Stretch: 'lvl_stretch' }),
-  choice('video', 'battle_buttons', { true: 'lvl_buttons_only', false: 'lvl_whole_screen' }, { games: [...XY, ...ORAS] }),
-  choice('video', 'n3_battle_look', { own: 'lvl_look_own', pieces: 'lvl_look_pieces', original: 'lvl_look_original' }, { games: ULTRA, get: folder => (has(folder, OWN_BATTLE) ? 'original' : has(folder, GAME_PIECES) ? 'pieces' : 'own'), set: redesign }),
+  choice('video', 'battle_buttons', { true: 'lvl_buttons_only', false: 'lvl_whole_screen' }, { games: [...XY, ...ORAS], when: (gameId, folder) => !hasOwnScreens(gameId, folder) || lookOf(folder) === 'original' }),
+  choice('video', 'n3_battle_look', { own: 'lvl_look_own', pieces: 'lvl_look_pieces', original: 'lvl_look_original' }, { when: hasOwnScreens, get: lookOf, set: redesign, note: 'gameLookNote' }),
   toggle('video', 'n3_save_over', true, { games: ULTRA, get: folder => !has(folder, SAVE_BESIDE), set: (folder, value) => (value === 'true' ? fs.rmSync(path.join(folder, SAVE_BESIDE), { force: true }) : fs.writeFileSync(path.join(folder, SAVE_BESIDE), '')) }),
   choice('video', 'battle_size', Object.fromEntries([50, 60, 70, 75, 80, 90, 100, 110, 125, 150, 175, 200].map(size => [`=${size}`, `${size}%`])), { fallback: '100' }),
   toggle('video', 'menu_layouts', true),
@@ -117,7 +121,7 @@ function setToml(text, key, value, table) {
 }
 
 const read = file => (fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : '');
-const optionsOf = (gameId, folder) => OPTIONS.filter(option => (!option.games || option.games.includes(gameId)) && (option.id !== 'upscale' || has(folder, AI_MODEL)));
+const optionsOf = (gameId, folder) => OPTIONS.filter(option => (!option.games || option.games.includes(gameId)) && (!option.when || option.when(gameId, folder)) && (option.id !== 'upscale' || has(folder, AI_MODEL)));
 const same = (one, other) => one === other || (one !== '' && Number(one) === Number(other));
 
 function readOptions({ gameId, folder }) {

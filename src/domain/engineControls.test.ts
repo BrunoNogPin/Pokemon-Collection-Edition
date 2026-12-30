@@ -104,7 +104,7 @@ describe('opções de 3DS', () => {
     expect([now('upscale').values, opened('Smooth'), opened('Ai')]).toEqual([['Off', 'Ai'], 'Off', 'Ai']);
   });
 
-  it('troca o visual da batalha em Ultra Sun', () => {
+  it('troca a interface do jogo em Ultra Sun', () => {
     const files = () => ['usumfix_off.txt', 'usumfix_pieces.txt'].map(name => existsSync(path.join(root, name)));
     expect([now('n3_battle_look').value, now('battle_buttons'), files()]).toEqual(['own', undefined, [false, false]]);
     n3ds.writeOptions(game(), { n3_battle_look: 'pieces' });
@@ -113,6 +113,17 @@ describe('opções de 3DS', () => {
     expect([now('n3_battle_look').value, files()]).toEqual(['original', [true, false]]);
     n3ds.writeOptions(game(), { n3_battle_look: 'own' });
     expect(files()).toEqual([false, false]);
+  });
+
+  it('só oferece a interface nova nos outros jogos de 3DS com a nossa peça ao lado do FullDex', () => {
+    const folder = path.join(root, '3ds', '000400000011C400');
+    mkdirSync(folder, { recursive: true });
+    const ids = () => n3ds.readOptions({ gameId: 'omega-ruby', folder }).map((option: { id: string }) => option.id).filter((id: string) => ['n3_battle_look', 'battle_buttons'].includes(id));
+    expect(ids()).toEqual(['battle_buttons']);
+    writeFileSync(path.join(root, 'SDL2_fulldex_launcher.dll'), '');
+    expect(ids()).toEqual(['n3_battle_look']);
+    n3ds.writeOptions({ gameId: 'omega-ruby', folder }, { n3_battle_look: 'original' });
+    expect(ids()).toEqual(['battle_buttons', 'n3_battle_look']);
   });
 
   it('mostra a tela de salvar por cima do jogo, com opção de voltar à de antes', () => {

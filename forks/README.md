@@ -62,6 +62,12 @@ A pasta `codigo/fulldex/gen` recebe código tirado da ROM: nunca vai para o Git,
    fonte dele; `read_move` reconhece nome, PP, tipo e efeito na imagem da tela de baixo, comparando com essa fonte. Se um golpe não for reconhecido, volta a montagem com as peças do jogo (`lay_moves`).
    `usumfix_pieces.txt` na pasta do jogo escolhe essa montagem; `usumfix_off.txt`, o original. As setas: a ponte pergunta a `usumfix_key` o que cada aperto faz, e A toca na tela de baixo o que está marcado.
    As peças e as letras (`usum_ui.bin` e `usum_ui.h`) saem de `node forks/ferramentas/menus-3ds.mjs <fredoka.woff2> <pasta usum-addon>`. Letras: Fredoka, licença livre OFL. Nada do jogo vai junto.
+9. **Páginas das telas nos oito jogos de 3DS** (`usum_pages.txt` e `usum_pages.h`, na mesma pasta): cada tela conhecida é uma página, reconhecida pela cor de 14 pontos das duas telas, com o que
+   desenhar no lugar (1920x1080) e onde cai cada toque. As linhas `own` são o desenho nosso; as `pieces`, as peças do jogo em outra disposição; `both`, as duas. Resumo, Pokédex, cartão e álbum ficam com as
+   duas telas como são, com as bordas preenchidas. Menu que nenhuma página conhece usa a `any`, com o mesmo arranjo. Da abertura à escolha do save aparecem as duas telas (`page_opening`).
+   Só com as telas em "Uma tela só" e OpenGL. Para mexer: `usumfix_debug.txt` na pasta do jogo faz valer o `usumfix_pages.txt` dela, sem recompilar.
+   `forks/ferramentas/paginas-3ds/` tem o gerador (`gera1.py`, `gera2.py`) e o ensaiador (`ensaia.py saida.jpg [página]` monta as páginas sobre fotos; `ensaia.py pontos` escolhe os pontos). As fotos são do jogo da
+   pessoa e ficam em `forks/codigo/teste-3ds/telas`, fora do Git: rode de lá.
 
 ## Tabelas dos jogos de Game Boy
 
