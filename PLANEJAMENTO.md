@@ -344,7 +344,7 @@ Nitidez HD, imagem suave, efeito de LCD e velocidade do avanço rápido já func
 Os jogos de DS abrem pelo nosso FullDex quando ele está instalado: as cores de batalha que a ponte trocava na memória (`shim/battle.h`) já estão no código dele.
 Os de GBA também: a ponte acha a lista de figuras por busca (`shim/follower.h`), e a função que ela procura saiu igual na nossa compilação. O programa de 3DS não tem código aberto, mas as telas dos jogos de Alola passam por uma peça que tem (`usumfix`): nela dá para mudar menus.
 
-Prévias de mochila, menu do X, batalha e opções do Ultra Moon foram mostradas ao autor em 29/12/2026 e **esperam a escolha dele**. Só o menu do X sem caixas já está feito.
+Prévias de mochila, menu do X, batalha e opções do Ultra Moon foram mostradas ao autor em 29/12/2026 e ele aprovou a disposição sugerida. Pediu para ver com peças desenhadas por nós, em vez de recortes da tela: as prévias (`forks/codigo/previas/desenhadas`) **esperam a aprovação dele**; nada disso está no jogo ainda. Do jogo ficam só as letras (em qualquer idioma), os Pokémon e a figura do item.
 
 ## O que falta
 
