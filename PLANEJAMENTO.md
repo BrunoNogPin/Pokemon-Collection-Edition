@@ -257,6 +257,16 @@ abre do início. "Abrir do início" fica abaixo de Continuar. Vale para GB, GBC,
 - **Som ao navegar** sintetizado em `src/domain/audio.ts`. A música toca só na seleção de jogos, com arquivos da pessoa em `music/`.
 - O idioma do launcher não muda o do jogo (vem da ROM). O japonês não foi revisado por falante nativo.
 
+## Como trabalhamos (combinado com o autor em 30/12/2026)
+
+1. Uma frente por vez, até o fim, cada uma na própria conversa. Ideia nova entra na fila abaixo; o autor decide a ordem.
+2. Tudo que for visual começa por prévia. Aprovada, vale para o conjunto inteiro, sem parar na primeira parte.
+3. Antes de entregar, um teste abre os jogos afetados, fotografa cada menu e mede a velocidade; o autor recebe a folha com as fotos.
+4. Ao autor cabe só o que depende dele (gosto, sensação do controle, diversão), em até 5 itens.
+5. Os agentes conferem cada frente antes da entrega. Em 29/12/2026 nenhum rodou.
+
+**Fila:** 1) agentes sobre o trabalho de 29/12; 2) montar o teste com fotos do item 3; 3) mochila, opções e menu do X no desenho novo; 4) abertura e seleção de save nas duas telas.
+
 ## Equipe de agentes
 
 Em `.claude/agents/`, com nomes de gente da franquia (escolha do autor):
