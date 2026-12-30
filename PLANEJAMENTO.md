@@ -263,7 +263,7 @@ abre do início. "Abrir do início" fica abaixo de Continuar. Vale para GB, GBC,
 2. Tudo que for visual começa por prévia. Aprovada, vale para o conjunto inteiro, sem parar na primeira parte.
 3. Antes de entregar, um teste abre os jogos afetados, fotografa cada menu e mede a velocidade; o autor recebe a folha com as fotos.
 4. Ao autor cabe só o que depende dele (gosto, sensação do controle, diversão), em até 5 itens.
-5. Os agentes conferem cada frente antes da entrega. Em 29/12/2026 nenhum rodou.
+5. Agentes só em trabalho grande, que o autor ainda não tem como ver (jogo novo, menus refeitos): rodam sem perguntar, durante o trabalho, e os ajustes são feitos antes da entrega. Em ajuste pequeno pedido por ele, não: ele mesmo valida depois.
 
 **Fila:** 1) agentes sobre o trabalho de 29/12; 2) montar o teste com fotos do item 3; 3) mochila, opções e menu do X no desenho novo; 4) abertura e seleção de save nas duas telas.
 
