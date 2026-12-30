@@ -267,6 +267,11 @@ abre do início. "Abrir do início" fica abaixo de Continuar. Vale para GB, GBC,
 
 **Fila:** 1) agentes sobre o trabalho de 29/12; 2) montar o teste com fotos do item 3; 3) mochila, opções e menu do X no desenho novo; 4) abertura e seleção de save nas duas telas.
 
+**A conferir na batalha nova (Ultra Sun e Ultra Moon), junto com o item 1 da fila:**
+- As setas só foram testadas no teclado: falta o controle (direcional, analógico, L + A e desligar o controle no meio do jogo).
+- Só Ultra Moon foi aberto, contra Pokémon selvagem. Faltam Ultra Sun, batalha em dupla e o botão grande de Z e Mega de verdade.
+- `testa-jogo.mjs ultra-moon`: "estado salvo, com aviso" falhou em uma de três vezes, sem causa conhecida.
+
 ## Equipe de agentes
 
 Em `.claude/agents/`, com nomes de gente da franquia (escolha do autor):
