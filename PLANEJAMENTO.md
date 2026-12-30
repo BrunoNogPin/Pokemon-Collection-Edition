@@ -344,7 +344,7 @@ Nitidez HD, imagem suave, efeito de LCD e velocidade do avanço rápido já func
 Os jogos de DS abrem pelo nosso FullDex quando ele está instalado: as cores de batalha que a ponte trocava na memória (`shim/battle.h`) já estão no código dele.
 Os de GBA também: a ponte acha a lista de figuras por busca (`shim/follower.h`), e a função que ela procura saiu igual na nossa compilação. O programa de 3DS não tem código aberto, mas as telas dos jogos de Alola passam por uma peça que tem (`usumfix`): nela dá para mudar menus.
 
-Prévias de mochila, menu do X, batalha e opções do Ultra Moon foram mostradas ao autor em 29/12/2026 e ele aprovou a disposição sugerida. Pediu para ver com peças desenhadas por nós, em vez de recortes da tela: as prévias (`forks/codigo/previas/desenhadas`) **esperam a aprovação dele**; nada disso está no jogo ainda. Do jogo ficam só as letras (em qualquer idioma), os Pokémon e a figura do item.
+Prévias de mochila, menu do X, batalha e opções do Ultra Moon foram mostradas ao autor em 29/12/2026 e ele aprovou a disposição sugerida. Pediu para ver com peças desenhadas por nós, em vez de recortes da tela: gostou do resultado e pediu letras nossas também (do jogo ficam só ícones, figuras e Pokémon) e a batalha menor. As prévias novas (`forks/codigo/previas/desenhadas-2`, fonte Fredoka, licença livre OFL) **esperam a aprovação dele**; nada disso está no jogo ainda. Os textos da mochila, das opções e do menu do X estão escritos na memória do jogo (UTF-16), então dá para redesenhá-los; na batalha, os golpes e o PP estão lá por número, e os comandos, tipos e avisos de efeito precisam de texto nosso em cada idioma. A Fredoka não tem letras japonesas: o jogo em japonês pede outra fonte.
 
 ## O que falta
 
