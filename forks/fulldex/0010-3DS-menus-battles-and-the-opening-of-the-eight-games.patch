@@ -1,0 +1,2967 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Launcher <launcher@localhost>
+Date: Wed, 30 Dec 2026 19:59:38 -0300
+Subject: [PATCH] 3DS: menus, battles and the opening of the eight games as
+ pages for one screen, in two looks
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ tools/pc/usum-addon/README.txt     |   17 +-
+ tools/pc/usum-addon/usum_pages.h   |  242 +++
+ tools/pc/usum-addon/usum_pages.txt | 2329 ++++++++++++++++++++++++++++
+ tools/pc/usum-addon/usumfix.c      |  128 +-
+ 4 files changed, 2694 insertions(+), 22 deletions(-)
+ create mode 100644 tools/pc/usum-addon/usum_pages.h
+ create mode 100644 tools/pc/usum-addon/usum_pages.txt
+
+diff --git a/tools/pc/usum-addon/README.txt b/tools/pc/usum-addon/README.txt
+index 392b930e..34278afd 100644
+--- a/tools/pc/usum-addon/README.txt
++++ b/tools/pc/usum-addon/README.txt
+@@ -6,7 +6,10 @@ In the 3DS program's one-screen layout (Settings > Display > Layout: One screen)
+ - Ultra Sun and Ultra Moon (Windows): real single-screen battle buttons and a cleaner X menu;
+ - X and Y, X Legacy and Y Legacy too (Windows and Linux): the X menu, its options cut out of the grey;
+ 
+-all made live from the game's own bottom screen. In every other game's folder it does nothing.
++- all eight games (Windows, OpenGL): their menus, party, bag, options, battles and opening as pages for one
++  screen (see "Pages"), told in usum_pages.txt;
++
++all made live from the game's own two screens. In every other game's folder it does nothing.
+ 
+ On Windows it is an SDL2.dll for the 3DS program (Pokemon ORAS.exe and Pokemon ORAS (Vulkan).exe) that goes
+ in front of the program's own SDL2.dll, renamed SDL2_real.dll; every SDL call goes on to the real one. On
+@@ -16,6 +19,18 @@ program's own imports of dlsym and SDL_PollEvent at its own (in the program's gl
+ Windows build does in its import table), and exports nothing: no other library's calls reach it, so other
+ LD_PRELOAD hooks, such as Steam's overlay, work as they always do.
+ 
++Pages
++-----
++usum_pages.txt tells, for each screen of the game we know, how to know it (points of the two screens and their
++colours) and what to draw in its place on a 1920 x 1080 page: parts of the two screens, letters cut out and drawn in
++a colour, panels of our own, and where a press goes. It is read by usum_pages.h and built into the add-on; with
++usumfix_debug.txt in the game's folder, a usumfix_pages.txt there is used instead and read again when it changes.
++
++- "own" lines draw panels of our own, "pieces" lines the game's own pieces laid out anew: usumfix_pieces.txt in the
++  game's folder chooses the second. usumfix_off.txt leaves everything as the program does it.
++- At the start of a game, from the title to the save chosen, the two screens stand side by side.
++- A menu no page knows is shown as its two screens side by side over the top one's picture, darkened ("any").
++
+ Battle
+ ------
+ The battle's bottom screen used to be a box in the corner, or pieces cut out of it. With the add-on the
+diff --git a/tools/pc/usum-addon/usum_pages.h b/tools/pc/usum-addon/usum_pages.h
+new file mode 100644
+index 00000000..b684fd6b
+--- /dev/null
++++ b/tools/pc/usum-addon/usum_pages.h
+@@ -0,0 +1,242 @@
++/* ======================================================== the menus' pages
++ * On the 3DS a menu is spread over two screens. A page puts what both show in one picture that fills the
++ * window: usum_pages.txt says how a page is told (the colours of a few points) and which parts of the two
++ * screens go where. The same table serves the two looks: the game's own pieces, moved and enlarged, and
++ * panels of ours with the game's letters and icons lifted off its own (so they are in the game's language).
++ * The table (one thing a line; the picture is 1920 x 1080; a screen's points are the 3DS's own, S is t or b):
++ *   page NAME GAMES [over|open|field]   GAMES: digits of game_on; over: drawn over the game, not filling the window;
++ *                                    open: a screen of the start, before the game is played; field: the game is being played
++ *   at S x y rrggbb [tol]            a point that tells the page
++ *   own | pieces | both              which look the lines after it are for
++ *   if S x y rrggbb tol / else / fi  only when that point has (has not) that colour
++ *   rep N sx sy DX DY / end          repeated N times, moved so much on the screen and in the picture
++ *   fill rrggbb rrggbb               the window, top colour to bottom colour
++ *   back S x0 y0 x1 y1               the window, with that part stretched over it
++ *   art S x0 y0 x1 y1 X Y W H [r]    that part of the screen, its corners rounded by r (pressed, if it is the bottom one)
++ *   pan X Y W H r rrggbb rrggbb a [rrggbb w]    a panel, its colours, how solid, and its rim
++ *   ink S x0 y0 x1 y1 X Y W H l0 l1 rrggbb      letters: none at brightness l0, whole at l1 (0..255), in that colour
++ *   cut S x0 y0 x1 y1 X Y W H kx ky d0 d1       an icon, lifted off the colour at kx ky (d0, d1: how unlike it)
++ *   hit x0 y0 x1 y1 X Y W H          a press there is one on that part of the bottom screen */
++#ifndef USUM_PAGES_INC
++#define USUM_PAGES_INC "usum_pages.txt"
++#endif
++__asm__(".section .rdata,\"dr\"\nusum_pages_txt:\n.incbin \"" USUM_PAGES_INC "\"\n.byte 0\n.text\n");
++extern const char usum_pages_txt[] __asm__("usum_pages_txt");
++
++enum { PI_AT, PI_IF, PI_ELSE, PI_FI, PI_REP, PI_END, PI_FILL, PI_BACK, PI_ART, PI_PAN, PI_INK, PI_CUT, PI_HIT };
++typedef struct { unsigned char op, look; float v[16]; } PItem;
++typedef struct { char name[24]; unsigned games; int over, open, field, first, n, npt; } Page;
++#define MAXPAGE 128
++#define MAXITEM 4096
++static Page pages[MAXPAGE]; static int npages;
++static PItem pitems[MAXITEM]; static int npitems;
++static int page_now = -1;                 /* the page drawn this frame */
++static unsigned page_last;                /* the last read-back that showed it */
++
++static void hexcol(const char *s, float *c) { unsigned v = (unsigned)strtoul(s, NULL, 16); c[0] = (float)(v >> 16 & 255); c[1] = (float)(v >> 8 & 255); c[2] = (float)(v & 255); }
++static void pages_parse(const char *s)
++{
++    static const char *const OPS[] = { "at", "if", "else", "fi", "rep", "end", "fill", "back", "art", "pan", "ink", "cut", "hit" };
++    static const char *const ARGS[] = { "Snncn", "Snncn", "", "", "nnnnn", "", "cc", "Snnnn", "Snnnnnnnnn", "nnnnnccncn", "Snnnnnnnnnnc", "Snnnnnnnnnnnn", "nnnnnnnn" };
++    npages = npitems = 0;
++    int look = 3, lineno = 0;
++    while (*s) {
++        char line[256], *tok[16]; int nt = 0; size_t n = strcspn(s, "\r\n");
++        snprintf(line, sizeof line, "%.*s", (int)(n < 255 ? n : 255), s);
++        s += n; lineno += *s == '\n'; if (*s) s++;
++        line[strcspn(line, "#")] = 0;
++        for (char *p = strtok(line, " \t"); p && nt < 16; p = strtok(NULL, " \t")) tok[nt++] = p;
++        if (!nt) continue;
++        if (!strcmp(tok[0], "page") && nt >= 3) {
++            if (npages == MAXPAGE) { lg("pages: more than %d, the rest is left out", MAXPAGE); break; }
++            Page *g = &pages[npages++]; memset(g, 0, sizeof *g);
++            snprintf(g->name, sizeof g->name, "%s", tok[1]);
++            for (const char *d = tok[2]; *d; d++) g->games |= 1u << (*d - '0');
++            if (nt > 3) { g->over = !strcmp(tok[3], "over"); g->open = !strcmp(tok[3], "open"); g->field = !strcmp(tok[3], "field"); }
++            g->first = npitems; look = 3;
++            continue;
++        }
++        if (!strcmp(tok[0], "own")) { look = 1; continue; }
++        if (!strcmp(tok[0], "pieces")) { look = 2; continue; }
++        if (!strcmp(tok[0], "both")) { look = 3; continue; }
++        int op = -1;
++        for (int i = 0; i < (int)(sizeof OPS / sizeof *OPS); i++) if (!strcmp(tok[0], OPS[i])) op = i;
++        if (op < 0 || !npages || npitems == MAXITEM) { lg("pages: line %d not understood", lineno); continue; }
++        PItem *it = &pitems[npitems++]; memset(it, 0, sizeof *it);
++        it->op = (unsigned char)op; it->look = (unsigned char)look;
++        if (op == PI_AT || op == PI_IF) it->v[6] = 26;
++        int k = 0;
++        for (int i = 1; i < nt && ARGS[op][i - 1]; i++) {
++            char a = ARGS[op][i - 1];
++            if (a == 'S') it->v[k++] = tok[i][0] == 't' ? 320.0f : 0.0f;
++            else if (a == 'c') { hexcol(tok[i], &it->v[k]); k += 3; }
++            else if (k < 16) it->v[k++] = (float)atof(tok[i]);
++        }
++        pages[npages - 1].n++; pages[npages - 1].npt += op == PI_AT;
++    }
++    lg("pages: %d, %d lines", npages, npitems);
++}
++static void pages_load(void)
++{
++    static long long seen = -1; long long now = 0;
++    static unsigned at;
++    if (seen >= 0 && (!debug_on || frame - at < 20)) return;
++    at = frame;
++#ifdef _WIN32
++    WIN32_FILE_ATTRIBUTE_DATA fa;
++    if (debug_on && GetFileAttributesExA(path_here("usumfix_pages.txt"), GetFileExInfoStandard, &fa)) now = (long long)fa.ftLastWriteTime.dwHighDateTime << 32 | fa.ftLastWriteTime.dwLowDateTime;
++#endif
++    if (now == seen) return;
++    seen = now;
++    FILE *f = now ? fopen(path_here("usumfix_pages.txt"), "rb") : NULL;      /* (while they are being made) */
++    if (f) {
++        static char buf[262144]; size_t n = fread(buf, 1, sizeof buf - 1, f); fclose(f); buf[n] = 0;
++        pages_parse(buf);
++    } else pages_parse(usum_pages_txt);
++    page_now = -1;
++}
++static int pt_is(const float *v, float dx, float dy)
++{
++    int x = (int)(v[1] + dx), y = (int)(v[2] + dy), t = v[0] > 0;
++    if (x < 0 || y < 0 || y > 239 || x >= (t ? TOPW : 320)) return 0;
++    const unsigned char *c = t ? rt[y][x] : rb[y][x];
++    return fabsf(c[0] - v[3]) <= v[6] && fabsf(c[1] - v[4]) <= v[6] && fabsf(c[2] - v[5]) <= v[6];
++}
++static int page_find(void)
++{
++    static unsigned of; static int found = -1;
++    if (of == rb_frame) return found;
++    of = rb_frame;
++    int best = -1; float bk = 0;
++    for (int i = 0; i < npages; i++) {
++        const Page *g = &pages[i];
++        if (!(g->games >> game_on & 1) || !g->npt) continue;
++        int ok = 0;
++        for (int k = g->first; k < g->first + g->n; k++) if (pitems[k].op == PI_AT) ok += pt_is(pitems[k].v, 0, 0);
++        float f = (float)ok / g->npt;
++        if (f >= 0.8f && f + g->npt * 0.001f > bk) { bk = f + g->npt * 0.001f; best = i; }
++    }
++    /* a fade: the same colours, all darker by as much. The page that was there going out, or any of them coming in */
++    static int was = -1; static unsigned was_at, dark_at; int lit = 0;
++    for (int y = 8; y < 240; y += 16) for (int x = 8; x < 320; x += 16) lit += rb[y][x][0] + rb[y][x][1] + rb[y][x][2] > 60;
++    if (lit < 15) dark_at = rb_frame;
++    if (best >= 0) { was = best; was_at = rb_frame; }
++    else for (int i = 0; i < npages; i++) {
++        const Page *g = &pages[i];
++        if (!(g->games >> game_on & 1) || !g->npt || !(i == was ? rb_frame - was_at < 14 : rb_frame - dark_at < 24)) continue;
++        float a = 0, b = 0, d = 0; int ok = 0;
++        for (int turn = 0; turn < 2; turn++) for (int k = g->first; k < g->first + g->n; k++) if (pitems[k].op == PI_AT) {
++            const float *v = pitems[k].v; int x = (int)v[1], y = (int)v[2]; const unsigned char *c = v[0] > 0 ? rt[y][x < TOPW ? x : TOPW - 1] : rb[y][x];
++            if (!turn) { a += c[0] + c[1] + c[2]; b += v[3] + v[4] + v[5]; continue; }
++            d = a / (b + 1); ok += fabsf(c[0] - v[3] * d) < 22 && fabsf(c[1] - v[4] * d) < 22 && fabsf(c[2] - v[5] * d) < 22;
++        }
++        d = a / (b + 1);
++        if (d < 1 && (i == was || d > 0.35f) && ok >= g->npt * 0.85f) { best = i; if (i == was) break; }
++    }
++    if (best >= 0) page_last = rb_frame;
++    else if (found >= 0 && rb_frame - page_last < 5) best = found;            /* (a fade, a change of picture) */
++    if (best != found) lg("frame %u: page %s", rb_frame, best < 0 ? "none" : pages[best].name);
++    return found = best;
++}
++/* a page without points: for the screens no page knows */
++static int page_named(const char *name) { for (int i = 0; i < npages; i++) if ((pages[i].games >> game_on & 1) && !strcmp(pages[i].name, name)) return i; return -1; }
++/* the start of a game, from the title to the save chosen: the two screens side by side, as they are. It is over
++ * once a screen of the game being played is seen, or a while after the one with the save is left. */
++static int page_opening(int at)
++{
++    static unsigned of, lit, known; static int stop;
++    if (opening < 0) opening = !getenv("LAUNCHER_RESUME") || !*getenv("LAUNCHER_RESUME");
++    int open = at >= 0 && pages[at].open;
++    if (open && !strstr(pages[at].name, "title") && !opening && of && rb_frame - known > 600) { opening = 1; stop = 0; }   /* (back to the start) */
++    if (open) { known = rb_frame; stop = !strstr(pages[at].name, "title"); }
++    else if (at >= 0) opening = 0;
++    if (opening && stop && !open && rb_frame - known > 90) opening = 0;
++    if (!opening) return open ? at : -1;
++    if (of != rb_frame) {
++        of = rb_frame;
++        int on = 0;
++        for (int y = 4; y < 240; y += 12) for (int x = 4; x < 320; x += 12) on += rb[y][x][0] + rb[y][x][1] + rb[y][x][2] > 60;
++        if (on > 20) lit = rb_frame;
++    }
++    if (open) return at;
++    if (!lit || rb_frame - lit > 20) return -1;           /* (a film, with nothing below) */
++    for (int i = 0; i < npages; i++) if (pages[i].open && pages[i].games >> game_on & 1) return i;
++    return -1;
++}
++static void page_hit(float x, float y, float w, float h, const float *s)
++{
++    if (nhit_new >= MAXHIT) return;
++    Hit *t = &hit_new[nhit_new++]; memset(t, 0, sizeof *t);
++    t->dst[0] = x; t->dst[1] = y; t->dst[2] = w; t->dst[3] = h; memcpy(t->src, s, 4 * sizeof *s);
++    t->poly.n = 4;
++    t->poly.p[0][0] = t->poly.p[3][0] = s[0]; t->poly.p[1][0] = t->poly.p[2][0] = s[2];
++    t->poly.p[0][1] = t->poly.p[1][1] = s[1]; t->poly.p[2][1] = t->poly.p[3][1] = s[3];
++    t->fx = t->fy = -1;
++}
++static int page_draw(int at)
++{
++    const Page *g = &pages[at];
++    int look = own_off ? 2 : 1;
++    float k = win_w / 1920 < win_h / 1080 ? win_w / 1920 : win_h / 1080, ox = (win_w - 1920 * k) / 2, oy = (win_h - 1080 * k) / 2;
++    int skip = 0, depth = 0, rep = -1, reps = 0, rn = 0; float sx = 0, sy = 0, dx = 0, dy = 0; const float *rv = NULL;
++    for (int i = g->first; i < g->first + g->n; i++) {
++        const PItem *it = &pitems[i]; const float *v = it->v;
++        if (it->op == PI_AT || !(it->look & look)) continue;
++        if (it->op == PI_IF) { depth++; if (!skip && !pt_is(v, sx, sy)) skip = depth; continue; }
++        if (it->op == PI_ELSE) { if (skip == depth) skip = 0; else if (!skip) skip = depth; continue; }
++        if (it->op == PI_FI) { if (skip == depth) skip = 0; if (depth) depth--; continue; }
++        if (it->op == PI_REP) { rep = i; rn = 0; rv = v; reps = (int)v[0]; continue; }
++        if (it->op == PI_END) {
++            if (rep >= 0 && ++rn < reps) { sx = rv[1] * rn; sy = rv[2] * rn; dx = rv[3] * rn; dy = rv[4] * rn; i = rep; }
++            else { rep = -1; sx = sy = dx = dy = 0; }
++            continue;
++        }
++        if (skip) continue;
++        if (it->op == PI_FILL || it->op == PI_BACK) {
++            Quad *q = q_add(it->op == PI_FILL ? K_BODY : K_ART, 0, 0, win_w, win_h);
++            if (!q) break;
++            if (it->op == PI_BACK) { q_src(q, v[0] + v[1], v[2], v[0] + v[3], v[4]); continue; }
++            q_src(q, 0, 0, win_w, win_h);
++            q->pad[0][2] = win_w; q->pad[0][3] = win_h;
++            for (int s = 0; s < 7; s++) for (int c = 0; c < 3; c++) q->ext[s][c] = (v[c] + (v[c + 3] - v[c]) * s / 6) / 255;
++            continue;
++        }
++        const float *d = it->op == PI_PAN || it->op == PI_HIT ? v + (it->op == PI_HIT ? 4 : 0) : v + 5;
++        float x = ox + (d[0] + dx) * k, y = oy + (d[1] + dy) * k, w = d[2] * k, h = d[3] * k;
++        if (it->op == PI_HIT) { float s[4] = { v[0] + sx, v[1] + sy, v[2] + sx, v[3] + sy }; page_hit(x, y, w, h, s); continue; }
++        if (it->op == PI_PAN) {
++            float r = v[4] * k;
++            for (int rim = v[15] > 0; rim >= 0; rim--) {
++                float e = rim ? v[15] * k : 0;
++                Quad *q = q_add(rim ? K_SOLID : K_BODY, x - e, y - e, w + 2 * e, h + 2 * e);
++                if (!q) break;
++                q_src(q, x - e, y - e, x + w + e, y + h + e);
++                float in = r + e, p[8] = { x - e + in, y - e + in, x + w + e - in, y - e + in, x + w + e - in, y + h + e - in, x - e + in, y + h + e - in };
++                if (r > 0.5f) { q_poly(q, 4, p); q->misc[1] = in; }
++                q->misc[0] = v[11];
++                if (rim) { q_col(q, v[12] / 255, v[13] / 255, v[14] / 255, 1); continue; }
++                q->pad[0][0] = x; q->pad[0][1] = y; q->pad[0][2] = w; q->pad[0][3] = h;
++                for (int s = 0; s < 7; s++) for (int c = 0; c < 3; c++) q->ext[s][c] = (v[5 + c] + (v[8 + c] - v[5 + c]) * s / 6) / 255;
++            }
++            continue;
++        }
++        float s[4] = { v[1] + sx, v[2] + sy, v[3] + sx, v[4] + sy };
++        Quad *q = q_add(it->op == PI_ART ? K_ART : K_INK, x, y, w, h);
++        if (!q) break;
++        q_src(q, v[0] + s[0], s[1], v[0] + s[2], s[3]);
++        if (it->op == PI_ART) {
++            float r = v[9] * (s[2] - s[0]) / d[2], m = (s[2] - s[0] < s[3] - s[1] ? s[2] - s[0] : s[3] - s[1]) / 2 - 0.3f;
++            if (r > m) r = m;
++            if (r > 0) { float X = v[0], p[8] = { X + s[0] + r, s[1] + r, X + s[2] - r, s[1] + r, X + s[2] - r, s[3] - r, X + s[0] + r, s[3] - r }; q_poly(q, 4, p); q->misc[1] = r; }
++            if (v[0] == 0) page_hit(x, y, w, h, s);
++        } else if (it->op == PI_INK) {
++            q->ext[0][0] = 1; q->ext[0][1] = v[9] / 255; q->ext[0][2] = v[10] / 255;
++            q_col(q, v[11] / 255, v[12] / 255, v[13] / 255, 1);
++        } else {
++            q->ext[0][0] = 2; q->ext[0][1] = v[11] / 255; q->ext[0][2] = v[12] / 255;
++            q->ext[1][0] = v[0] + v[9] + sx; q->ext[1][1] = v[10] + sy;
++        }
++    }
++    for (int i = 0; i < nquads; i++) { quads[i].win[0] = win_w; quads[i].win[1] = win_h; memcpy(quads[i].uvm, art_uvm, sizeof art_uvm); }
++    return !g->over;
++}
+diff --git a/tools/pc/usum-addon/usum_pages.txt b/tools/pc/usum-addon/usum_pages.txt
+new file mode 100644
+index 00000000..99c2e35e
+--- /dev/null
++++ b/tools/pc/usum-addon/usum_pages.txt
+@@ -0,0 +1,2329 @@
++# The menus' pages: what usum_pages.h says of them. The 'at' lines are chosen from pictures of the games.
++
++page usum-title 1 open
++at t 20 4 00386a
++at t 60 4 082b62
++at t 100 4 0c5e96
++at t 140 4 139fbb
++at t 216 4 3f817f
++at t 256 4 4a7c82
++at t 304 4 4c98df
++at t 344 4 3aa7ef
++at t 420 8 cffefd
++at t 376 12 bbfffe
++at t 168 16 4d948b
++at t 40 24 083a77
++at t 80 24 127095
++at t 324 24 6859f8
++#: um/ab2
++#- b 0 0 320 240
++back b 20 20 300 180
++pan 0 0 1920 1080 0 000000 000000 0.7
++art t 0 0 428 240 40 248 1040 583 14
++art b 0 0 320 240 1102 248 778 583 14
++
++page usum-continue 1 open
++at b 244 12 6de5db
++at b 132 16 6df7dd
++at b 172 16 69efdc
++at b 300 16 68efe0
++at b 8 20 6bf7dc
++at b 56 24 5dfbdf
++at b 204 24 53e0d8
++at b 104 28 5ff3db
++at b 272 28 54e9d6
++at b 152 36 39ecd3
++at b 32 40 5effda
++at b 228 40 2fecd3
++at b 184 44 68ffec
++at b 76 48 1de4d1
++#: um/ab3
++#- t 80 50 330 168
++back b 0 0 320 200
++pan 0 0 1920 1080 0 000000 000000 0.35
++art t 0 0 428 240 40 248 1040 583 14
++art b 0 0 320 240 1102 248 778 583 14
++
++page usum-field 1 field
++at b 272 4 e54b43
++at b 200 72 f6fffe
++at b 4 144 ce4138
++at b 20 168 c23a39
++at b 296 4 e74a43
++at b 4 176 bf3a33
++at b 284 16 e74a43
++at b 200 60 f6fefc
++at b 8 152 ca3d3a
++at b 20 176 bf3a33
++at b 292 8 e74a43
++at b 200 64 f5fefe
++at b 4 148 cd4037
++at b 276 4 e74a43
++#: um/rotom1 um/rotom2 um/rotom3
++#- t 0 0 428 240 b 24 80 296 236
++
++page usum-bag 1
++at b 148 4 fcbc18
++at b 312 4 fcc11b
++at b 152 40 ffcf29
++at b 152 80 ffbc16
++at b 140 116 1bfc4d
++at b 152 144 ffaa27
++at b 152 184 ff721e
++at b 4 200 fb7421
++at b 44 200 ff7b28
++at b 84 200 fb7220
++at b 124 200 ff7b26
++at b 176 208 e7ae8e
++at b 216 208 e8ac8f
++at b 256 208 e8ad8f
++#: um/bolsa
++own
++fill ffb52e e9621c
++pan 60 36 920 352 34 ffe96a f28a24 1 ffffff 5
++ink t 150 6 280 23 325 46 390 51 175 110 8a4412
++cut t 202 52 224 78 100 116 110 130 200 50 22 55
++ink t 110 32 320 51 232 116 672 61 190 90 33240c
++ink t 226 56 270 76 800 186 150 68 190 90 33240c
++ink t 50 84 400 146 90 236 860 152 190 235 ffffff
++rep 3 0 63.2 0 112
++if b 89 14 7a1a12 40
++pan 60 412 450 98 24 c9d1d6 8b979f 1 ffffff 4
++else
++pan 60 412 450 98 24 7fe05a 1f9a55 1 ffffff 4
++fi
++cut b 4 4 38 34 72 416 104 92 44 30 45 90
++ink b 53 10.2 76 19 190 426 96 40 232 250 ffffff
++if b 89 14 7a1a12 40
++art b 88 8 138 20 316 426 176 42 8
++fi
++art b 48 21 139 31 190 470 300 33 14
++end
++rep 3 0 63.2 0 112
++if b 89 46 7a1a12 40
++pan 530 412 450 98 24 c9d1d6 8b979f 1 ffffff 4
++else
++pan 530 412 450 98 24 7fe05a 1f9a55 1 ffffff 4
++fi
++cut b 4 36 38 66 542 416 104 92 44 62 45 90
++ink b 53 41.8 76 50.6 660 426 96 40 232 250 ffffff
++if b 89 46 7a1a12 40
++art b 88 40 138 52 786 426 176 42 8
++fi
++art b 48 53 139 63 660 470 300 33 14
++end
++pan 60 762 920 92 24 2fa878 14704e 1 ffffff 4
++ink t 16 196 70 210 96 778 232 60 185 235 ffffff
++ink t 36 221 122 238 660 772 300 60 185 235 ffffff
++pan 1010 30 850 890 44 c4500f a83d0c 0.35
++rep 7 0 28 0 122
++if b 157 20 d8302a 70
++pan 1070 58 720 100 50 ffffff ffe9a8 1 ff9d1e 7
++art b 150 10 168 30 1020 62 82 91 40
++else
++pan 1070 58 720 100 50 ffffff d4f4dc 1 3f9d52 5
++fi
++ink b 165 10 300 27 1124 66 608 77 130 60 21301f
++hit 156 7 312 32 1070 58 720 100
++end
++art b 316 10 320 212 1822 60 14 830 7
++pan 0 950 1920 130 0 c98a4a 9c5a26 1
++art b 0 209 36 240 60 950 146 126 20
++ink t 166 218 226 238 330 978 210 70 110 60 fff3da
++cut t 168 219 184 237 330 978 58 66 160 230 40 80
++cut t 304 219 322 237 660 978 66 66 296 230 40 80
++ink t 322 218 366 238 730 978 154 70 110 60 fff3da
++art b 120 217 320 240 1000 966 860 99
++pieces
++fill ffb52e e9621c
++art t 19 0 409 146 50 30 936 350 24
++rep 3 0 63.2 0 112
++art b 2 4 147 34 50 408 459 95 10
++art b 2 36 147 66 527 408 459 95 10
++end
++art t 0 191 126 240 50 752 324 126 14
++art t 150 214 428 240 400 780 586 70 12
++art b 148 0 320 208 1070 20 770 931 24
++pan 0 950 1920 130 0 c98a4a 9c5a26 1
++art b 0 209 36 240 50 950 146 126 20
++art b 120 212 320 240 1000 956 860 120
++
++page usum-party 1
++at b 172 4 abdb6b
++at b 212 4 c9f266
++at b 260 4 ccf652
++at b 300 4 d4f850
++at b 4 68 26e636
++at b 4 112 1ede6f
++at b 164 116 99a69b
++at b 52 124 6aa774
++at b 92 124 83a686
++at b 4 168 0adeb4
++at b 56 184 60a782
++at b 96 184 7ba692
++at b 16 196 43cf4e
++at b 132 196 57ca56
++#: um/time2 um/time
++own
++fill c9f05a 25a368
++rep 3 0 60 0 285
++if b 100 20 ff7f98 45
++pan 90 50 850 250 40 ff9fb0 e8483a 1 ffffff 6
++else
++pan 90 50 850 250 40 dcf56c 1c9a5e 1 ffffff 6
++fi
++if b 8 35 d8302a 80
++pan 90 50 850 250 40 fff3b0 f0a020 1 ff9d1e 9
++art b 2 27 19 45 40 122 92 98 30
++fi
++art b 20 15 50 45 126 74 150 150 75
++ink b 55 20 160 34 316 74 510 68 110 45 1b2a20
++art b 65 38 156 46.7 306 158 590 58 26
++ink b 92 47 156 57 520 224 376 58 200 235 ffffff
++if b 100 20 ff7f98 45
++art b 15 42 65 56 116 232 200 56 10
++else
++ink b 27 45 48 56 150 228 116 60 200 235 ffffff
++cut b 53 45 66 57 270 226 65 60 51 50 50 90
++fi
++hit 14 12 160 60 90 50 850 250
++end
++rep 3 0 60 0 285
++if b 263 38 ff7f98 45
++pan 980 50 850 250 40 ff9fb0 e8483a 1 ffffff 6
++else
++pan 980 50 850 250 40 dcf56c 1c9a5e 1 ffffff 6
++fi
++if b 171 53 d8302a 80
++pan 980 50 850 250 40 fff3b0 f0a020 1 ff9d1e 9
++art b 165 45 182 63 930 122 92 98 30
++fi
++art b 183 33 213 63 1016 74 150 150 75
++ink b 218 38 320 52 1206 74 496 68 110 45 1b2a20
++art b 228 56 319 64.7 1196 158 590 58 26
++ink b 256 65 319 75 1416 224 370 58 200 235 ffffff
++if b 263 38 ff7f98 45
++art b 178 60 228 74 1006 232 200 56 10
++else
++ink b 191 63 212 74 1040 228 116 60 200 235 ffffff
++cut b 217 63 230 75 1160 226 65 60 215 68 50 90
++fi
++hit 177 30 320 78 980 50 850 250
++end
++art b 0 208 36 240 90 930 146 130 20
++art b 84 208 206 240 760 930 495 130 20
++art b 212 208 320 240 1390 930 438 130 20
++pieces
++back t 0 0 428 240
++art b 0 0 320 207 217 20 1486 961 40
++art b 0 208 36 240 217 990 101 90 10
++art b 84 208 206 240 800 990 343 90 10
++art b 212 208 320 240 1400 990 303 90 10
++
++page usum-party-menu 1
++at b 204 48 10181b
++at b 184 72 210603
++at b 12 88 4b4c1e
++at b 120 88 414c10
++at b 160 88 4a4b1d
++at b 44 100 044008
++at b 92 104 244b0e
++at b 180 116 073e07
++at b 4 124 084227
++at b 136 124 2e332d
++at b 72 128 34473d
++at b 40 136 494b1e
++at b 92 148 414c10
++at b 188 148 454747
++#: um/time-menu
++back t 0 0 428 240
++pan 0 0 1920 1080 0 0a2015 0a2015 0.45
++own
++pan 60 60 1080 230 40 2c241c 15100c 0.95 c9a86a 5
++ink b 2 3 316 44 100 86 1000 131 150 215 ffffff
++if b 60 70 ffe04a 60
++pan 60 330 700 140 40 fff2a0 ffd23c 1 ffffff 5
++cut b 6 54 34 82 90 344 112 112 4 68 45 90
++ink b 34 56 178 80 220 350 520 87 110 50 33240c
++hit 4 52 180 84 60 330 700 140
++fi
++rep 7 0 -28 0 -140
++if b 312 219 b0f0ff 75
++pan 1230 900 600 118 59 ffffff b4e6fb 1 2f8fd0 5
++if b 217 219 d8302a 80
++pan 1230 900 600 118 59 fffbe0 ffdf70 1 ff9d1e 8
++art b 208 209 226 229 1170 908 92 102 40
++fi
++ink b 228 210 294 226 1370 918 330 80 120 60 14303f
++cut b 296 212 310 226 1690 924 70 70 295 219 60 100
++hit 214 206 320 232 1230 900 600 118
++fi
++end
++pieces
++art b 0 0 320 240 240 0 1440 1080
++
++page usum-options 1
++at b 240 232 47b7ff
++at t 204 4 88ffe2
++at t 292 4 82f1e0
++at t 244 140 0265e9
++at t 396 140 016de0
++at t 84 148 005cdf
++at t 176 152 0155d6
++at t 272 152 025adc
++at t 312 160 0158cd
++at t 24 164 0049c6
++at t 128 164 0351c8
++at t 348 164 0051c7
++at t 408 168 0043be
++at t 60 172 0547c1
++#: um/opcoes um/opcoes2 um/op1 um/op2 um/op3 um/op4 um/op5 um/op6 um/op7 um/op8
++back t 0 0 428 180
++own
++pan 250 50 1420 960 50 1a6fc4 0c3f8f 0.92 ffffff 6
++rep 5 0 31.6 0 130
++if b 6 18 d8302a 90
++pan 310 90 1300 108 54 ffffff ffe9a8 1 ff9d1e 7
++art b 0 9 18 29 250 96 90 100 40
++else
++pan 310 90 1300 108 54 ffffff bfeaff 1 2f8fd0 5
++fi
++ink b 19 10 158 28 385 94 695 100 120 60 14303f
++ink b 178 10 299 28 1090 94 490 100 120 60 14303f
++ink b 159 11 178 26 1040 112 80 63 190 135 2f6fb0
++ink b 300 11 318 26 1510 112 76 63 190 135 2f6fb0
++hit 4 4 160 31 310 90 720 108
++hit 160 4 320 31 1040 90 570 108
++end
++pan 310 760 1300 210 34 2c241c 15100c 1 c9a86a 5
++ink t 14 198 414 236 360 785 1200 114 150 215 ffffff
++art b 0 209 36 240 60 934 146 126 20
++art b 228 209 320 240 1690 958 220 74 12
++pieces
++art b 0 0 320 162 247 20 1426 722 24
++art t 6 192 422 238 247 770 1426 158 14
++art b 0 209 36 240 60 934 146 126 20
++art b 228 209 320 240 1690 958 220 74 12
++
++page usum-summary 1
++at b 108 4 2de70e
++at b 60 8 17df1d
++at b 140 12 98f900
++at b 168 72 201200
++at b 20 76 fe953a
++at b 20 140 ff9539
++at b 108 188 bebebe
++at b 148 188 bebebe
++at b 84 204 c8fa92
++at b 312 204 3caeff
++at b 128 208 c6f994
++at b 48 212 9fef75
++at b 188 216 d6feac
++at b 236 216 d6ffae
++#: um/resumo1 um/resumo1b
++fill b4ec48 24a06a
++pan 0 0 1920 1080 0 000000 000000 0
++art t 0 0 428 240 30 247 1045 586 14
++art b 0 0 320 240 1095 247 795 586 14
++
++page usum-dex 1
++at b 240 12 99ebf1
++at b 40 16 94e8f2
++at b 132 16 96ebf2
++at b 172 16 94e6f2
++at b 304 16 92e4f0
++at b 8 24 94e8f2
++at b 64 32 ff2011
++at b 104 32 ff2011
++at b 152 36 ff2210
++at b 208 40 5c000a
++at b 24 48 fe2210
++at b 244 48 fe220f
++at b 296 48 fb2411
++at b 84 52 d22210
++#: um/menu2
++back t 0 0 428 240
++pan 0 0 1920 1080 0 000000 000000 0.6
++art t 0 0 428 240 30 247 1045 586 14
++art b 0 0 320 240 1095 247 795 586 14
++
++page usum-dex-list 1
++at b 4 4 45dcc9
++at b 52 4 28bcc8
++at b 104 4 48dbc8
++at b 28 20 42d9c8
++at b 76 20 42d9c9
++at b 112 36 45d3ca
++at b 56 40 26b3c6
++at b 8 52 40d0c7
++at b 84 52 26b2cb
++at b 36 72 2bb2cf
++at b 104 72 3ecac9
++at b 64 84 3bc8c9
++at b 12 88 22a7c7
++at b 84 104 38c1ca
++#: um/dexlista
++#- t 0 0 428 240 b 116 0 312 240
++back t 215 60 330 150
++pan 0 0 1920 1080 0 000000 000000 0.1
++art t 0 0 428 240 30 247 1045 586 14
++art b 0 0 320 240 1095 247 795 586 14
++
++page usum-passport 1
++at b 8 8 416b43
++at b 48 8 f8d9b4
++at b 88 8 fbd8b1
++at b 176 8 f6d4b4
++at b 304 8 fde8c7
++at b 124 12 f8e1c4
++at b 224 12 f5e3cb
++at b 268 24 fcf7e4
++at b 28 28 f8efde
++at b 68 28 f5f6e4
++at b 152 32 f3f3ec
++at b 48 48 e3e5e3
++at b 92 48 f2f2e8
++at b 172 52 f1f1eb
++#: um/passaporte
++back t 4 226 200 238
++pan 0 0 1920 1080 0 000000 000000 0.1
++art t 0 0 428 240 30 247 1045 586 14
++art b 0 0 320 240 1095 247 795 586 14
++
++page usum-album 1
++at b 48 4 1a2275
++at b 124 4 1a2275
++at b 164 4 1a2275
++at b 204 4 1a2275
++at b 244 4 1a2275
++at b 292 4 ffce29
++at b 76 16 1a2276
++at b 24 20 1a2275
++at b 96 44 fcce51
++at b 224 44 ffcd51
++at b 24 76 fef5a4
++at b 256 76 fff59c
++at b 312 76 fff59c
++at b 164 96 fff698
++#: um/album
++back t 0 0 214 120
++pan 0 0 1920 1080 0 000000 000000 0.1
++art t 0 0 428 240 30 247 1045 586 14
++art b 0 0 320 240 1095 247 795 586 14
++
++# ==== X, Y (2), Omega Ruby and Alpha Sapphire (4): the same places, each with its colours
++
++page xy-title 2 open
++at t 88 4 77b5b6
++at t 152 8 929a82
++at t 372 8 94bfcb
++at t 264 12 89836b
++at t 420 12 3b8ea4
++at t 36 16 77acbe
++at t 184 16 9e977d
++at t 328 20 91b8b5
++at t 128 28 888c77
++at t 212 28 b49c7a
++at t 396 28 7eb3c5
++at t 164 36 c6ad8e
++at t 244 36 ae9e79
++at t 352 36 6faaab
++#: y/ab1
++#- b 0 0 320 240
++back b 20 20 300 180
++pan 0 0 1920 1080 0 000000 000000 0.7
++art t 0 0 428 240 30 247 1045 586 14
++art b 0 0 320 240 1095 247 795 586 14
++
++page xy-continue 2 open
++at b 8 4 e9e1d5
++at b 48 4 e8e0d6
++at b 88 4 eae1d8
++at b 292 8 e9e1d6
++at b 116 16 d6d5d1
++at b 160 28 c1bab0
++at b 212 40 ddd5ca
++at b 180 48 c0b7ae
++at b 284 60 beb6ab
++at b 200 68 bcb3aa
++at b 76 116 bfbbad
++at b 196 116 c6baae
++at b 300 136 bdb1a5
++at b 196 168 ada193
++#: y/ab2
++#- t 70 28 360 140
++back b 0 120 320 200
++pan 0 0 1920 1080 0 000000 000000 0.25
++art t 0 0 428 240 30 247 1045 586 14
++art b 0 0 320 240 1095 247 795 586 14
++
++page xy-field 2 field
++at b 228 4 55c3f5
++at b 68 204 eebd3d
++at b 108 204 f3c343
++at b 148 204 facb49
++at b 188 204 fed24f
++at b 228 204 ffd451
++at b 268 204 ffd451
++at b 308 204 facd4e
++at b 16 212 fed350
++at b 160 4 ecebe9
++at b 256 20 0f2557
++at b 296 20 0f2557
++at b 140 24 0e275e
++at b 292 232 0d1d45
++#: y/pss y/pss2 y/ab4
++#- t 0 0 428 240 b 0 30 320 200
++
++page xy-dex-top 2
++at b 4 4 bb0011
++at b 288 4 520010
++at b 36 16 670012
++at b 308 24 bb0011
++at b 268 28 660013
++at b 12 36 bb0011
++at b 56 36 6c0111
++at b 244 48 750211
++at b 80 52 75010f
++at b 292 52 b6000f
++at b 32 56 8c000d
++at b 212 64 290104
++at b 4 68 380005
++at b 264 68 380005
++#: y/dex1
++back b 10 200 200 235
++pan 0 0 1920 1080 0 000000 000000 0.55
++art t 0 0 428 240 30 247 1045 586 14
++art b 0 0 320 240 1095 247 795 586 14
++
++page xy-dex 2
++at b 40 4 747006
++at b 80 4 716e04
++at b 124 4 6e6d01
++at b 172 4 757107
++at b 216 4 737005
++at b 260 4 716d04
++at b 308 4 767208
++at b 16 220 5e5f61
++at b 68 220 4c4d4f
++at b 100 228 1a1a1c
++at b 288 20 5b4c1a
++at b 224 216 f6f6f6
++at b 152 16 625815
++at b 308 232 d9d9d9
++#: y/dex2 y/dex3
++#- t 0 0 428 240 b 0 26 306 206
++back t 20 40 60 80
++pan 0 0 1920 1080 0 000000 000000 0.2
++art t 0 0 428 240 30 247 1045 586 14
++art b 0 0 320 240 1095 247 795 586 14
++
++page xy-card 2
++at b 312 64 444444
++at b 308 104 4a4a4a
++at b 308 152 444444
++at b 160 200 363636
++at b 236 200 363636
++at b 284 200 363636
++at t 4 4 daea92
++at t 412 4 effda5
++at t 40 8 838981
++at t 96 8 9da19b
++at t 356 8 90968f
++at t 8 44 d8f49f
++at t 8 84 c3ed9b
++at t 40 92 58635b
++#: y/cartao
++#- t 60 20 428 240 b 20 10 300 190
++back t 414 20 427 230
++pan 0 0 1920 1080 0 000000 000000 0.15
++art t 0 0 428 240 30 247 1045 586 14
++art b 0 0 320 240 1095 247 795 586 14
++
++page xy-bag 2
++at b 4 4 cc5b01
++at b 60 4 cf5b05
++at b 100 4 cc5a01
++at b 156 4 cc5a00
++at b 196 4 cf5900
++at b 236 4 c95705
++at b 276 4 d15d01
++at b 136 24 a38e01
++at b 32 32 d05900
++at b 68 36 cf5b00
++at b 52 60 484131
++at b 4 124 70664d
++at b 56 128 473e2f
++at b 8 160 6d624b
++#: y/bolsa y/bolsa2
++own
++fill f08a2a a33a12
++pan 60 36 920 352 34 fff3d8 ffc983 1 ffffff 5
++ink t 150 2 280 18 325 48 390 48 90 40 7a3c10
++cut t 200 64 227 88 96 112 124 110 198 66 22 55
++ink t 120 36 310 56 230 110 684 72 150 225 4a2008
++ink t 234 66 280 84 780 176 184 72 150 225 4a2008
++ink t 60 106 364 164 100 238 778 148 70 30 4a2008
++rep 3 0 66 0 174
++pan 60 420 450 150 30 6b5440 33251c 1 ffffff 4
++cut b 14 45 48 72 72 430 158 126 6 48 30 70
++ink b 58 46 108 57 250 436 200 50 150 215 ffffff
++art b 58 58 138 66 250 506 240 32 14
++end
++rep 3 0 66 0 174
++pan 530 420 450 150 30 6b5440 33251c 1 ffffff 4
++cut b 14 78 48 105 542 430 158 126 6 81 30 70
++ink b 58 79 108 90 720 436 200 50 150 215 ffffff
++art b 58 91 138 99 720 506 240 32 14
++end
++pan 1010 30 850 890 44 7a2a08 5a1c04 0.4
++rep 6 0 30 0 142
++if b 164 21 e9272e 80
++pan 1070 58 720 118 50 ffffff ffe9a8 1 ff5a3c 7
++else
++pan 1070 58 720 118 50 fffef2 e8e4c4 1 9c8c40 5
++fi
++ink b 166 21 306 38 1120 78 640 77 150 60 21301f
++hit 160 15 312 44 1070 58 720 118
++end
++art b 314 10 320 204 1822 60 18 830 7
++pan 0 950 1920 130 0 f4f4f4 c4c4c8 1
++rep 5 32 0 156 0
++art b 1 4 32 35 60 948 128 128 64
++end
++rep 4 40 0 180 0
++art b 166 211 194 239 1150 952 122 122 61
++end
++pieces
++back t 60 60 180 90
++art t 0 0 428 180 40 30 940 395 24
++rep 3 0 66 0 160
++art b 2 44 156 74 40 450 462 90 10
++art b 2 77 156 107 518 450 462 90 10
++end
++pan 0 950 1920 130 0 f4f4f4 c4c4c8 1
++art b 0 0 160 38 60 952 530 126 20
++art b 158 12 320 208 1050 24 740 895 24
++art b 158 210 320 240 1080 955 670 124 20
++
++page xy-party 2
++at b 160 4 8fc19c
++at b 200 4 86bc9a
++at b 240 4 75b090
++at b 280 4 77b699
++at b 312 12 64a48a
++at b 160 60 7aab86
++at b 160 100 6f9979
++at b 140 132 619073
++at b 160 152 4f8165
++at b 160 196 427c63
++at b 4 200 58967d
++at b 44 200 4a876e
++at b 80 204 4a886f
++at b 132 208 427e68
++#: y/time
++own
++fill 7fc7a4 2a7a63
++rep 3 0 65 0 285
++if b 3 58 f23531 100
++pan 90 50 850 250 110 ffffff f3e9b8 1 ff5a3c 9
++else
++pan 90 50 850 250 110 fafaf4 d4d8c8 1 4aa82c 6
++fi
++art b 4 6 37 39 118 70 172 172 86
++ink b 40 25 137 41 310 124 480 79 150 60 1b2a20
++art b 24 43 104 52 310 210 380 42 20
++ink b 28 51 100 62 694 200 226 58 150 60 1b2a20
++art b 80 7 128 18 314 66 196 45 16
++cut b 139 24 150 41 828 108 66 102 136 26 50 100
++hit 4 6 154 64 90 50 850 250
++end
++rep 3 0 65 0 285
++if b 164 68 f23531 100
++pan 980 50 850 250 110 ffffff f3e9b8 1 ff5a3c 9
++else
++pan 980 50 850 250 110 fafaf4 d4d8c8 1 4aa82c 6
++fi
++art b 165 16 198 49 1008 70 172 172 86
++ink b 201 35 298 51 1200 124 480 79 150 60 1b2a20
++art b 185 53 265 62 1200 210 380 42 20
++ink b 189 61 261 72 1584 200 226 58 150 60 1b2a20
++art b 241 17 289 28 1204 66 196 45 16
++cut b 300 34 311 51 1718 108 66 102 297 36 50 100
++hit 165 16 315 74 980 50 850 250
++end
++pan 0 940 1920 140 0 f4f4f4 c4c4c8 1
++art b 8 211 141 240 90 948 567 124 62
++art b 240 211 270 240 1570 948 128 124 62
++art b 280 211 310 240 1730 948 128 124 62
++pieces
++back t 10 0 410 240
++art b 0 0 320 209 217 16 1486 971 40
++pan 0 995 1920 85 0 f4f4f4 c4c4c8 1
++art b 6 210 141 240 217 999 360 80 40
++art b 240 210 312 240 1500 999 192 80 40
++
++page xy-party-menu 2
++at b 12 196 bad4c9
++at b 24 168 f8f8f6
++at b 128 96 f3f3f1
++at b 40 208 b6d0c7
++at b 128 196 b2c6c0
++at b 44 96 f3f4ef
++at b 4 128 c8dcd0
++at b 80 208 b3cdc4
++at b 100 160 f2f2f0
++at t 44 4 4d8b74
++at b 96 76 a9ca9e
++at t 204 4 4e8e76
++at t 244 4 56967e
++at b 12 68 cddfce
++#: y/time-menu y/tm2 y/tm3
++back t 10 0 410 240
++own
++pan 0 0 1920 1080 0 0a2015 0a2015 0.35
++pan 60 60 1100 230 40 30363c 14181c 0.95 6a747c 5
++ink b 6 8 312 48 100 86 1010 132 150 215 ffffff
++rep 6 0 -30 0 -150
++if b 276 237 3a3a3e 45
++if b 316 214 d72624 100
++pan 1230 890 600 124 60 ffffff ffe9a8 1 ff5a3c 8
++else
++if b 222 213 df2b2b 100
++pan 1230 890 600 124 60 ffffff ffe9a8 1 ff5a3c 8
++else
++pan 1230 890 600 124 60 ffffff c8ccd2 1 5a6068 5
++fi
++fi
++if b 232 227 444748 50
++ink b 236.8 217.5 311 234 1360 907 401 89 130 60 14303f
++else
++ink b 227.5 217.5 311 234 1309 907 451 89 130 60 14303f
++fi
++hit 222 212 318 238 1230 890 600 124
++fi
++if b 175 237 3a3b3f 45
++if b 132 213 df2b2b 100
++pan 640 890 560 124 60 ffffff ffe9a8 1 ff5a3c 8
++else
++pan 640 890 560 124 60 ffffff c8ccd2 1 5a6068 5
++fi
++ink b 137 217.5 209 234 719 907 389 89 130 60 14303f
++hit 131 212 215 238 640 890 560 124
++fi
++end
++pieces
++art b 0 0 320 240 240 0 1440 1080
++
++page xy-options 2
++at b 256 32 78777a
++at b 296 32 787679
++at b 68 36 8c8c8c
++at b 156 208 727274
++at b 236 216 4a4b4d
++at b 276 216 4a4b4d
++at b 312 220 535658
++at t 52 8 c2c2c2
++at t 188 12 bdbdbd
++at t 76 24 b9b9b9
++at t 132 24 b8b8b8
++at t 256 24 b7b7b7
++at t 372 24 b9b9b9
++at t 4 28 b6b6b6
++#: y/opcoes y/opcoes2
++back t 0 0 428 180
++own
++pan 250 50 1420 960 50 6a6470 3a3642 0.95 ffffff 6
++rep 5 0 30 0 130
++if b 3 49 fb3031 90
++pan 310 90 1300 108 50 ffffff ffe4f4 1 ff5a3c 7
++else
++pan 310 90 1300 108 50 ffffff d4d2d8 1 8a8492 5
++fi
++ink b 14 50 142 70 340 94 640 100 150 60 2a2630
++pan 1100 102 400 84 36 ffffff f0dcfa 1
++ink b 168 50 288 70 1020 94 560 100 150 60 5a1c64
++cut b 144 49 161 72 1020 100 68 88 162 48 40 90
++cut b 297 49 315 72 1520 100 70 88 296 48 40 90
++hit 4 46 144 76 310 90 700 108
++hit 144 46 316 76 1020 90 590 108
++end
++pan 310 760 1300 210 34 30363c 14181c 1 6a747c 5
++ink t 14 188 414 232 360 780 1200 132 150 215 ffffff
++art b 46 211 72 239 100 940 120 126 60
++art b 100 211 208 240 1690 830 215 58 28
++art b 211 211 319 240 1690 920 215 58 28
++pieces
++art b 0 28 320 209 247 20 1426 807 24
++art t 0 184 428 238 247 840 1426 180 14
++art b 46 211 72 239 80 950 110 116 55
++art b 100 211 208 240 1690 900 215 58 28
++art b 211 211 319 240 1690 980 215 58 28
++
++page xy-summary 2
++at b 248 20 edeae5
++at b 208 28 f3f0eb
++at b 240 208 c1b09e
++at b 12 228 8d8e8c
++at t 4 8 ff6723
++at t 44 8 fe7032
++at t 84 8 f9783d
++at t 124 8 f78348
++at t 164 8 f38853
++at t 204 8 f49463
++at t 244 8 ee986d
++at t 284 8 f3a580
++at t 324 8 e9a689
++at t 364 8 efb89f
++#: y/resumo1 y/resumo1b y/resumo2
++back t 200 28 218 60
++pan 0 0 1920 1080 0 000000 000000 0.1
++art t 0 0 428 240 30 247 1045 586 14
++art b 0 0 320 240 1095 247 795 586 14
++
++page xy-summary2 2
++at b 156 4 dc2b4b
++at b 196 4 e02c4d
++at b 236 4 e02c4d
++at b 276 4 df2c4d
++at b 96 76 fe8872
++at b 72 96 e77663
++at b 308 204 e2dfda
++at b 160 208 e2dfda
++at b 48 228 979696
++at t 8 8 3e8844
++at t 48 8 488f4d
++at t 80 16 5a7130
++at t 340 16 5a7130
++at t 244 28 e2dfda
++#: y/resumo3
++back t 0 60 50 120
++pan 0 0 1920 1080 0 000000 000000 0.1
++art t 0 0 428 240 30 247 1045 586 14
++art b 0 0 320 240 1095 247 795 586 14
++
++page oras-field 4 field
++at b 248 16 ffaa45
++at b 300 16 feaa49
++at b 248 56 fea945
++at b 248 104 fea945
++at b 252 140 feac45
++at b 248 176 fea945
++at b 44 204 ffaa45
++at b 84 204 ffaa45
++at b 228 204 ffaa45
++at b 268 204 ffaa45
++at b 308 204 ffaa45
++at b 132 216 e8b603
++at b 172 216 198bf7
++at b 56 232 ffffff
++#: or/campo-ab5
++#- t 0 0 428 240 b 0 0 244 196 b 256 20 320 200
++
++page oras-title 4 open
++at t 4 4 ff7c00
++at t 132 4 ff9302
++at t 300 4 ff7401
++at t 408 4 ff8b00
++at t 40 8 ff9701
++at t 224 16 fd9900
++at t 20 28 fe9500
++at t 148 32 ff8803
++at t 396 32 ff7500
++at t 112 36 ff9201
++at t 40 48 ff6800
++at t 372 48 fea400
++at t 72 56 ff800a
++at t 180 56 54a0e9
++#: or/ab2
++#- b 0 0 320 240
++back t 0 150 428 240
++pan 0 0 1920 1080 0 000000 000000 0.5
++art t 0 0 428 240 30 247 1045 586 14
++art b 0 0 320 240 1095 247 795 586 14
++
++page oras-continue 4 open
++at b 8 4 ebebeb
++at b 284 4 e4e4e4
++at b 44 12 e5e5e5
++at b 84 12 e8e8e8
++at b 124 12 ebebeb
++at b 164 12 ebebeb
++at b 204 12 e7e7e7
++at b 244 12 e3e3e3
++at b 312 24 e9e9e9
++at b 152 60 e0e0e0
++at b 236 60 e4e4e4
++at b 76 64 e8e8e8
++at b 168 104 e6e6e6
++at b 216 104 e1e1e1
++#: or/ab4
++#- t 60 28 366 134
++back t 0 210 12 220
++pan 0 0 1920 1080 0 000000 000000 0.2
++art t 0 0 428 240 30 247 1045 586 14
++art b 0 0 320 240 1095 247 795 586 14
++
++page oras-dex-top 4
++at b 4 4 0f79ce
++at b 44 4 1179cd
++at b 192 4 066cbe
++at b 256 4 056cbd
++at b 308 4 026fc9
++at b 24 24 0f73cb
++at b 60 44 e8461e
++at b 60 84 ec461d
++at b 12 116 379adb
++at b 36 132 9f959e
++at b 60 148 ec431b
++at b 40 168 fe4f17
++at b 8 176 fe4d16
++at b 24 200 0f51c7
++#: or/dex1
++#- b 70 10 310 200
++back t 10 20 90 100
++pan 0 0 1920 1080 0 000000 000000 0.25
++art t 0 0 428 240 30 247 1045 586 14
++art b 0 0 320 240 1095 247 795 586 14
++
++page oras-dex 4
++at b 312 4 da3215
++at b 52 216 3d9581
++at b 128 220 449b8b
++at b 188 232 00418a
++at b 24 232 c3b591
++at b 308 216 238681
++at b 84 232 215348
++at b 272 220 449b8b
++at b 164 216 3c9782
++at b 240 232 235347
++at b 4 216 1b736d
++at b 96 216 3d9581
++at b 312 16 de3e1c
++at b 148 232 225248
++#: or/dex2
++#- t 0 0 428 240 b 0 0 308 206
++back t 0 0 428 240
++pan 0 0 1920 1080 0 000000 000000 0.75
++art t 0 0 428 240 30 247 1045 586 14
++art b 0 0 320 240 1095 247 795 586 14
++
++page oras-bag 4
++at b 156 4 a4e779
++at b 196 4 a5e77b
++at b 236 4 a5e77b
++at b 276 4 9dd86c
++at b 32 8 93ce67
++at b 96 8 a4e77b
++at b 64 32 9ce176
++at b 128 32 a6e77e
++at b 4 36 8bb758
++at b 148 52 024152
++at b 52 60 023f51
++at b 84 68 024153
++at b 124 68 024153
++at b 8 72 044254
++#: or/bolsa
++own
++fill ffd84a 7cc85c
++pan 60 36 920 352 34 fff6b0 ffd23c 1 ffffff 5
++ink t 150 2 280 18 325 48 390 48 70 25 1c4fae
++cut t 200 64 227 88 96 112 124 110 192 74 22 55
++ink t 120 36 310 56 230 110 684 72 120 40 3a3010
++ink t 234 66 280 84 780 176 184 72 120 40 3a3010
++ink t 60 106 364 164 100 238 778 148 130 50 1d3a4a
++rep 3 0 66 0 174
++pan 60 420 450 150 30 0f5a70 063848 1 ffffff 4
++cut b 14 45 48 72 72 430 158 126 6 48 30 70
++ink b 58 46 108 57 250 436 200 50 150 215 ffffff
++art b 58 58 138 66 250 506 240 32 14
++end
++rep 3 0 66 0 174
++pan 530 420 450 150 30 0f5a70 063848 1 ffffff 4
++cut b 14 78 48 105 542 430 158 126 6 81 30 70
++ink b 58 79 108 90 720 436 200 50 150 215 ffffff
++art b 58 91 138 99 720 506 240 32 14
++end
++pan 1010 30 850 890 44 0f6a7a 0a4a58 0.4
++rep 6 0 30 0 142
++if b 165 17 f90300 110
++pan 1070 58 720 118 50 ffffff ffe07a 1 e8382c 7
++else
++pan 1070 58 720 118 50 ffd45a f7a41c 1 fff4d0 5
++fi
++ink b 166 21 306 38 1120 78 640 77 150 60 21301f
++hit 160 15 312 44 1070 58 720 118
++end
++art b 314 10 320 204 1822 60 18 830 7
++pan 0 950 1920 130 0 2c8c84 0f4c50 1
++rep 5 32 0 156 0
++art b 1 4 32 35 60 948 128 128 64
++end
++rep 4 40 0 180 0
++art b 166 211 194 239 1150 952 122 122 61
++end
++pieces
++back t 20 20 120 60
++art t 0 0 428 180 40 30 940 395 24
++rep 3 0 66 0 160
++art b 2 44 156 74 40 450 462 90 10
++art b 2 77 156 107 518 450 462 90 10
++end
++pan 0 950 1920 130 0 2c8c84 0f4c50 1
++art b 0 0 160 38 60 952 530 126 20
++art b 158 12 320 208 1050 24 740 895 24
++art b 158 210 320 240 1080 955 670 124 20
++
++page oras-party 4
++at b 184 4 222234
++at b 224 4 232234
++at b 160 76 66b26a
++at b 152 132 5eaa65
++at b 160 164 5faf6c
++at b 152 200 5cae6c
++at b 100 220 fee8be
++at b 32 232 c1b78e
++at b 4 204 232234
++at b 176 224 3b8f7c
++at b 48 204 232234
++at b 216 224 3b8f7c
++at b 308 216 238681
++at b 272 220 449b8b
++#: or/time
++own
++fill 9adf8a 2f8a5c
++rep 3 0 65 0 285
++if b 3 57 fa0301 130
++pan 90 50 850 250 36 ffffff fff0a8 1 e8382c 9
++else
++pan 90 50 850 250 36 c8fbff 5ccfe4 1 0f8fb0 6
++fi
++art b 4 6 37 39 118 70 172 172 86
++ink b 40 25 137 41 310 124 480 79 150 60 1b2a20
++art b 24 43 104 52 310 210 380 42 20
++ink b 28 51 100 62 694 200 226 58 150 60 1b2a20
++art b 45 12 86 23 314 66 168 45 16
++cut b 139 24 150 41 828 108 66 102 136 26 50 100
++hit 4 6 154 64 90 50 850 250
++end
++rep 3 0 65 0 285
++if b 164 67 fa0301 130
++pan 980 50 850 250 36 ffffff fff0a8 1 e8382c 9
++else
++pan 980 50 850 250 36 c8fbff 5ccfe4 1 0f8fb0 6
++fi
++art b 165 16 198 49 1008 70 172 172 86
++ink b 201 35 298 51 1200 124 480 79 150 60 1b2a20
++art b 185 53 265 62 1200 210 380 42 20
++ink b 189 61 261 72 1584 200 226 58 150 60 1b2a20
++art b 206 22 247 33 1204 66 168 45 16
++cut b 300 34 311 51 1718 108 66 102 297 36 50 100
++hit 165 16 315 74 980 50 850 250
++end
++pan 0 940 1920 140 0 2c8c84 0f4c50 1
++art b 8 211 141 240 90 948 567 124 62
++art b 240 211 270 240 1570 948 128 124 62
++art b 280 211 310 240 1730 948 128 124 62
++pieces
++back t 10 0 410 240
++art b 0 0 320 209 217 16 1486 971 40
++pan 0 995 1920 85 0 2c8c84 0f4c50 1
++art b 6 210 141 240 217 999 360 80 40
++art b 240 210 312 240 1500 999 192 80 40
++
++page oras-party-menu 4
++at b 8 60 98e1e8
++at b 44 68 a9aca3
++at b 92 68 a5a59d
++at b 128 72 b6d0ba
++at b 8 100 acf2fe
++at b 84 128 9dbbba
++at b 124 132 bcdec1
++at b 40 144 b3eef2
++at b 16 184 97c6d1
++at b 104 184 d8f5fb
++at b 36 204 a3a3ab
++at b 76 204 a3a3ab
++at b 124 204 a3a3ab
++at b 4 216 a0c5c3
++#: or/time-menu or/tm2 or/tm3
++back t 10 0 410 240
++own
++pan 0 0 1920 1080 0 0a2015 0a2015 0.35
++pan 60 60 1100 230 40 4f8a86 2f625e 0.97 e87060 5
++ink b 6 8 312 48 100 86 1010 132 150 215 ffffff
++rep 6 0 -30 0 -150
++if b 254 216 fefefd 25
++if b 314 212 f60303 100
++pan 1230 890 600 124 26 ffffff ffe07a 1 e8382c 8
++else
++if b 224 212 f80301 100
++pan 1230 890 600 124 26 ffffff ffe07a 1 e8382c 8
++else
++pan 1230 890 600 124 26 ffffff d4d4d8 1 6a6a74 5
++fi
++fi
++if b 227 218 ffffff 30
++ink b 227.5 217.5 311 234 1309 907 451 89 130 60 14303f
++else
++ink b 236.8 217.5 311 234 1360 907 401 89 130 60 14303f
++fi
++hit 222 212 318 238 1230 890 600 124
++fi
++if b 168 217 ffffff 30
++if b 135 212 f90200 110
++pan 640 890 560 124 26 ffffff ffe07a 1 e8382c 8
++else
++pan 640 890 560 124 26 ffffff d4d4d8 1 6a6a74 5
++fi
++ink b 137 217.5 209 234 719 907 389 89 130 60 14303f
++hit 131 212 215 238 640 890 560 124
++fi
++end
++pieces
++art b 0 0 320 240 240 0 1440 1080
++
++page oras-options 4
++at b 4 4 fdaff1
++at b 44 4 ffaff1
++at b 84 4 ffaef1
++at b 124 4 feaff1
++at b 164 4 f8a5ed
++at b 204 4 f89cf0
++at b 244 4 fc99ef
++at b 284 4 f9a6f3
++at b 312 24 e9bff1
++at b 16 216 3d9483
++at b 228 216 ffe6bb
++at b 92 220 449b8b
++at b 168 220 fee8b9
++at b 272 220 fee8b9
++#: or/opcoes
++back t 0 0 428 180
++own
++pan 250 50 1420 960 50 8f8a92 5c5862 0.95 ffffff 6
++rep 5 0 30 0 130
++if b 5 68 d30b0d 130
++pan 310 90 1300 108 26 ffffff fff0b8 1 e8382c 7
++else
++pan 310 90 1300 108 26 ffffff dcdcdc 1 9a9aa2 5
++fi
++ink b 14 50 142 70 340 94 640 100 215 170 c86a08
++pan 1100 102 400 84 20 e8e8e4 cfd2cc 1
++ink b 168 50 288 70 1020 94 560 100 150 60 2a2a2a
++cut b 144 49 161 72 1020 100 68 88 162 48 40 90
++cut b 297 49 315 72 1520 100 70 88 296 48 40 90
++hit 4 46 144 76 310 90 700 108
++hit 144 46 316 76 1020 90 590 108
++end
++pan 310 760 1300 210 34 5f8a86 3f625e 1 e87060 5
++ink t 14 188 414 232 360 780 1200 132 150 215 ffffff
++art b 46 211 72 239 100 940 120 126 60
++art b 100 211 208 240 1690 830 215 58 28
++art b 211 211 319 240 1690 920 215 58 28
++pieces
++art b 0 28 320 209 247 20 1426 807 24
++art t 0 184 428 238 247 840 1426 180 14
++art b 46 211 72 239 80 950 110 116 55
++art b 100 211 208 240 1690 900 215 58 28
++art b 211 211 319 240 1690 980 215 58 28
++
++page oras-summary 4
++at b 52 4 2e3548
++at b 92 4 2e3548
++at b 136 4 9eb3f1
++at b 176 4 9eb3f2
++at b 216 4 9eb3f2
++at b 256 4 9eb3f2
++at b 296 4 9eb3f2
++at b 8 28 2e3548
++at b 112 28 2e3548
++at b 156 40 ff441f
++at b 196 40 ff4321
++at b 28 48 ff9538
++at b 128 52 9cb3f1
++at b 224 52 9bb4f3
++#: or/resumo
++back t 405 20 425 80
++pan 0 0 1920 1080 0 000000 000000 0.1
++art t 0 0 428 240 30 247 1045 586 14
++art b 0 0 320 240 1095 247 795 586 14
++
++# ==== Sun, Moon (3)
++
++page sm-field 3 field
++at b 4 4 fb5e57
++at b 44 4 ff625b
++at b 84 4 fffffe
++at b 124 4 fc5f58
++at b 176 4 fd6564
++at b 252 4 f7fff9
++at b 292 4 e74a43
++at b 24 24 fb5e57
++at b 64 24 fffeff
++at b 216 24 f6fffc
++at b 312 24 e74a43
++at b 272 28 a13534
++at b 96 32 5692d1
++at b 240 40 4883c5
++#: moon/campo moon/salvar
++#- t 0 0 428 240 b 24 80 296 236
++
++page sm-early 3 over
++at b 248 4 2d2d2d
++at b 308 4 2e2e2e
++at b 216 156 2a2a2a
++at b 300 156 2a2a2a
++at b 252 160 2d2d2d
++at b 232 180 292929
++at b 284 180 2b2b2b
++at b 252 208 2b2b2b
++at b 288 216 292929
++at b 4 4 2a2a2a
++at b 312 192 2d2d2d
++at b 116 4 2b2b2b
++at b 164 4 2c2c2c
++at b 252 56 2e2e2e
++#: moon/ab3 moon/campo2 moon/bolsa6
++#- t 0 0 428 240
++
++page sm-title 3 open
++at t 4 4 fdfffe
++at t 60 4 fdfeff
++at t 100 4 e7eefd
++at t 140 4 fffdfe
++at t 180 4 8e88fb
++at t 220 4 6e81fc
++at t 260 4 43a8ff
++at t 300 4 259ae0
++at t 340 4 1e45a9
++at t 380 4 2642a3
++at t 408 16 504feb
++at t 28 20 fcfffe
++at t 80 24 dfeafe
++at t 120 24 fcffff
++#: moon/ab1
++#- b 0 0 320 240
++back b 20 20 300 180
++pan 0 0 1920 1080 0 000000 000000 0.7
++art t 0 0 428 240 30 247 1045 586 14
++art b 0 0 320 240 1095 247 795 586 14
++
++page sm-continue 3 open
++at b 12 4 16ded3
++at b 52 4 27e0d4
++at b 92 4 39dcd1
++at b 132 4 4ad8cc
++at b 176 4 59e0d8
++at b 216 4 6ae2d9
++at b 256 4 80ece2
++at b 296 4 8eeee2
++at b 32 24 0dd1cf
++at b 196 24 57d9cd
++at b 236 24 65e1d9
++at b 276 24 76e4db
++at b 312 28 85ede2
++at b 52 44 08cdce
++#: moon/ab2
++#- t 70 50 366 168
++back b 0 0 320 180
++pan 0 0 1920 1080 0 000000 000000 0.25
++art t 0 0 428 240 30 247 1045 586 14
++art b 0 0 320 240 1095 247 795 586 14
++
++page sm-bag 3
++at b 68 40 f0c04b
++at t 4 4 015801
++at b 124 40 efc04b
++at t 416 8 005301
++at b 96 52 f4bc4c
++at t 8 48 a54806
++at b 144 60 f0ba46
++at t 336 48 e8e8e8
++at b 8 68 f1b644
++at t 44 52 ca5300
++at b 48 68 f5b343
++at t 396 52 bc4d02
++at b 80 76 f1b443
++at t 88 60 d4cbcc
++#: moon/bolsa moon/bolsa2
++own
++fill ffb52e e9621c
++pan 60 36 920 352 34 fff0c4 ffc26a 1 ffffff 5
++ink t 150 6 280 24 325 46 390 54 175 225 8a4412
++cut t 202 56 224 82 100 116 110 130 232 60 14 40
++ink t 110 38 320 57 232 112 672 61 120 60 33240c
++ink t 228 62 280 80 780 180 184 64 120 60 33240c
++ink t 50 88 400 148 90 236 860 148 150 210 4a2a08
++rep 3 0 63.2 0 112
++if b 40 30 e8f8ec 60
++pan 60 412 450 98 24 7fe05a 1f9a55 1 ffffff 4
++cut b 6 8 38 34 72 416 113 92 40 30 30 70
++art b 43 8 84 21 190 418 150 48 14
++art b 42 22 132 31 190 470 300 30 14
++else
++pan 60 412 450 98 24 c98a4a 9c5a26 0.6 ffffff 3
++fi
++end
++rep 3 0 63.2 0 112
++if b 40 61.6 e8f8ec 60
++pan 530 412 450 98 24 7fe05a 1f9a55 1 ffffff 4
++cut b 6 39.6 38 65.6 542 416 113 92 40 61.6 30 70
++art b 43 39.6 84 52.6 660 418 150 48 14
++art b 42 53.6 132 62.6 660 470 300 30 14
++else
++pan 530 412 450 98 24 c98a4a 9c5a26 0.6 ffffff 3
++fi
++end
++art t 1 191 125 239 60 762 238 92 14
++pan 320 762 660 92 24 3a3f55 23263a 0.9 ffffff 4
++ink t 169 220 224 236 360 772 248 72 110 50 ffffff
++ink t 306 220 366 236 660 772 270 72 110 50 ffffff
++pan 1010 30 850 890 44 c4500f a83d0c 0.35
++rep 7 0 28 0 122
++if b 157 44 ff8c8b 100
++pan 1070 58 720 100 50 ffffff ffe9a8 1 ff9d1e 7
++art b 147 36 169 56 1006 62 101 92 40
++else
++pan 1070 58 720 100 50 ffffff d4e8fc 1 2f4a7a 5
++fi
++ink b 170 39 304 55 1124 66 608 77 130 60 21301f
++hit 156 34 312 60 1070 58 720 100
++end
++art b 316 30 320 236 1822 60 14 830 7
++pan 0 950 1920 130 0 c98a4a 9c5a26 1
++art b 0 209 42 240 60 950 160 126 20
++art b 147 0 317 26 1010 956 770 118 24
++hit 147 0 317 26 1010 956 770 118
++pieces
++fill ffb52e e9621c
++art t 19 0 409 152 50 30 936 365 24
++art t 1 191 125 239 50 420 300 116 14
++art t 160 214 370 239 420 440 566 70 14
++art b 0 4 143 36 50 580 460 103 14
++art b 0 36 143 68 526 580 460 103 14
++art b 0 68 143 99 50 695 460 103 14
++art b 0 99 143 131 526 695 460 103 14
++art b 0 131 143 163 50 810 460 103 14
++art b 0 163 143 194 526 810 460 103 14
++art b 147 30 320 240 1040 30 780 900 24
++pan 0 950 1920 130 0 c98a4a 9c5a26 1
++art b 0 209 42 240 60 950 160 126 20
++art b 147 0 317 26 1010 956 770 118 24
++
++page sm-party 3
++at b 76 216 4fb848
++at b 116 216 59bb4a
++at b 156 216 60c14f
++at b 212 216 71cc5a
++at b 252 216 78cf5d
++at b 292 216 8ede64
++at b 120 4 348a03
++at b 44 224 42b244
++at b 172 4 b9e680
++at b 184 228 66c753
++at b 212 4 ccf191
++at b 252 4 cdec8f
++at b 292 4 d4ee95
++at b 4 132 096921
++#: moon/time
++own
++fill c9f05a 25a368
++rep 3 0 63 0 285
++if b 140 25 f8fff8 110
++if b 6 35 ff8486 120
++pan 90 50 850 250 40 fff3b0 f0a020 1 ff9d1e 9
++art b 0 29 18 45 40 122 92 86 30
++else
++pan 90 50 850 250 40 f4fff0 9be08a 1 1c8a4c 6
++fi
++cut b 19 13 53 40 120 76 190 150 60 42 40 90
++ink b 53 28 154 44 310 76 500 75 110 55 1b2a20
++art b 53 45 156 62 310 156 580 84 26
++art b 53 14 92 27 700 238 165 52 16
++cut b 93.6 13 103 28 839 74 51 82 60 42 60 110
++hit 4 10 158 66 90 50 850 250
++else
++pan 90 50 850 250 40 1c8a4c 14703c 0.45
++fi
++end
++rep 3 0 63 0 285
++if b 297 37 f8fff8 110
++if b 163 47 ff8486 120
++pan 980 50 850 250 40 fff3b0 f0a020 1 ff9d1e 9
++art b 157 41 175 57 930 122 92 86 30
++else
++pan 980 50 850 250 40 f4fff0 9be08a 1 1c8a4c 6
++fi
++cut b 176 25 210 52 1010 76 190 150 217 54 40 90
++ink b 210 40 311 56 1200 76 500 75 110 55 1b2a20
++art b 210 57 313 74 1200 156 580 84 26
++art b 210 26 249 39 1590 238 165 52 16
++cut b 250.6 25 260 40 1729 74 51 82 217 54 60 110
++hit 161 22 315 78 980 50 850 250
++else
++pan 980 50 850 250 40 1c8a4c 14703c 0.45
++fi
++end
++art b 0 208 42 240 90 930 171 130 20
++pieces
++back t 0 0 428 240
++art b 0 0 320 207 217 20 1486 961 40
++art b 0 208 42 240 217 990 118 90 10
++
++page sm-party-menu 3
++at b 160 120 021e07
++at b 96 68 091d01
++at b 44 128 021e07
++at b 80 132 021e08
++at b 180 144 031f09
++at b 4 160 011c09
++at b 92 160 021e08
++at b 20 188 001d09
++at b 160 188 011c09
++at b 56 192 001f08
++at b 100 192 00210c
++at b 184 204 00220a
++at b 48 68 082001
++at b 4 212 2d414f
++#: moon/time-menu
++back t 0 0 428 240
++pan 0 0 1920 1080 0 0a2015 0a2015 0.45
++own
++pan 60 60 1080 230 40 2c241c 15100c 0.95 c9a86a 5
++ink b 2 3 316 44 100 86 1000 131 150 215 ffffff
++rep 7 0 -28 0 -140
++if b 312 224 b0f0ff 75
++if b 218 216 ff877e 90
++pan 1230 900 600 118 59 fffbe0 ffdf70 1 ff9d1e 8
++else
++pan 1230 900 600 118 59 ffffff b4e6fb 1 2f8fd0 5
++fi
++ink b 228 211 294 229 1310 910 340 92 120 60 14303f
++cut b 293 211 307 228 1690 916 72 86 290 219 60 100
++hit 214 206 320 234 1230 900 600 118
++fi
++end
++pieces
++art b 0 0 320 240 240 0 1440 1080
++
++
++page sm-summary 3
++at b 4 4 8edd68
++at b 56 4 03d35c
++at b 132 4 10a216
++at b 92 8 00db4a
++at b 212 8 dedbd3
++at b 256 8 dedbd4
++at b 296 8 dedbd3
++at b 172 20 68635d
++at b 272 32 605c52
++at b 164 52 a2e272
++at b 204 56 afe5ff
++at b 244 56 b2e5ff
++at b 288 56 b2e5ff
++at b 264 80 1f3a74
++#: moon/resumo
++#- t 0 0 428 240 b 0 24 160 196
++fill 9adf4a 1f8f5a
++pan 0 0 1920 1080 0 000000 000000 0
++art t 0 0 428 240 30 247 1045 586 14
++art b 0 0 320 240 1095 247 795 586 14
++
++page any 1234
++back t 0 0 428 240
++pan 0 0 1920 1080 0 000000 000000 0.6
++art t 0 0 428 240 30 247 1045 586 14
++art b 0 0 320 240 1095 247 795 586 14
++
++# ==== the X menu, one under the other at the top right, and the battles' menus, over the game
++
++page usum-menu 1 over
++at b 16 8 2266cf
++at b 4 40 4b97e0
++at b 4 164 46a9e8
++at b 52 4 4190e1
++at b 8 76 67c0ec
++at b 16 16 fffdff
++at b 8 204 549cdf
++at b 104 4 5ebbf1
++at b 8 116 83d5ed
++at b 196 4 69c1ef
++at b 236 4 45a9eb
++at b 284 4 3a73dd
++at b 76 24 8be1f6
++at b 308 24 4d8fff
++#: um/menu0
++#- t 0 0 428 240 b 20 28 310 212
++#+
++own
++if b 38 47 fd8985 110
++pan 1420 34 462 92 46 fffbe0 ffd23c 0.97 ff9d1e 7
++else
++pan 1420 34 462 92 46 ffffff bfeaff 0.94 2f8fd0 4
++fi
++art b 67.5 30 109.5 67 1428 42 92 76 38
++ink b 27 70.5 150 86.5 1528 59 340 44 130 50 14303f
++hit 34 30 143 86.5 1420 34 462 92
++if b 181 47 fd8985 110
++pan 1420 142 462 92 46 fffbe0 ffd23c 0.97 ff9d1e 7
++else
++pan 1420 142 462 92 46 ffffff bfeaff 0.94 2f8fd0 4
++fi
++art b 210.5 30 252.5 67 1428 150 92 76 38
++ink b 170 70.5 293 86.5 1528 167 340 44 130 50 14303f
++hit 177 30 286 86.5 1420 142 462 92
++if b 38 107 fd8985 110
++pan 1420 250 462 92 46 fffbe0 ffd23c 0.97 ff9d1e 7
++else
++pan 1420 250 462 92 46 ffffff bfeaff 0.94 2f8fd0 4
++fi
++art b 67.5 90 109.5 127 1428 258 92 76 38
++ink b 27 130.5 150 146.5 1528 275 340 44 130 50 14303f
++hit 34 90 143 146.5 1420 250 462 92
++if b 181 107 fd8985 110
++pan 1420 358 462 92 46 fffbe0 ffd23c 0.97 ff9d1e 7
++else
++pan 1420 358 462 92 46 ffffff bfeaff 0.94 2f8fd0 4
++fi
++art b 210.5 90 252.5 127 1428 366 92 76 38
++ink b 170 130.5 293 146.5 1528 383 340 44 130 50 14303f
++hit 177 90 286 146.5 1420 358 462 92
++if b 38 167 fd8985 110
++pan 1420 466 462 92 46 fffbe0 ffd23c 0.97 ff9d1e 7
++else
++pan 1420 466 462 92 46 ffffff bfeaff 0.94 2f8fd0 4
++fi
++art b 67.5 150 109.5 187 1428 474 92 76 38
++ink b 27 190.5 150 206.5 1528 491 340 44 130 50 14303f
++hit 34 150 143 206.5 1420 466 462 92
++if b 181 167 fd8985 110
++pan 1420 574 462 92 46 fffbe0 ffd23c 0.97 ff9d1e 7
++else
++pan 1420 574 462 92 46 ffffff bfeaff 0.94 2f8fd0 4
++fi
++art b 210.5 150 252.5 187 1428 582 92 76 38
++ink b 170 190.5 293 206.5 1528 599 340 44 130 50 14303f
++hit 177 150 286 206.5 1420 574 462 92
++art b 182 207 320 240 1512 686 370 88 20
++art b 293 4 314 27 1420 686 80 88 20
++pieces
++if b 38 47 fd8985 110
++pan 1330 34 552 92 46 e07800 a84a00 0.97 ffffff 5
++else
++pan 1330 34 552 92 46 0b3a6a 082a50 0.72
++fi
++art b 34 30 143 67 1336 38 247 84 40
++ink b 27 70.5 150 86.5 1592 62 280 36 130 50 ffffff
++hit 34 30 143 86.5 1330 34 552 92
++if b 181 47 fd8985 110
++pan 1330 142 552 92 46 e07800 a84a00 0.97 ffffff 5
++else
++pan 1330 142 552 92 46 0b3a6a 082a50 0.72
++fi
++art b 177 30 286 67 1336 146 247 84 40
++ink b 170 70.5 293 86.5 1592 170 280 36 130 50 ffffff
++hit 177 30 286 86.5 1330 142 552 92
++if b 38 107 fd8985 110
++pan 1330 250 552 92 46 e07800 a84a00 0.97 ffffff 5
++else
++pan 1330 250 552 92 46 0b3a6a 082a50 0.72
++fi
++art b 34 90 143 127 1336 254 247 84 40
++ink b 27 130.5 150 146.5 1592 278 280 36 130 50 ffffff
++hit 34 90 143 146.5 1330 250 552 92
++if b 181 107 fd8985 110
++pan 1330 358 552 92 46 e07800 a84a00 0.97 ffffff 5
++else
++pan 1330 358 552 92 46 0b3a6a 082a50 0.72
++fi
++art b 177 90 286 127 1336 362 247 84 40
++ink b 170 130.5 293 146.5 1592 386 280 36 130 50 ffffff
++hit 177 90 286 146.5 1330 358 552 92
++if b 38 167 fd8985 110
++pan 1330 466 552 92 46 e07800 a84a00 0.97 ffffff 5
++else
++pan 1330 466 552 92 46 0b3a6a 082a50 0.72
++fi
++art b 34 150 143 187 1336 470 247 84 40
++ink b 27 190.5 150 206.5 1592 494 280 36 130 50 ffffff
++hit 34 150 143 206.5 1330 466 552 92
++if b 181 167 fd8985 110
++pan 1330 574 552 92 46 e07800 a84a00 0.97 ffffff 5
++else
++pan 1330 574 552 92 46 0b3a6a 082a50 0.72
++fi
++art b 177 150 286 187 1336 578 247 84 40
++ink b 170 190.5 293 206.5 1592 602 280 36 130 50 ffffff
++hit 177 150 286 206.5 1330 574 552 92
++art b 182 207 320 240 1512 686 370 88 20
++art b 293 4 314 27 1420 686 80 88 20
++
++page usum-menu2 1 over
++at b 296 8 3670d4
++at b 8 52 69d4ff
++at b 16 4 2873cf
++at b 8 96 a5fffe
++at b 8 148 a1feff
++at b 56 4 4092e4
++at b 104 4 5ebbf1
++at b 312 24 306ad4
++at b 196 4 69c1ef
++at b 236 4 45a9eb
++at b 264 20 48b6e4
++at b 36 24 419de7
++at b 76 24 8be1f6
++at b 8 168 81eafe
++#: um/menu1
++#- t 0 0 428 240 b 20 28 310 212
++#+
++own
++if b 38 47 fd8985 110
++pan 1420 34 462 92 46 fffbe0 ffd23c 0.97 ff9d1e 7
++else
++pan 1420 34 462 92 46 ffffff bfeaff 0.94 2f8fd0 4
++fi
++art b 67.5 30 109.5 67 1428 42 92 76 38
++ink b 27 70.5 150 86.5 1528 59 340 44 130 50 14303f
++hit 34 30 143 86.5 1420 34 462 92
++if b 181 47 fd8985 110
++pan 1420 142 462 92 46 fffbe0 ffd23c 0.97 ff9d1e 7
++else
++pan 1420 142 462 92 46 ffffff bfeaff 0.94 2f8fd0 4
++fi
++art b 210.5 30 252.5 67 1428 150 92 76 38
++ink b 170 70.5 293 86.5 1528 167 340 44 130 50 14303f
++hit 177 30 286 86.5 1420 142 462 92
++if b 38 107 fd8985 110
++pan 1420 250 462 92 46 fffbe0 ffd23c 0.97 ff9d1e 7
++else
++pan 1420 250 462 92 46 ffffff bfeaff 0.94 2f8fd0 4
++fi
++art b 67.5 90 109.5 127 1428 258 92 76 38
++ink b 27 130.5 150 146.5 1528 275 340 44 130 50 14303f
++hit 34 90 143 146.5 1420 250 462 92
++if b 181 107 fd8985 110
++pan 1420 358 462 92 46 fffbe0 ffd23c 0.97 ff9d1e 7
++else
++pan 1420 358 462 92 46 ffffff bfeaff 0.94 2f8fd0 4
++fi
++art b 210.5 90 252.5 127 1428 366 92 76 38
++ink b 170 130.5 293 146.5 1528 383 340 44 130 50 14303f
++hit 177 90 286 146.5 1420 358 462 92
++if b 38 167 fd8985 110
++pan 1420 466 462 92 46 fffbe0 ffd23c 0.97 ff9d1e 7
++else
++pan 1420 466 462 92 46 ffffff bfeaff 0.94 2f8fd0 4
++fi
++art b 67.5 150 109.5 187 1428 474 92 76 38
++ink b 27 190.5 150 206.5 1528 491 340 44 130 50 14303f
++hit 34 150 143 206.5 1420 466 462 92
++if b 181 167 fd8985 110
++pan 1420 574 462 92 46 fffbe0 ffd23c 0.97 ff9d1e 7
++else
++pan 1420 574 462 92 46 ffffff bfeaff 0.94 2f8fd0 4
++fi
++art b 210.5 150 252.5 187 1428 582 92 76 38
++ink b 170 190.5 293 206.5 1528 599 340 44 130 50 14303f
++hit 177 150 286 206.5 1420 574 462 92
++art b 182 207 320 240 1512 686 370 88 20
++art b 6 4 26 27 1420 686 80 88 20
++pieces
++if b 38 47 fd8985 110
++pan 1330 34 552 92 46 e07800 a84a00 0.97 ffffff 5
++else
++pan 1330 34 552 92 46 0b3a6a 082a50 0.72
++fi
++art b 34 30 143 67 1336 38 247 84 40
++ink b 27 70.5 150 86.5 1592 62 280 36 130 50 ffffff
++hit 34 30 143 86.5 1330 34 552 92
++if b 181 47 fd8985 110
++pan 1330 142 552 92 46 e07800 a84a00 0.97 ffffff 5
++else
++pan 1330 142 552 92 46 0b3a6a 082a50 0.72
++fi
++art b 177 30 286 67 1336 146 247 84 40
++ink b 170 70.5 293 86.5 1592 170 280 36 130 50 ffffff
++hit 177 30 286 86.5 1330 142 552 92
++if b 38 107 fd8985 110
++pan 1330 250 552 92 46 e07800 a84a00 0.97 ffffff 5
++else
++pan 1330 250 552 92 46 0b3a6a 082a50 0.72
++fi
++art b 34 90 143 127 1336 254 247 84 40
++ink b 27 130.5 150 146.5 1592 278 280 36 130 50 ffffff
++hit 34 90 143 146.5 1330 250 552 92
++if b 181 107 fd8985 110
++pan 1330 358 552 92 46 e07800 a84a00 0.97 ffffff 5
++else
++pan 1330 358 552 92 46 0b3a6a 082a50 0.72
++fi
++art b 177 90 286 127 1336 362 247 84 40
++ink b 170 130.5 293 146.5 1592 386 280 36 130 50 ffffff
++hit 177 90 286 146.5 1330 358 552 92
++if b 38 167 fd8985 110
++pan 1330 466 552 92 46 e07800 a84a00 0.97 ffffff 5
++else
++pan 1330 466 552 92 46 0b3a6a 082a50 0.72
++fi
++art b 34 150 143 187 1336 470 247 84 40
++ink b 27 190.5 150 206.5 1592 494 280 36 130 50 ffffff
++hit 34 150 143 206.5 1330 466 552 92
++if b 181 167 fd8985 110
++pan 1330 574 552 92 46 e07800 a84a00 0.97 ffffff 5
++else
++pan 1330 574 552 92 46 0b3a6a 082a50 0.72
++fi
++art b 177 150 286 187 1336 578 247 84 40
++ink b 170 190.5 293 206.5 1592 602 280 36 130 50 ffffff
++hit 177 150 286 206.5 1330 574 552 92
++art b 182 207 320 240 1512 686 370 88 20
++art b 6 4 26 27 1420 686 80 88 20
++
++page sm-menu 3 over
++at b 4 4 2f4098
++at b 44 4 2f3f9a
++at b 84 4 2f3f98
++at b 132 4 2f4099
++at b 172 4 333dab
++at b 212 4 2f4098
++at b 252 4 2f4097
++at b 292 4 2f3f9a
++at b 24 24 445cb5
++at b 64 24 425bb8
++at b 104 24 435ab7
++at b 192 24 2f39a8
++at b 272 24 425bb7
++at b 312 24 4a62bb
++#: moon/menu1 moon/menu2
++#- t 0 0 428 240 b 30 40 300 220
++#+
++own
++if b 37 55 ff8683 110
++pan 1420 34 462 92 46 fffbe0 ffd23c 0.97 ff9d1e 7
++else
++pan 1420 34 462 92 46 ffffff bff4f0 0.94 2a8fa8 4
++fi
++art b 67.75 42 109.75 72.5 1428 42 92 76 38
++ink b 27 78 150 94 1528 59 340 44 192 238 14303f
++hit 33.5 42 144 94 1420 34 462 92
++if b 37 110.6 ff8683 110
++pan 1420 142 462 92 46 fffbe0 ffd23c 0.97 ff9d1e 7
++else
++pan 1420 142 462 92 46 ffffff bff4f0 0.94 2a8fa8 4
++fi
++art b 67.75 97.6 109.75 128.1 1428 150 92 76 38
++ink b 27 133.6 150 149.6 1528 167 340 44 192 238 14303f
++hit 33.5 97.6 144 149.6 1420 142 462 92
++if b 37 166.2 ff8683 110
++pan 1420 250 462 92 46 fffbe0 ffd23c 0.97 ff9d1e 7
++else
++pan 1420 250 462 92 46 ffffff bff4f0 0.94 2a8fa8 4
++fi
++art b 67.75 153.2 109.75 183.7 1428 258 92 76 38
++ink b 27 189.2 150 205.2 1528 275 340 44 192 238 14303f
++hit 33.5 153.2 144 205.2 1420 250 462 92
++if b 180 55 ff8683 110
++pan 1420 358 462 92 46 fffbe0 ffd23c 0.97 ff9d1e 7
++else
++pan 1420 358 462 92 46 ffffff bff4f0 0.94 2a8fa8 4
++fi
++art b 210.75 42 252.75 72.5 1428 366 92 76 38
++ink b 170 78 293 94 1528 383 340 44 192 238 14303f
++hit 176.5 42 287 94 1420 358 462 92
++if b 180 110.6 ff8683 110
++pan 1420 466 462 92 46 fffbe0 ffd23c 0.97 ff9d1e 7
++else
++pan 1420 466 462 92 46 ffffff bff4f0 0.94 2a8fa8 4
++fi
++art b 210.75 97.6 252.75 128.1 1428 474 92 76 38
++ink b 170 133.6 293 149.6 1528 491 340 44 192 238 14303f
++hit 176.5 97.6 287 149.6 1420 466 462 92
++if b 180 166.2 ff8683 110
++pan 1420 574 462 92 46 fffbe0 ffd23c 0.97 ff9d1e 7
++else
++pan 1420 574 462 92 46 ffffff bff4f0 0.94 2a8fa8 4
++fi
++art b 210.75 153.2 252.75 183.7 1428 582 92 76 38
++ink b 170 189.2 293 205.2 1528 599 340 44 192 238 14303f
++hit 176.5 153.2 287 205.2 1420 574 462 92
++art b 293 4 314 27 1420 686 80 88 20
++pieces
++if b 37 55 ff8683 110
++pan 1330 34 552 92 46 e07800 a84a00 0.97 ffffff 5
++else
++pan 1330 34 552 92 46 1a3f8a 122a66 0.72
++fi
++art b 33.5 42 144 72.5 1336 38 248 84 40
++ink b 27 78 150 94 1592 62 280 36 192 238 ffffff
++hit 33.5 42 144 94 1330 34 552 92
++if b 37 110.6 ff8683 110
++pan 1330 142 552 92 46 e07800 a84a00 0.97 ffffff 5
++else
++pan 1330 142 552 92 46 1a3f8a 122a66 0.72
++fi
++art b 33.5 97.6 144 128.1 1336 146 248 84 40
++ink b 27 133.6 150 149.6 1592 170 280 36 192 238 ffffff
++hit 33.5 97.6 144 149.6 1330 142 552 92
++if b 37 166.2 ff8683 110
++pan 1330 250 552 92 46 e07800 a84a00 0.97 ffffff 5
++else
++pan 1330 250 552 92 46 1a3f8a 122a66 0.72
++fi
++art b 33.5 153.2 144 183.7 1336 254 248 84 40
++ink b 27 189.2 150 205.2 1592 278 280 36 192 238 ffffff
++hit 33.5 153.2 144 205.2 1330 250 552 92
++if b 180 55 ff8683 110
++pan 1330 358 552 92 46 e07800 a84a00 0.97 ffffff 5
++else
++pan 1330 358 552 92 46 1a3f8a 122a66 0.72
++fi
++art b 176.5 42 287 72.5 1336 362 248 84 40
++ink b 170 78 293 94 1592 386 280 36 192 238 ffffff
++hit 176.5 42 287 94 1330 358 552 92
++if b 180 110.6 ff8683 110
++pan 1330 466 552 92 46 e07800 a84a00 0.97 ffffff 5
++else
++pan 1330 466 552 92 46 1a3f8a 122a66 0.72
++fi
++art b 176.5 97.6 287 128.1 1336 470 248 84 40
++ink b 170 133.6 293 149.6 1592 494 280 36 192 238 ffffff
++hit 176.5 97.6 287 149.6 1330 466 552 92
++if b 180 166.2 ff8683 110
++pan 1330 574 552 92 46 e07800 a84a00 0.97 ffffff 5
++else
++pan 1330 574 552 92 46 1a3f8a 122a66 0.72
++fi
++art b 176.5 153.2 287 183.7 1336 578 248 84 40
++ink b 170 189.2 293 205.2 1592 602 280 36 192 238 ffffff
++hit 176.5 153.2 287 205.2 1330 574 552 92
++art b 293 4 314 27 1420 686 80 88 20
++
++page xy-menu 2 over
++at b 256 20 0f2557
++at b 296 20 0f2557
++at b 140 24 10275c
++at b 24 216 10255a
++at b 68 216 10275b
++at b 108 216 10275b
++at b 148 216 10275b
++at b 208 216 10275b
++at b 248 216 10275b
++at b 288 216 10275b
++at b 4 20 0f2557
++at b 44 20 0f2557
++at b 88 20 0f2557
++at b 176 20 0f2557
++#: y/mx1 y/mx2 y/menu
++#- t 0 0 428 240 b 164 100 316 140
++#+
++if b 6.0 49 e02b2b 90
++pan 1422 32 460 100 50 ffd23c ff9d1e 1 ffffff 6
++fi
++art b 6.5 44 152.5 76.5 1430 38 444 88 44
++hit 4.0 40 154.0 80 1424 34 456 96
++if b 166.5 49 e02b2b 90
++pan 1422 140 460 100 50 ffd23c ff9d1e 1 ffffff 6
++fi
++art b 167.0 44 313.0 76.5 1430 146 444 88 44
++hit 164.5 40 314.5 80 1424 142 456 96
++if b 6.0 109 e02b2b 90
++pan 1422 248 460 100 50 ffd23c ff9d1e 1 ffffff 6
++fi
++art b 6.5 104 152.5 136.5 1430 254 444 88 44
++hit 4.0 100 154.0 140 1424 250 456 96
++if b 166.5 109 e02b2b 90
++pan 1422 356 460 100 50 ffd23c ff9d1e 1 ffffff 6
++fi
++art b 167.0 104 313.0 136.5 1430 362 444 88 44
++hit 164.5 100 314.5 140 1424 358 456 96
++if b 6.0 169 e02b2b 90
++pan 1422 464 460 100 50 ffd23c ff9d1e 1 ffffff 6
++fi
++art b 6.5 164 152.5 196.5 1430 470 444 88 44
++hit 4.0 160 154.0 200 1424 466 456 96
++if b 166.5 169 e02b2b 90
++pan 1422 572 460 100 50 ffd23c ff9d1e 1 ffffff 6
++fi
++art b 167.0 164 313.0 196.5 1430 578 444 88 44
++hit 164.5 160 314.5 200 1424 574 456 96
++art b 288 216 312 238 1800 686 80 76 16
++hit 288 216 312 238 1800 686 80 76
++
++page oras-menu 4 over
++at b 284 4 706f7c
++at b 4 8 6b687b
++at b 52 8 63636d
++at b 116 8 5c5c5c
++at b 312 20 63636b
++at b 20 52 018c0f
++at b 20 112 e1af00
++at b 164 164 d9d8e6
++at b 196 172 f38bc8
++at b 84 176 ffffff
++at b 136 188 bac6c8
++at b 96 204 d0cfdd
++at b 168 204 d0cfdd
++at b 208 204 d0cfdd
++#: or/menu or/menu2
++#- t 0 0 428 240 b 200 100 316 160
++#+
++if b 8.0 47 f70203 90
++pan 1424 34 456 96 20 ffd23c ff9d1e 1 ffffff 6
++fi
++art b 6.0 43 152.0 77 1430 38 444 88 16
++if b 168.5 47 f70203 90
++pan 1424 142 456 96 20 ffd23c ff9d1e 1 ffffff 6
++fi
++art b 166.5 43 312.5 77 1430 146 444 88 16
++if b 8.0 107 f70203 90
++pan 1424 250 456 96 20 ffd23c ff9d1e 1 ffffff 6
++fi
++art b 6.0 103 152.0 137 1430 254 444 88 16
++if b 168.5 107 f70203 90
++pan 1424 358 456 96 20 ffd23c ff9d1e 1 ffffff 6
++fi
++art b 166.5 103 312.5 137 1430 362 444 88 16
++if b 8.0 167 f70203 90
++pan 1424 466 456 96 20 ffd23c ff9d1e 1 ffffff 6
++fi
++art b 6.0 163 152.0 197 1430 470 444 88 16
++if b 168.5 167 f70203 90
++pan 1424 574 456 96 20 ffd23c ff9d1e 1 ffffff 6
++fi
++art b 166.5 163 312.5 197 1430 578 444 88 16
++art b 293 220 313 239 1800 686 80 76 16
++
++page sm-battle 3 over
++at b 40 4 aae0fc
++at b 248 4 b0e2fd
++at b 292 4 95bdfc
++at b 4 24 85cfff
++at b 268 24 a9defd
++at b 312 24 8fbdf9
++at b 288 44 f88953
++at b 48 48 7deba7
++at b 248 48 20efd5
++at b 4 64 28b74b
++at b 308 64 f8cd64
++at b 268 68 ce5118
++at b 52 84 6ae549
++at b 252 92 e96759
++#: moon/bat1 moon/bat-c1 moon/bat-c2 moon/bat-c3
++#- t 0 0 428 240 b 60 0 245 192 b 145 0 175 215
++#+
++own
++if b 240 120 db0001 120
++pan 1004 914 262 132 44 fff3b0 ffb020 1 ffffff 5
++fi
++pan 1010 920 250 120 38 f2603a c81e2a 1 ffffff 5
++ink b 259 109.5 319 127 1039 952 192 56 150 215 ffffff
++hit 243 40 320 198 1010 920 250 120
++if b 80 68 ff9a96 110
++pan 1268 914 228 132 44 fff3b0 ffb020 1 ffffff 5
++fi
++pan 1274 920 216 120 38 7fd23c 2f8f2a 1 ffffff 5
++ink b 0 92.5 70 108.5 1286 958 192 44 150 215 ffffff
++hit 0 41 78 113 1274 920 216 120
++if b 81 152 fe9899 110
++pan 1498 914 182 132 44 fff3b0 ffb020 1 ffffff 5
++fi
++pan 1504 920 170 120 38 e0b81e 9a7a08 1 ffffff 5
++ink b 12 177.5 52 194.5 1523 952 132 56 150 215 ffffff
++hit 0 125 78 197 1504 920 170 120
++if b 161 188 e50100 120
++pan 1682 914 196 132 44 fff3b0 ffb020 1 ffffff 5
++fi
++pan 1688 920 184 120 38 38b0d8 1a6a9c 1 ffffff 5
++ink b 139 215.5 179 232.5 1714 952 132 56 150 215 ffffff
++hit 90 193 232 240 1688 920 184 120
++pieces
++if b 240 120 db0001 120
++pan 1004 914 262 132 44 fff3b0 ffb020 1 ffffff 5
++fi
++art b 246 96 320 140 1010 920 250 120 30
++hit 243 40 320 198 1010 920 250 120
++if b 80 68 ff9a96 110
++pan 1268 914 228 132 44 fff3b0 ffb020 1 ffffff 5
++fi
++art b 0 64 78 111 1274 920 216 120 30
++hit 0 41 78 113 1274 920 216 120
++if b 81 152 fe9899 110
++pan 1498 914 182 132 44 fff3b0 ffb020 1 ffffff 5
++fi
++art b 0 146 78 196 1504 920 170 120 30
++hit 0 125 78 197 1504 920 170 120
++if b 161 188 e50100 120
++pan 1682 914 196 132 44 fff3b0 ffb020 1 ffffff 5
++fi
++art b 96 196 226 240 1688 920 184 120 30
++hit 90 193 232 240 1688 920 184 120
++both
++art b 0 0 38 31 1760 790 120 98 24
++
++page sm-moves 3 over
++at b 44 132 373c02
++at b 68 188 160c00
++at b 4 144 333100
++at b 20 4 103848
++at b 4 188 2d1700
++at b 272 4 2c394b
++at b 60 148 322e00
++at b 32 192 391a00
++at b 312 4 2c394d
++at b 56 8 31424a
++at b 16 216 7ecafb
++at b 96 8 31424a
++at b 136 8 34424b
++at b 48 176 2d1c00
++#: moon/golpes
++#- t 0 0 428 240 b 140 20 320 230 b 85 60 150 140
++#+
++own
++if b 149 46 fc8d84 120
++pan 994 784 440 134 34 fff3b0 ffb020 1 ffffff 5
++fi
++art b 282 27.5 316 61 1000 790 428 122 28
++ink b 166 30 296 46 1022 798 390 48 110 40 101418
++art b 158.5 50.5 206 64.5 1018 854 146 43 20
++ink b 208 50 279 66 1176 852 214 48 165 225 ffffff
++hit 146 25 320 76 1000 790 428 122
++if b 149 96 fc8d84 120
++pan 1442 784 440 134 34 fff3b0 ffb020 1 ffffff 5
++fi
++art b 282 77.5 316 111 1448 790 428 122 28
++ink b 166 80 296 96 1470 798 390 48 110 40 101418
++art b 158.5 100.5 206 114.5 1466 854 146 43 20
++ink b 208 100 279 116 1624 852 214 48 165 225 ffffff
++hit 146 75 320 126 1448 790 428 122
++if b 149 146 fc8d84 120
++pan 994 918 440 134 34 fff3b0 ffb020 1 ffffff 5
++fi
++art b 282 127.5 316 161 1000 924 428 122 28
++ink b 166 130 296 146 1022 932 390 48 110 40 101418
++art b 158.5 150.5 206 164.5 1018 988 146 43 20
++ink b 208 150 279 166 1176 986 214 48 165 225 ffffff
++hit 146 125 320 176 1000 924 428 122
++if b 149 196 fc8d84 120
++pan 1442 918 440 134 34 fff3b0 ffb020 1 ffffff 5
++fi
++art b 282 177.5 316 211 1448 924 428 122 28
++ink b 166 180 296 196 1470 932 390 48 110 40 101418
++art b 158.5 200.5 206 214.5 1466 988 146 43 20
++ink b 208 200 279 216 1624 986 214 48 165 225 ffffff
++hit 146 175 320 226 1448 924 428 122
++pieces
++if b 149 46 fc8d84 120
++pan 994 784 440 134 34 fff3b0 ffb020 1 ffffff 5
++fi
++art b 148 26 320 75 1000 790 428 122 24
++if b 149 96 fc8d84 120
++pan 1442 784 440 134 34 fff3b0 ffb020 1 ffffff 5
++fi
++art b 148 76 320 125 1448 790 428 122 24
++if b 149 146 fc8d84 120
++pan 994 918 440 134 34 fff3b0 ffb020 1 ffffff 5
++fi
++art b 148 126 320 175 1000 924 428 122 24
++if b 149 196 fc8d84 120
++pan 1442 918 440 134 34 fff3b0 ffb020 1 ffffff 5
++fi
++art b 148 176 320 225 1448 924 428 122 24
++both
++art b 0 206 40 240 880 936 110 94 20
++
++page sm-battle-party 3 over
++at b 120 4 348a03
++at b 224 220 282819
++at b 172 4 b9e681
++at b 276 220 292919
++at b 212 4 cdf292
++at b 252 4 cdec8f
++at b 312 228 2d2c19
++at b 292 4 d4ee95
++at b 160 220 282718
++at b 312 8 d9ed99
++at b 192 228 292718
++at b 16 216 7ecafb
++at b 64 220 252716
++at b 148 8 418d02
++#: moon/batx2
++#- t 0 0 428 240 b 0 14 312 206
++pan 1076 356 808 608 26 ffffff ffffff 0.9
++art b 0 0 320 240 1080 360 800 600 22
++
++page sm-battle-bag 3 over
++at b 196 212 ffffff
++at b 240 216 d5ebff
++at b 40 212 f09127
++at b 80 212 f19227
++at b 120 212 f29226
++at b 276 212 d5ebff
++at b 152 220 f08f23
++at b 60 232 f28e21
++at b 100 232 f38f25
++at b 196 220 d5ecff
++at b 240 220 d5ebff
++at b 8 220 ffffff
++at b 300 220 ddeefe
++at b 140 232 f28e22
++#: moon/batx1
++#- t 0 0 428 240 b 0 0 320 206
++pan 1076 356 808 608 26 ffffff ffffff 0.9
++art b 0 0 320 240 1080 360 800 600 22
++
++page xy-battle 2 over
++at b 64 40 84e795
++at b 252 40 85e796
++at b 144 48 fc4d4b
++at b 180 52 f84b4b
++at b 112 56 f14a47
++at b 76 68 825550
++at b 252 80 946f6a
++at b 68 100 d91811
++at b 244 112 e21d15
++at b 64 152 9cf6b4
++at b 252 152 9cf6b5
++at b 144 208 1dc4ee
++at b 56 212 db932e
++at b 180 212 1eb9e9
++#: y/bat1 y/bat-c2 y/bat-c3 y/bat-c4 y/mega
++#- t 0 0 428 240 b 0 0 320 36 b 0 36 60 176 b 262 36 320 176 b 80 60 240 160 b 0 164 320 204 b 86 176 114 240 b 206 176 234 240
++#+
++if b 201 102 f5d3d6 70
++pan 1004 924 288 122 61 fff3b0 ffb020 1 ffffff 5
++fi
++art b 96 78 226 128 1010 930 276 110 55
++hit 48 36 272 170 1010 930 276 110
++if b 42 176 dfe5e0 70
++pan 1294 924 208 122 61 fff3b0 ffb020 1 ffffff 5
++fi
++art b 0 196 76 238 1300 930 196 110 55
++hit 0 182 84 240 1300 930 196 110
++if b 162 195 c9e4f4 70
++pan 1504 924 182 122 61 fff3b0 ffb020 1 ffffff 5
++fi
++art b 127 200 195 240 1510 930 170 110 55
++hit 112 192 206 240 1510 930 170 110
++if b 292 183 cff2d2 70
++pan 1688 924 198 122 61 fff3b0 ffb020 1 ffffff 5
++fi
++art b 242 196 320 238 1694 930 186 110 55
++hit 236 182 320 240 1694 930 186 110
++
++page xy-moves 2 over
++at b 160 44 b78f8f
++at b 160 84 be6d6c
++at b 160 148 c4746b
++at b 300 160 779885
++at b 276 176 72947c
++at b 256 216 7bac7f
++at b 296 208 1dcbee
++at b 280 232 207ecc
++at b 140 100 b66c67
++at b 312 12 2b2b2b
++at b 180 100 ba6a66
++at b 4 12 2b2b2b
++at b 100 16 333333
++at b 148 16 333333
++#: y/bat2 y/gol2 y/gol3 y/gol4
++#- t 0 0 428 240 b 0 44.5 154 94.5 b 165.5 44.5 320 94.5 b 0 104.5 154 154.5 b 165.5 104.5 320 154.5 b 0 160 250 240 b 0 22 320 41.5 b 50 90 100 112 b 240 90 290 112
++#+
++if b 66 47 d9eaf5 70
++pan 994 764 444 150 60 fff3b0 ffb020 1 ffffff 5
++fi
++art b 0 41.5 158 98.5 1000 770 432 138 54
++if b 258 48 e4e2e1 70
++pan 1442 764 444 150 60 fff3b0 ffb020 1 ffffff 5
++fi
++art b 161.5 41.5 320 98.5 1448 770 432 138 54
++if b 66 95 dce2e6 70
++pan 994 914 444 150 60 fff3b0 ffb020 1 ffffff 5
++fi
++art b 0 101.3 158 158.3 1000 920 432 138 54
++if b 257 107 dfe9f3 70
++pan 1442 914 444 150 60 fff3b0 ffb020 1 ffffff 5
++fi
++art b 161.5 101.3 320 158.3 1448 920 432 138 54
++if b 160 186 33303a 34
++art b 104 163 216 240 780 780 200 137 40
++fi
++art b 258 196 320 240 862 938 122 104 24
++
++page xy-battle-party 2 over
++at b 108 208 2e5c3b
++at b 156 208 145b71
++at b 232 208 354328
++at b 20 212 77501d
++at b 64 212 6e5223
++at b 132 180 6eb37d
++at b 172 180 67a676
++at b 40 184 8e763e
++at b 192 220 2b4e65
++at b 80 184 389560
++at b 204 188 66b574
++at b 248 184 5c9c66
++at b 300 184 457f45
++at b 128 228 1e578b
++#: y/battime
++#- t 0 0 428 240 b 0 0 320 176
++pan 1076 356 808 608 26 ffffff ffffff 0.9
++art b 0 0 320 240 1080 360 800 600 22
++
++page xy-battle-bag 2 over
++at b 180 20 da2500
++at b 64 28 fec320
++at b 104 28 fec321
++at b 212 28 fec321
++at b 252 28 fec321
++at b 288 36 ffcb27
++at b 132 40 ffcf2c
++at b 36 44 fdd02f
++at b 164 48 ba5858
++at b 196 56 fbc116
++at b 240 56 fbc217
++at b 304 60 f1aa0e
++at b 116 64 f6ae0e
++at b 4 68 4e935d
++#: y/batbolsa
++#- t 0 0 428 240 b 0 0 60 40
++pan 1076 356 808 608 26 ffffff ffffff 0.9
++art b 0 0 320 240 1080 360 800 600 22
++
++page xy-battle-switch 2 over
++at b 8 28 549762
++at b 48 28 528760
++at b 228 28 50754f
++at b 268 28 4d825b
++at b 304 32 54a267
++at b 80 36 5caa6c
++at b 180 36 605f48
++at b 28 48 4bc151
++at b 256 56 77e270
++at b 56 60 75e16a
++at b 288 64 6ddb5e
++at b 12 72 59d245
++at b 40 84 5bd745
++at b 268 84 5bd745
++#: y/troca
++#- t 0 0 428 240 b 60 40 250 125
++pan 1076 356 808 608 26 ffffff ffffff 0.9
++art b 0 0 320 240 1080 360 800 600 22
++
++page oras-battle 4 over
++at b 160 40 ff4949
++at b 112 56 fa413b
++at b 188 56 fa2f2a
++at b 220 64 fe5952
++at b 84 68 ff5d5c
++at b 144 68 eb6a01
++at b 244 84 f76c5f
++at b 104 88 ef2b03
++at b 72 100 ff3c36
++at b 224 108 eb0200
++at b 92 120 ea0501
++at b 248 136 8a8b8b
++at b 136 156 fa4a09
++at b 176 156 fe5304
++#: or/bat1 or/bat-c2 or/bat-c4
++#- t 0 0 428 240 b 110 80 220 150 b 20 170 60 200 b 150 180 180 205 b 280 165 310 195
++#+
++if b 203 102 fbd1d3 70
++pan 1004 924 288 122 26 fff3b0 ffb020 1 ffffff 5
++fi
++art b 102 81 222 124 1010 930 276 110 20
++hit 56 30 264 180 1010 930 276 110
++if b 36 184 d7d7d6 70
++pan 1294 924 208 122 26 fff3b0 ffb020 1 ffffff 5
++fi
++art b 2 203 74 238 1300 930 196 110 20
++hit 0 186 88 240 1300 930 196 110
++if b 164 197 d7d7d7 70
++pan 1504 924 182 122 26 fff3b0 ffb020 1 ffffff 5
++fi
++art b 124 203 192 236 1510 930 170 110 20
++hit 114 196 206 240 1510 930 170 110
++if b 296 178 dbd9da 70
++pan 1688 924 198 122 26 fff3b0 ffb020 1 ffffff 5
++fi
++art b 246 203 320 238 1694 930 186 110 20
++hit 236 180 320 240 1694 930 186 110
++
++page oras-moves 4 over
++at b 164 64 f03503
++at b 132 104 a92222
++at b 156 124 ed150b
++at b 276 192 25ca50
++at b 176 104 a42c28
++at b 304 180 6d8f72
++at b 264 228 26a4e5
++at b 308 228 47c3e4
++at b 216 104 e90801
++at b 284 160 aab1a9
++at b 4 100 e9e9e9
++at b 256 172 9da49c
++at b 140 12 000000
++at b 312 12 16272f
++#: or/gol1 or/gol2 or/gol3 or/gol4
++#- t 0 0 428 240 b 0 47 151 96 b 168 47 320 96 b 0 107 151 156 b 168 107 320 156 b 0 160 250 240 b 0 22 320 44 b 50 90 100 112 b 240 90 290 112
++#+
++if b 67 47 f8d8d5 70
++pan 994 764 444 150 22 fff3b0 ffb020 1 ffffff 5
++fi
++art b 0 44 155 100 1000 770 432 138 16
++if b 265 44 dbdbd9 70
++pan 1442 764 444 150 22 fff3b0 ffb020 1 ffffff 5
++fi
++art b 164 44 320 100 1448 770 432 138 16
++if b 74 104 d7d5d7 70
++pan 994 914 444 150 22 fff3b0 ffb020 1 ffffff 5
++fi
++art b 0 103.8 155 159.8 1000 920 432 138 16
++if b 258 108 f0dedb 70
++pan 1442 914 444 150 22 fff3b0 ffb020 1 ffffff 5
++fi
++art b 164 103.8 320 159.8 1448 920 432 138 16
++if b 160 186 33303a 34
++art b 104 163 216 240 780 780 200 137 40
++fi
++art b 258 198 320 240 862 938 122 104 24
++
++page oras-battle-party 4 over
++at b 64 212 5c4f2b
++at b 128 216 353734
++at b 200 216 353734
++at b 240 216 2a4b38
++at b 156 184 474546
++at b 8 212 64522f
++at b 288 188 289740
++at b 28 232 9b8e3c
++at b 192 180 111211
++at b 96 180 717871
++at b 164 212 383d39
++at b 244 180 121111
++at b 264 200 239a46
++at b 76 228 b48826
++#: or/battime
++#- t 0 0 428 240 b 0 0 320 176
++pan 1076 356 808 608 26 ffffff ffffff 0.9
++art b 0 0 320 240 1080 360 800 600 22
++
++page oras-battle-bag 4 over
++at b 276 16 383838
++at b 212 24 9c9c9c
++at b 144 28 9b9b9b
++at b 76 32 febf17
++at b 112 36 ffca25
++at b 172 40 996865
++at b 8 44 72b21b
++at b 48 44 ffd953
++at b 232 48 ffb915
++at b 284 48 ffba15
++at b 132 56 ffcf30
++at b 88 60 fee941
++at b 312 60 ffda55
++at b 188 64 ee408b
++#: or/batbolsa
++#- t 0 0 428 240 b 0 0 60 40
++pan 1076 356 808 608 26 ffffff ffffff 0.9
++art b 0 0 320 240 1080 360 800 600 22
+diff --git a/tools/pc/usum-addon/usumfix.c b/tools/pc/usum-addon/usumfix.c
+index 1662334e..766392da 100644
+--- a/tools/pc/usum-addon/usumfix.c
++++ b/tools/pc/usum-addon/usumfix.c
+@@ -113,7 +113,7 @@ static unsigned frame;      /* frames shown */
+  * misc.y, with edges smoothed over one window pixel. For our own panels src is the destination
+  * itself, so their outlines are in window pixels. The layout of 24 vec4s is the one the shaders
+  * read. */
+-enum { K_ART, K_SOLID, K_GLOW, K_ATLAS, K_COPY, K_BODY, K_ARTBODY };
++enum { K_ART, K_SOLID, K_GLOW, K_ATLAS, K_COPY, K_BODY, K_ARTBODY, K_INK };
+ typedef struct {
+     float dst[4];      /* x, y, w, h: window pixels from the top left */
+     float src[4];      /* x0, y0, x1, y1: bottom-screen pixels (K_ART), atlas pixels (K_ATLAS) */
+@@ -131,18 +131,21 @@ typedef struct {
+                           any kind: [7] the shape from our atlas instead (on, atlas x, y of src 0, 0, steps a src unit) */
+ } Quad;                /* 384 bytes, 24 vec4 */
+ #define NU 24
+-#define MAXQ 200
++#define MAXQ 480
+ typedef char quad_is_384[sizeof(Quad) == 384 ? 1 : -1];
+ static Quad quads[MAXQ];
+ static int nquads;
+ static float bot_uvm[2][4] = { { 0, -1.0f / 240, 1, 0 }, { -1.0f / 320, 0, 1, 0 } };   /* the program's texture holds the 3DS's turned picture */
+ /* our copies of the bottom screen are upright: top row first in Vulkan, last in OpenGL */
+ static float art_uvm[2][4] = { { 1.0f / 320, 0, 0, 0 }, { 0, 1.0f / 240, 0, 0 } };
+-static const float art_uvm_gl[2][4] = { { 1.0f / 320, 0, 0, 0 }, { 0, -1.0f / 240, 1, 0 } };
++/* (OpenGL's hold the top screen too, right of the bottom one: its points are x + 320) */
++#define TOPW 432
++static const float art_uvm_gl[2][4] = { { 1.0f / (320 + TOPW), 0, 0, 0 }, { 0, -1.0f / 240, 1, 0 } };
+ static const float art_uvm_vk[2][4] = { { 1.0f / 320, 0, 0, 0 }, { 0, 1.0f / 240, 0, 0 } };
+ #define NSLOT 3              /* copies of the bottom screen, each read back; we draw from the one last read */
+ #define CW 1280              /* a copy's size: four times the 3DS's */
+ #define CH 960
++#define CTW (TOPW * 4)       /* the top screen's part of it (OpenGL) */
+ static int art_slot = -1;
+ 
+ /* what the backends saw this frame */
+@@ -248,6 +251,10 @@ static int one_screen(void)
+ static unsigned char rb[240][320][4];
+ static unsigned rb_frame;                 /* the frame it shows */
+ static int rb_ok;
++static unsigned char rt[240][TOPW][4];    /* the top screen of the same frame (OpenGL only) */
++static int bot_hidden;                    /* the program did not show the bottom screen this frame; we have it all the same */
++static int opening = -1;                  /* the start of a game: usum_pages.h */
++static int rt_ok, page_hold, page_full;    /* a page of ours was drawn last frame; it fills the window */
+ 
+ static void q_reset(void) { nquads = 0; }
+ static Quad *q_add(int kind, float x, float y, float w, float h)
+@@ -330,6 +337,13 @@ static void q_col(Quad *q, float r, float g, float b, float a) { q->col[0] = r;
+     "  c += (1.0 - c) * Q.x * clamp(1.0 - v / 0.42, 0.0, 1.0);\n" \
+     "  c *= 1.0 - Q.y * clamp((v - 0.55) / 0.45, 0.0, 1.0);\n" \
+     "  o = vec4(c, cover * misc.x * col.a);\n" \
++    " } else if (kind == 7) {\n" \
++    "  vec3 c = texture(u_bot, vec2(dot(U[11].xyz, vec3(s, 1.0)), dot(U[12].xyz, vec3(s, 1.0)))).rgb;\n" \
++    "  float k, a;\n" \
++    "  if (U[16].x < 1.5) k = dot(c, vec3(0.299, 0.587, 0.114));\n" \
++    "  else { vec3 e = abs(c - texture(u_bot, vec2(dot(U[11].xyz, vec3(U[17].xy, 1.0)), dot(U[12].xyz, vec3(U[17].xy, 1.0)))).rgb); k = max(e.r, max(e.g, e.b)); }\n" \
++    "  a = clamp((k - U[16].y) / (U[16].z - U[16].y), 0.0, 1.0) * cover * misc.x * col.a;\n" \
++    "  o = vec4(U[16].x < 1.5 ? col.rgb : c, a);\n" \
+     " } else if (kind == 5) {\n" \
+     "  float v = clamp((px.y - U[13].y) / U[13].w, 0.0, 1.0);\n" \
+     "  float k = v * 6.0; int i = int(min(floor(k), 5.0)); float f = k - float(i); f = f * f * (3.0 - 2.0 * f);\n" \
+@@ -766,12 +780,13 @@ static void poly_box(const Poly *p, float *b)   /* its bounds, kept inside the b
+ 
+ /* ------------------------------------------------------------- input map */
+ typedef struct { float dst[4], src[4]; Poly poly; float grow; float fx, fy; } Hit;   /* a piece on screen and the bottom-screen part it shows; fx >= 0: always press there */
+-#define MAXHIT 40
++#define MAXHIT 80
+ static struct {
+     int active;
+     float dw, dh;          /* the picture's size the rectangles are in */
+     float box[4];
+     int nhit; Hit hit[MAXHIT];
++    int full, npc; Pc pc[MAXPC];   /* a page fills the window; the program's pieces, where it puts the bottom screen in them */
+ } lay_pub;
+ static CRITICAL_SECTION lay_cs;
+ static int nhit_new; static Hit hit_new[MAXHIT];
+@@ -786,6 +801,8 @@ static void publish(int active)
+     memcpy(lay_pub.box, box, sizeof box);
+     lay_pub.nhit = active ? nhit_new : 0;
+     memcpy(lay_pub.hit, hit_new, sizeof hit_new);
++    lay_pub.full = active && page_full; lay_pub.npc = page_hold ? pc_n : 0;
++    memcpy(lay_pub.pc, pc_cur, sizeof pc_cur);
+     LeaveCriticalSection(&lay_cs);
+ }
+ /* inside a convex polygon grown by g (bottom-screen pixels) */
+@@ -2246,6 +2263,9 @@ static int busy(void)
+     }
+     return n >= 30;
+ }
++/* a menu as the program lays it out in one screen: the top screen small, the bottom one big in the corner */
++static int program_menu(void) { return top_seen && box_on && top_rect[2] < 0.6f * win_w && box[2] > 0.4f * win_w && !beside_on; }
++#include "usum_pages.h"
+ /* the frame's decision: from the last read-back, which menu, and our quads for it */
+ static Scene scene;
+ static unsigned last_known_frame;   /* the last read-back that showed a battle screen we know */
+@@ -2259,10 +2279,21 @@ static void layout_frame(void)
+     npieces = 0;
+     ui_on = 0; ui_box = 0; xm_hold = 0; lay_off[0] = lay_off[1] = 0;
+     if (frame < 3 || frame % 60 == 0) read_battle_size();
++    page_hold = page_full = 0;
++    if (rt_ok && rb_ok && merged && !fix_off && (seen_bottom || bot_hidden) && !file_here("usumfix_hide.txt")) {
++        pages_load();
++        int at = page_find();
++        if (at < 0 || pages[at].open || pages[at].field) at = page_opening(at); else opening = 0;
++        static int in_menu;       /* (a menu opened from a page of ours: the program may lay it out in pieces) */
++        if (at >= 0) in_menu = !pages[at].over && !pages[at].open && !pages[at].field;
++        else if (box_n < 2) in_menu = 0;
++        if (at < 0 && (program_menu() || in_menu)) at = page_named("any");
++        if (at >= 0) { page_hold = 1; ui_on = 1; page_full = page_draw(at); publish(1); return; }
++    }
+     if (beside_on && !(game_sm && !map_on && rotom_map())) { ui_on = 1; beside_draw(0); publish(1); return; }
+     if (corner_on && !rotom_map() && busy()) { ui_on = 1; beside_draw(1); publish(1); return; }
+     beside_since = 0;
+-    if (game_sm) { publish(0); return; }
++    if (game_sm || game_on == 4) { publish(0); return; }
+     /* the X menu, in pieces: drawn anew, presses going to the program as they are */
+     /* X and Y: their X menu only */
+     if (game_xy) {
+@@ -2448,6 +2479,8 @@ GLFN(void, glUniform4fv, (GLint, GLsizei, const GLfloat *))
+ GLFN(void, glUniform2iv, (GLint, GLsizei, const GLint *))
+ GLFN(void, glUniform4iv, (GLint, GLsizei, const GLint *))
+ GLFN(void, glViewport, (GLint, GLint, GLsizei, GLsizei))
++GLFN(void, glTexStorage2D, (GLenum, GLsizei, GLenum, GLsizei, GLsizei))
++GLFN(void, glBindImageTexture, (GLuint, GLuint, GLint, GLboolean, GLint, GLenum, GLenum))
+ GLFN(void, glScissor, (GLint, GLint, GLsizei, GLsizei))
+ GLFN(void, glEnable, (GLenum))
+ GLFN(void, glDisable, (GLenum))
+@@ -2562,7 +2595,7 @@ static UVal *comp_uval(GLint loc)
+ }
+ static void set_uval(GLint loc, int n, const float *v) { UVal *u = comp_uval(loc); if (u) { u->kind = n; for (int k = 0; k < n && k < 4; k++) u->f[k] = v[k]; } }
+ 
+-static GLuint gl_bottom_tex;               /* the bottom screen's texture, as last drawn */
++static GLuint gl_bottom_tex, gl_top_tex;   /* the screens' textures, as last drawn */
+ static GLuint g_prog, g_vao, g_samp, g_atlas, g_rbtex, g_rbfb, g_pbo[NSLOT], g_copy[NSLOT], g_copyfb[NSLOT];
+ static GLsync g_fence[NSLOT];
+ static unsigned g_pbo_frame[NSLOT];
+@@ -2629,7 +2662,7 @@ static int gl_init(void)
+     r_glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+     r_glGenTextures(1, &g_rbtex);
+     r_glBindTexture(GL_TEXTURE_2D, g_rbtex);
+-    r_glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, 320, 240, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL);
++    r_glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, 320 + TOPW, 240, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL);
+     r_glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+     r_glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+     r_glBindBuffer(GL_PIXEL_UNPACK_BUFFER, (GLuint)ub);
+@@ -2642,7 +2675,7 @@ static int gl_init(void)
+     r_glGenBuffers(NSLOT, g_pbo);
+     for (int i = 0; i < NSLOT; i++) {
+         r_glBindBuffer(GL_PIXEL_PACK_BUFFER, g_pbo[i]);
+-        r_glBufferData(GL_PIXEL_PACK_BUFFER, 320 * 240 * 4, NULL, GL_STREAM_READ);
++        r_glBufferData(GL_PIXEL_PACK_BUFFER, (320 + TOPW) * 240 * 4, NULL, GL_STREAM_READ);
+     }
+     r_glBindBuffer(GL_PIXEL_PACK_BUFFER, 0);
+     r_glGenTextures(NSLOT, g_copy);
+@@ -2650,7 +2683,7 @@ static int gl_init(void)
+     r_glBindBuffer(GL_PIXEL_UNPACK_BUFFER, 0);
+     for (int i = 0; i < NSLOT; i++) {
+         r_glBindTexture(GL_TEXTURE_2D, g_copy[i]);
+-        r_glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, CW, CH, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL);
++        r_glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, CW + CTW, CH, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL);
+         r_glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+         r_glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+         r_glBindFramebuffer(GL_DRAW_FRAMEBUFFER, g_copyfb[i]);
+@@ -2736,17 +2769,28 @@ static void gl_copy_issue(void)
+     q.dst[2] = CW; q.dst[3] = CH; q.win[0] = CW; q.win[1] = CH;
+     memcpy(q.uvm, bot_uvm, sizeof bot_uvm);
+     gl_quad(&q);
++    if (gl_top_tex && top_seen) {
++        float w = 240 * top_asp;
++        q.src[2] = TOPW;
++        r_glViewport(CW, 0, CTW, CH);
++        r_glBindTexture(GL_TEXTURE_2D, gl_top_tex);
++        q.dst[2] = CTW; q.win[0] = CTW;
++        q.uvm[1][0] = -1 / w;
++        gl_quad(&q);
++        q.src[2] = 320 + TOPW;
++    }
+     /* the copy, small, to read */
+     r_glBindFramebuffer(GL_DRAW_FRAMEBUFFER, g_rbfb);
+     r_glBindFramebuffer(GL_READ_FRAMEBUFFER, g_rbfb);
+-    r_glViewport(0, 0, 320, 240);
++    r_glViewport(0, 0, 320 + TOPW, 240);
+     r_glBindTexture(GL_TEXTURE_2D, g_copy[slot]);
+-    q.dst[2] = 320; q.dst[3] = 240; q.win[0] = 320; q.win[1] = 240;
++    q.src[2] = 320 + TOPW;
++    q.dst[2] = 320 + TOPW; q.dst[3] = 240; q.win[0] = 320 + TOPW; q.win[1] = 240;
+     memcpy(q.uvm, art_uvm_gl, sizeof art_uvm_gl);
+     gl_quad(&q);
+     r_glBindBuffer(GL_PIXEL_PACK_BUFFER, g_pbo[slot]);
+     r_glPixelStorei(GL_PACK_ALIGNMENT, 4);
+-    r_glReadPixels(0, 0, 320, 240, GL_RGBA, GL_UNSIGNED_BYTE, (void *)0);
++    r_glReadPixels(0, 0, 320 + TOPW, 240, GL_RGBA, GL_UNSIGNED_BYTE, (void *)0);
+     g_fence[slot] = r_glFenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
+     g_busy[slot] = 1; g_pbo_frame[slot] = frame;
+ }
+@@ -2762,11 +2806,14 @@ static void gl_copy_collect(void)
+     }
+     if (best >= 0) {
+         r_glBindBuffer(GL_PIXEL_PACK_BUFFER, g_pbo[best]);
+-        const unsigned char *m = (const unsigned char *)r_glMapBufferRange(GL_PIXEL_PACK_BUFFER, 0, 320 * 240 * 4, GL_MAP_READ_BIT);
++        const unsigned char *m = (const unsigned char *)r_glMapBufferRange(GL_PIXEL_PACK_BUFFER, 0, (320 + TOPW) * 240 * 4, GL_MAP_READ_BIT);
+         if (m) {
+-            for (int y = 0; y < 240; y++) memcpy(rb[y], m + (size_t)(239 - y) * 320 * 4, 320 * 4);   /* GL rows go up */
++            for (int y = 0; y < 240; y++) {                                               /* GL rows go up */
++                const unsigned char *l = m + (size_t)(239 - y) * (320 + TOPW) * 4;
++                memcpy(rb[y], l, 320 * 4); memcpy(rt[y], l + 320 * 4, TOPW * 4);
++            }
+             r_glUnmapBuffer(GL_PIXEL_PACK_BUFFER);
+-            rb_frame = g_pbo_frame[best]; rb_ok = 1; art_slot = best;
++            rb_frame = g_pbo_frame[best]; rb_ok = rt_ok = 1; art_slot = best;
+             rb_arrived();
+         }
+         r_glBindBuffer(GL_PIXEL_PACK_BUFFER, 0);
+@@ -2859,6 +2906,7 @@ static void W_glDrawArrays(GLenum mode, GLint f, GLsizei c)
+             }
+             saw_bottom((float)vp[0], win_h - (vp[1] + vp[3]), (float)vp[2], (float)vp[3], cut, part);
+             if (box_on && beside_is(box[0], box[1], box[2], box[3], 1)) { beside_on = 1; return; }
++            if (page_hold) return;
+             if (game_sm && merged && box_on && box[0] + box[2] / 2 > 0.55f * win_w && box[1] + box[3] / 2 > 0.55f * win_h && box[2] < 0.5f * win_w) { corner_on = 1; return; }
+             if (box_on && ui_box) return;             /* held back: our menu is drawn instead */
+             if (xm_hold && part && menu_piece_of(part) >= 0) return;
+@@ -2866,6 +2914,11 @@ static void W_glDrawArrays(GLenum mode, GLint f, GLsizei c)
+             /* the top screen: 400 x 240, or wider (428 for 16:9, more with "Fill screen") */
+             float x = (float)vp[0], y = win_h - (vp[1] + vp[3]), w = (float)vp[2], h = (float)vp[3];
+             top_asp = scr->f[0] / scr->f[1];
++            {
++                UVal *src = &comp[ci].u[U_SOURCE];
++                int unit = (src->loc >= 0 && src->kind) ? (int)src->f[0] : 0;
++                gl_top_tex = bound_tex[unit < 0 || unit > 31 ? 0 : unit];
++            }
+             GLint area = comp[ci].u[U_AREA].loc;
+             if (area >= 0 && beside_is(x, y, w, h, 0)) {
+                 float r[4];
+@@ -2908,6 +2961,29 @@ static void W_glVertexAttribPointer(GLuint i, GLint sz, GLenum ty, GLboolean nm,
+     if (ON_GL && gl_drawlog_on) lg("  gl attrib %u size %d type %x stride %d offset %lld", i, sz, ty, st, (long long)(intptr_t)p);
+     r_glVertexAttribPointer(i, sz, ty, nm, st, p);
+ }
++/* the bottom screen while the program does not show it (at the start of a game the one-screen layout has the top one
++   only): it draws it all the same, into textures of that shape, a quarter turned */
++static GLuint bot_tex[8]; static GLuint bot_last; static unsigned bot_last_at;
++static void W_glTexStorage2D(GLenum t, GLsizei l, GLenum f, GLsizei w, GLsizei h)
++{
++    if (ON_GL && t == GL_TEXTURE_2D && active_unit < 32) {
++        static GLuint made;
++        GLuint id = bound_tex[active_unit]; int at = -1, bot = w >= 240 && w * 4 == h * 3 && f == 0x8058 /* GL_RGBA8 */;
++        /* (the ones with a depth of their own are the program's in-between pictures' working copies) */
++        if (!bot && w >= 240 && w * 4 == h * 3) for (int i = 0; i < 8; i++) if (made && bot_tex[i] == made) bot_tex[i] = 0;
++        made = bot ? id : 0;
++        for (int i = 0; i < 8; i++) if (bot_tex[i] == id) { bot_tex[i] = 0; at = i; }
++        for (int i = 0; i < 8 && at < 0; i++) if (!bot_tex[i]) at = i;
++        if (bot && at >= 0) bot_tex[at] = id;
++        if (!bot && bot_last == id) bot_last = 0;
++    }
++    r_glTexStorage2D(t, l, f, w, h);
++}
++static void W_glBindImageTexture(GLuint u, GLuint t, GLint l, GLboolean la, GLint ly, GLenum ac, GLenum f)
++{
++    if (ON_GL && t && ac != 0x88B8) for (int i = 0; i < 8; i++) if (bot_tex[i] == t) { bot_last = t; bot_last_at = frame; }
++    r_glBindImageTexture(u, t, l, la, ly, ac, f);
++}
+ static void W_glBindVertexArray(GLuint v) { if (ON_GL && gl_drawlog_on) lg("  gl bind vertex array %u", v); r_glBindVertexArray(v); }
+ /* is a UI mesh (window px from the top) all inside the program's L/R strip, which we hold back? */
+ static int xm_in_zone(float x0, float y0, float x1, float y1)
+@@ -2947,6 +3023,8 @@ static void gl_frame_end(void)
+     if (!game_on || !gl_init()) return;
+     gl_save();
+     gl_copy_collect();
++    bot_hidden = opening && merged && !seen_bottom && bot_last && frame - bot_last_at < 60;
++    if (bot_hidden) gl_bottom_tex = bot_last;
+     memcpy(art_uvm, art_uvm_gl, sizeof art_uvm);
+     layout_frame();
+     if (atlas_dy1 > atlas_dy0) {
+@@ -2982,7 +3060,7 @@ static void gl_frame_end(void)
+         r_glBlendEquationSeparate(GL_FUNC_ADD, GL_FUNC_ADD);
+         for (int i = 0; i < nquads; i++) gl_quad(&quads[i]);
+     }
+-    if (seen_bottom && gl_bottom_tex) gl_copy_issue();
++    if ((seen_bottom || bot_hidden) && gl_bottom_tex) gl_copy_issue();
+     gl_restore();
+ }
+ 
+@@ -2993,7 +3071,7 @@ static const struct { const char *name; void **real; void *wrap; } gl_wraps[] =
+     WR(glUniform1fv), WR(glUniform2fv), WR(glUniform4fv), WR(glUniform2iv), WR(glUniform4iv),
+     WR(glViewport), WR(glScissor), WR(glEnable), WR(glDisable), WR(glBindSampler), WR(glClear),
+     WR(glDrawArrays), WR(glDrawElements), WR(glDrawArraysInstanced), WR(glDrawElementsInstanced),
+-    WR(glBindBuffer), WR(glBufferData), WR(glBufferSubData), WR(glVertexAttribPointer), WR(glBindVertexArray),
++    WR(glTexStorage2D), WR(glBindImageTexture), WR(glBindBuffer), WR(glBufferData), WR(glBufferSubData), WR(glVertexAttribPointer), WR(glBindVertexArray),
+ #undef WR
+ };
+ static void *gl_wrap_proc(const char *name, void *real)
+@@ -3962,11 +4040,18 @@ static int remap(float *x, float *y, int is_down, int is_up)
+         if (h >= 0) {
+             *x = lay_pub.box[0] + sx / 320.0f * lay_pub.box[2];
+             *y = lay_pub.box[1] + sy / 240.0f * lay_pub.box[3];
++            for (int i = lay_pub.npc - 1; i >= 0; i--) {
++                const Pc *c = &lay_pub.pc[i];
++                if (sx < c->src[0] || sy < c->src[1] || sx >= c->src[0] + c->src[2] || sy >= c->src[1] + c->src[3] || c->src[2] <= 0 || c->src[3] <= 0) continue;
++                *x = c->dst[0] + (sx - c->src[0]) / c->src[2] * c->dst[2];
++                *y = c->dst[1] + (sy - c->src[1]) / c->src[3] * c->dst[3];
++                break;
++            }
+             res = 1;
+             if (is_down) lg("  piece %d, bottom screen %.0f,%.0f, box %.0f,%.0f %.0fx%.0f", h, sx, sy, lay_pub.box[0], lay_pub.box[1], lay_pub.box[2], lay_pub.box[3]);
+             if (is_down) { press_to[0] = *x; press_to[1] = *y; }
+         } else if (is_down || swallowing) {
+-            if (in_rect(lay_pub.box, *x, *y)) res = 2;   /* the held-back box: not a touch */
++            if (lay_pub.full || in_rect(lay_pub.box, *x, *y)) res = 2;   /* the held-back box: not a touch */
+             if (swallowing) res = 2;
+             if (is_down && res == 2) swallowing = 1;
+         }
+@@ -4073,7 +4158,8 @@ static int is_xy_id(unsigned long long id)
+     return id == 0x0004000000055D00ULL || id == 0x0004000000055E00ULL || id == 0x000400000E4C3100ULL || id == 0x000400000E4C3200ULL;
+ }
+ static int is_sm_id(unsigned long long id) { return id == 0x0004000000164800ULL || id == 0x0004000000175E00ULL; }
+-static int game_of(unsigned long long id) { return is_usum_id(id) ? 1 : is_xy_id(id) ? 2 : is_sm_id(id) ? 3 : 0; }
++static int is_oras_id(unsigned long long id) { return id == 0x000400000011C400ULL || id == 0x000400000011C500ULL; }
++static int game_of(unsigned long long id) { return is_usum_id(id) ? 1 : is_xy_id(id) ? 2 : is_sm_id(id) ? 3 : is_oras_id(id) ? 4 : 0; }
+ static int detect_game(void)
+ {
+     char d[MAX_PATH]; strcpy(d, here);
+@@ -4183,9 +4269,9 @@ static void start(void)
+     for (int i = 0; i < NCOMP; i++) for (int k = 0; k < U_N; k++) comp[i].u[k].loc = -1;
+     atlas_make();
+     own_start();
+-    if (game_on == 1 && !file_here("usumfix_off.txt")) want_whole_screen();
++    if (game_on && !file_here("usumfix_off.txt")) want_whole_screen();
+ }
+-static const char *game_name(void) { return game_on == 1 ? "Ultra Sun / Ultra Moon" : game_on == 2 ? "X / Y (the X menu only)" : game_on == 3 ? "Sun / Moon (their menus over the game)" : "another game (left alone)"; }
++static const char *game_name(void) { return game_on == 1 ? "Ultra Sun / Ultra Moon" : game_on == 2 ? "X / Y (the X menu only)" : game_on == 3 ? "Sun / Moon (their menus over the game)" : game_on == 4 ? "Omega Ruby / Alpha Sapphire (its menus' pages)" : "another game (left alone)"; }
+ #ifdef _WIN32
+ /* for the launcher: 1 turns Rotom's map on or off, 0 only asks. Whether this game's bottom screen is
+    ours to show: 0 no, 1 yes and the program is hiding it, 2 yes and it is there */
