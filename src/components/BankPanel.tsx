@@ -109,6 +109,8 @@ export function BankPanel({ ref, settings, cards, gameId, device, onHints, onSav
     const data = await window.launcher?.boxes({ paths, language, gameId: id });
     if (data) setSaves(current => ({ ...current, [id]: data }));
   }, [paths, language]);
+  // Uma troca pode terminar com o Bank aberto.
+  useEffect(() => window.launcher?.onTrade?.(({ kind }) => { if (kind === 'boxes') void load(LAUNCHER_BOXES); }), [load]);
   const [left, right] = [panels?.[0].gameId, panels?.[1].gameId];
   useEffect(() => { if (left) void load(left); }, [left, load]);
   useEffect(() => { if (right) void load(right); }, [right, load]);

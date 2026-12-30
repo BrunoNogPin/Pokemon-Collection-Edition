@@ -214,6 +214,19 @@ function updated({ cards, bank }, language, gameOf, launcherFile) {
   return { ...Object.fromEntries((cards ?? []).map(card => [gameOf(card.file), card])), ...(bank ? { [LAUNCHER_BOXES]: bank } : {}) };
 }
 
+/** Caixas do launcher para as trocas: peek, take, put e look (savetool/Trades.cs). */
+function tradeVault(root, { paths, language }) {
+  const file = bankFile(root, paths);
+  const run = async (kind, slot, pokemon, confirmed = false) => {
+    const changes = kind === 'take' || kind === 'put';
+    if (changes) { fs.mkdirSync(path.dirname(file), { recursive: true }); archiveOnce(file); }
+    const { bank, ...result } = await runTool({ command: 'trade', kind, language, confirmed, data: pokemon?.data, context: pokemon?.context, to: { file, box: slot?.box ?? 0, index: slot?.index ?? 0 } }) ?? { ok: false, error: 'UNEXPECTED' };
+    if (changes && result.ok) { settle([file]); if (bank) remember(file, language, bank); }
+    return result;
+  };
+  return { file: path.join(path.dirname(file), 'launcher-trades.json'), peek: slot => run('peek', slot), take: (slot, pokemon) => run('take', slot, pokemon), put: (pokemon, slot, again) => run('put', slot, pokemon, again), look: pokemon => run('look', null, pokemon) };
+}
+
 const SORTS = ['number', 'name', 'met'];
 /** Cuida das caixas de um jogo ou do launcher: rename, release, sort (box -1: todas) ou money. */
 async function editBoxes(root, request) {
@@ -319,4 +332,4 @@ async function importSave(root, request, source) {
   return { ok: true, replaced: previous?.ok === true };
 }
 
-module.exports = { readCards, readBoxes, warmBoxes, readDex, readGuide, keepGuideIn, warmGuide, readCompanion, wantedItems, giveItems, movePokemon, editPokemon, pokemonChoices, keepPokemon, editBoxes, importSave };
+module.exports = { tradeVault, readCards, readBoxes, warmBoxes, readDex, readGuide, keepGuideIn, warmGuide, readCompanion, wantedItems, giveItems, movePokemon, editPokemon, pokemonChoices, keepPokemon, editBoxes, importSave };

@@ -14,6 +14,7 @@ import type { ImportHandle } from './components/TrainerCard';
 import { applyScale } from './domain/fit';
 import { applyLook } from './domain/theme';
 import { createStickScroller } from './domain/scroll';
+import { TradeNote, useTrades } from './components/TradeNote';
 import { Ask, type AskHandle } from './components/Ask';
 import { LanguageContext, translate } from './domain/i18n';
 import { music, playNavigate, type Scene } from './domain/audio';
@@ -24,7 +25,7 @@ const openedAt = Date.now();
 
 type Screen = IntroStep | 'start' | 'library';
 
-const VIEW_MUSIC: Record<LibraryView, Scene> = { games: 'jogos', map: 'jogos', bank: 'bank', dex: 'pokedex' };
+const VIEW_MUSIC: Record<LibraryView, Scene> = { games: 'jogos', map: 'jogos', bank: 'bank', trade: 'bank', dex: 'pokedex' };
 
 export default function App() {
   const [saved] = useState(loadSavedState);
@@ -90,7 +91,7 @@ export default function App() {
   useEffect(() => {
     if (!settings.presence) { void window.launcher?.presence(null); return; }
     const text = (key: Parameters<typeof translate>[1]) => translate(settings.language, key);
-    const place = { games: 'presenceGames', map: 'presenceMap', bank: 'presenceBank', dex: 'presenceDex' } as const;
+    const place = { games: 'presenceGames', map: 'presenceMap', bank: 'presenceBank', trade: 'presenceTrade', dex: 'presenceDex' } as const;
     void window.launcher?.presence({ id: DISCORD_APP, details: playing ?? text(place[activity as LibraryView]), state: playing ? text('presencePlaying') : '', since: playing ? Date.now() : openedAt });
   }, [settings.presence, activity, settings.language]);
 
@@ -107,6 +108,8 @@ export default function App() {
   }, [settings.paths, settings.language]);
   useEffect(() => { if (window.launcher) refreshCards(); else setCards({}); }, [refreshCards]);
   useEffect(() => window.launcher?.onGameClosed(refreshCards), [refreshCards]);
+
+  const trades = useTrades(settings, screen === 'library' && view === 'trade' && !settingsOpen);
 
   const intro = useRef<IntroHandle>(null);
   const ask = useRef<AskHandle>(null);
@@ -135,7 +138,7 @@ export default function App() {
     if (leaving) { ask.current?.command(command); return; }
     if (finishedPreparing) { prepared.current?.command(command); return; }
     // Editando um Pokémon, tudo é do editor: trocar de tela perderia as mudanças.
-    if (screen === 'library' && view === 'bank' && !settingsOpen && panel.current?.editing?.()) { panel.current.command(command); return; }
+    if (screen === 'library' && (view === 'bank' || view === 'trade') && !settingsOpen && panel.current?.editing?.()) { panel.current.command(command); return; }
     // Configurações abrem de Start e Biblioteca (F1); Esc fecha.
     if (command === 'menu') {
       setSettingsOpen(open => !open);
@@ -286,6 +289,8 @@ export default function App() {
           importRef={importing}
           onPlaying={setPlaying}
           onCommand={handleCommand}
+          trade={trades.view}
+          askTrade={trades.ask}
         />
       )}
       {settingsOpen && (screen === 'start' || screen === 'library') && (
@@ -300,6 +305,7 @@ export default function App() {
         />
       )}
       {preparing && !preparing.done && !playing && (screen === 'start' || screen === 'library') && shownGame !== preparing.gameId && <PreparingNote progress={preparing} />}
+      {trades.note && !playing && (screen === 'start' || screen === 'library') && <TradeNote notice={trades.note} />}
       {finishedPreparing && (screen === 'start' || screen === 'library') && (
         <PreparedAsk ref={prepared} progress={preparing} onPlay={() => { seePrepared(); setPlayNext(preparing.gameId); }} onSee={seePrepared} onClose={() => setPreparing(null)} />
       )}

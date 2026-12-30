@@ -7,6 +7,8 @@ import { GameDetails } from './GameDetails';
 import { PlayAction, type PlayHandle } from './PlayAction';
 import { BankPanel, type PanelHandle } from './BankPanel';
 import { DexPanel } from './DexPanel';
+import { TradePanel, type AskTrade } from './TradePanel';
+import type { TradeView } from '../domain/trade';
 import { MapPanel } from './MapPanel';
 import { ImportSave, TrainerCard, type ImportHandle } from './TrainerCard';
 import type { TrainerCard as Card } from '../domain/bridge';
@@ -17,7 +19,7 @@ import { regionOf, REGIONS } from '../domain/world';
 import { HintBar, keyNames, Tabs, type Hint } from './ui';
 import type { AppSettings } from '../domain/settings';
 
-export const VIEWS = ['games', 'map', 'bank', 'dex'] as const;
+export const VIEWS = ['games', 'map', 'bank', 'trade', 'dex'] as const;
 export type LibraryView = (typeof VIEWS)[number];
 
 interface LibraryProps {
@@ -42,6 +44,8 @@ interface LibraryProps {
   cards: Record<string, Card> | null;
   onSettings: (settings: AppSettings) => void;
   onSavesChanged: () => void;
+  trade: TradeView | null;
+  askTrade: AskTrade;
 }
 
 /** O que cada legenda faz quando se clica nela (as de setas são só informação). */
@@ -80,7 +84,7 @@ function hintKeys(device: Device, view: LibraryView, versions: boolean, inRegion
 
 export function LibraryScreen({
   selection, reducedMotion, view, device, settings, onViewChange, onSelectGroup, onSelectVersion, onOpenGame, playRef, importRef,
-  panelRef, cards, resumable, onSettings, onSavesChanged, onPlaying, onCommand,
+  panelRef, cards, resumable, onSettings, onSavesChanged, onPlaying, onCommand, trade, askTrade,
 }: LibraryProps) {
   const groups = orderedGroups();
   const groupIndex = Math.max(0, groups.findIndex(entry => entry.id === selection.groupId));
@@ -89,7 +93,7 @@ export function LibraryScreen({
   const gameIndex = group.games.indexOf(game);
   const art = gameArt(game.id);
   const { language, t } = useI18n();
-  const tabs = VIEWS.map(id => ({ id, label: id === 'games' ? t('games') : id === 'map' ? t('map') : id === 'bank' ? 'Bank' : 'Pokédex' }));
+  const tabs = VIEWS.map(id => ({ id, label: id === 'games' ? t('games') : id === 'map' ? t('map') : id === 'bank' ? 'Bank' : id === 'trade' ? t('trades') : 'Pokédex' }));
   // O mapa abre na região do jogo escolhido.
   const [place, setPlace] = useState({ region: regionOf(group.region), zoomed: false });
   // Sair do mapa e voltar deixa a pessoa onde estava; escolher um jogo de outra região leva a ela.
@@ -112,6 +116,8 @@ export function LibraryScreen({
 
       {view === 'map' ? <div className="map-space" /> : view === 'bank' ? (
         <BankPanel ref={panelRef} device={device} onHints={setPanelHints} settings={settings} cards={cards} gameId={game.id} onSavesChanged={onSavesChanged} />
+      ) : view === 'trade' ? (
+        <TradePanel ref={panelRef} settings={settings} device={device} view={trade} ask={askTrade} onHints={setPanelHints} />
       ) : view === 'dex' ? (
         <DexPanel ref={panelRef} settings={settings} device={device} cards={cards} onHints={setPanelHints} />
       ) : (

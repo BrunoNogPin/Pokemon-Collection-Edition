@@ -4,6 +4,7 @@ import type { ReleaseGroup } from './catalog';
 import { MAP_TEXTS } from './i18nMap';
 import { MENU_TEXTS } from './i18nMenu';
 import { BANK_TEXTS } from './i18nBank';
+import { TRADE_TEXTS } from './i18nTrade';
 import { EDITOR_TEXTS } from './i18nEditor';
 import { ENGINE_TEXTS } from './i18nEngine';
 import { SWITCH_TEXTS } from './i18nSwitch';
@@ -15,7 +16,7 @@ const pt = {
   ...SWITCH_TEXTS['pt-BR'],
   ...ENGINE_TEXTS['pt-BR'],
   ...MAP_TEXTS['pt-BR'],
-  ...MENU_TEXTS['pt-BR'], ...EDITOR_TEXTS['pt-BR'], ...BANK_TEXTS['pt-BR'],
+  ...MENU_TEXTS['pt-BR'], ...EDITOR_TEXTS['pt-BR'], ...BANK_TEXTS['pt-BR'], ...TRADE_TEXTS['pt-BR'],
   presents: 'Apresenta',
   anyKey: 'Qualquer tecla', skip: 'Pular',
   anniversary: 'Em comemoração aos 30 anos da franquia',
@@ -514,7 +515,7 @@ const en: Record<TextKey, string> = {
   ...SWITCH_TEXTS.en,
   ...ENGINE_TEXTS.en,
   ...MAP_TEXTS.en,
-  ...MENU_TEXTS.en, ...EDITOR_TEXTS.en, ...BANK_TEXTS.en,
+  ...MENU_TEXTS.en, ...EDITOR_TEXTS.en, ...BANK_TEXTS.en, ...TRADE_TEXTS.en,
   presents: 'Presents',
   anyKey: 'Any key', skip: 'Skip',
   anniversary: 'Celebrating the 30th anniversary of the series',
@@ -1011,7 +1012,7 @@ const es: Record<TextKey, string> = {
   ...SWITCH_TEXTS.es,
   ...ENGINE_TEXTS.es,
   ...MAP_TEXTS.es,
-  ...MENU_TEXTS.es, ...EDITOR_TEXTS.es, ...BANK_TEXTS.es,
+  ...MENU_TEXTS.es, ...EDITOR_TEXTS.es, ...BANK_TEXTS.es, ...TRADE_TEXTS.es,
   presents: 'Presenta',
   anyKey: 'Cualquier tecla', skip: 'Saltar',
   anniversary: 'Celebrando los 30 años de la saga',
@@ -1508,7 +1509,7 @@ const ja: Record<TextKey, string> = {
   ...SWITCH_TEXTS.ja,
   ...ENGINE_TEXTS.ja,
   ...MAP_TEXTS.ja,
-  ...MENU_TEXTS.ja, ...EDITOR_TEXTS.ja, ...BANK_TEXTS.ja,
+  ...MENU_TEXTS.ja, ...EDITOR_TEXTS.ja, ...BANK_TEXTS.ja, ...TRADE_TEXTS.ja,
   presents: 'プレゼンツ',
   anyKey: 'どのキーでも', skip: 'スキップ',
   anniversary: 'シリーズ30周年を記念して',

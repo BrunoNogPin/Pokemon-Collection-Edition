@@ -1,4 +1,5 @@
 import type { Look, Tone } from './theme';
+import type { TradeAnswer, TradeNotice, TradeView } from './trade';
 import type { AppSettings, Language, PadLayout } from './settings';
 
 export interface EngineInfo {
@@ -152,6 +153,9 @@ export interface LauncherBridge {
   pokemonChoices: (request: EditRequest & { kind: string }) => Promise<Answer<{ choices: MonChoice[] }>>;
   editBoxes: (request: BoxesRequest) => Promise<SaveResult>;
   keepPokemon: (request: EditRequest) => Promise<SaveResult>;
+  /** Trocas pela internet; a ligação é criada no primeiro pedido e só existe se a pessoa a ligou. */
+  trade?: (request: Omit<SaveRequest, 'gameId'> & { action: string; options?: object }) => Promise<TradeAnswer>;
+  onTrade?: (listener: (event: { kind: 'view'; value: TradeView } | { kind: 'boxes' } | { kind: 'notice'; value: TradeNotice }) => void) => () => void;
   dex: (request: Omit<SaveRequest, 'gameId'>) => Promise<DexOverview | null>;
   /** Ficha de um Pokémon em cada jogo pedido, por gameId. */
   guide: (request: { language: Language; gameIds: string[]; species: number }) => Promise<Record<string, DexEntry> | null>;

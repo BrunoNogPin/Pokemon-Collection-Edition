@@ -23,6 +23,13 @@ contextBridge.exposeInMainWorld('launcher', {
   pokemonChoices: request => ipcRenderer.invoke('launcher:pokemon-choices', request),
   editBoxes: request => ipcRenderer.invoke('launcher:edit-boxes', request),
   keepPokemon: request => ipcRenderer.invoke('launcher:keep-pokemon', request),
+  trade: request => ipcRenderer.invoke('launcher:trade', request),
+  onTrade: listener => {
+    const channels = { view: 'launcher:trade-view', boxes: 'launcher:trade-boxes', notice: 'launcher:trade-notice' };
+    const wrapped = Object.entries(channels).map(([kind, channel]) => [channel, (_event, value) => listener({ kind, value })]);
+    for (const [channel, run] of wrapped) ipcRenderer.on(channel, run);
+    return () => { for (const [channel, run] of wrapped) ipcRenderer.removeListener(channel, run); };
+  },
   dex: request => ipcRenderer.invoke('launcher:dex', request),
   guide: request => ipcRenderer.invoke('launcher:guide', request),
   importSave: request => ipcRenderer.invoke('launcher:import-save', request),

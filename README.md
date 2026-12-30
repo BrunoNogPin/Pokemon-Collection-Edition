@@ -65,6 +65,16 @@ avisa quando a combinação não seria possível no jogo e guarda uma cópia do 
 
 ![Editor de Pokémon, na ficha do Bank, com a opção Alfa](docs/editor.webp)
 
+### Trocar com outras pessoas
+
+Na aba **Trocas**, você troca pela internet os Pokémon que estão nas caixas do launcher. Leve o Pokémon do jogo para elas no Bank, troque, e depois leve o novo de volta para um jogo.
+
+- **Com um amigo:** um passa o código de amigo ao outro, os dois veem o que vai ser trocado e confirmam.
+- **Troca surpresa:** você manda um Pokémon e recebe outro de alguém que também está esperando.
+- **GTS:** peça o Pokémon que você quer em troca de um dos seus, ou atenda ao pedido de outra pessoa.
+
+Não precisa criar conta: escolha um nome e clique em **Conectar**.
+
 ### Ver o mundo todo
 
 O **Mapa** mostra as dez regiões, baseadas nos mapas dos jogos, com os Pokémon dos seus saves passeando por elas. Entre numa região e vá de cidade em cidade com as setas:
@@ -199,7 +209,7 @@ Antes de mexer num save, o launcher guarda uma cópia na pasta `saves/backups`. 
 já tenho". Mesmo assim, guarde uma cópia da pasta `saves` de vez em quando.
 
 **Meus dados vão para a internet?**
-Seus jogos e saves, não: ficam só no seu computador. A internet serve para baixar os programas que rodam os jogos, das páginas oficiais deles.
+Seus jogos e saves, não: ficam só no seu computador. A internet serve para baixar os programas que rodam os jogos, das páginas oficiais deles, e para as trocas, se você as ligar. Nas trocas vão só o nome que você escolheu e o Pokémon trocado, com o nome do treinador original dele. O recado entre as duas pessoas vai cifrado, por servidores públicos de mensagens. O pedido do GTS é visível a quem usa o launcher: mostra a espécie, o nível e o que você pede em troca, sem o seu nome.
 Se o Discord estiver aberto, ele recebe o nome do jogo e há quanto tempo você joga. Dá para desligar no Menu.
 
 **Como atualizo o launcher?**

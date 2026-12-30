@@ -7,7 +7,7 @@ const { engineExecutable, listEngines, installEngine } = require('./engines.cjs'
 const { availableRoms, fileProblem, planLaunch, savesDirectory, unprepared, gameIds } = require('./launch.cjs');
 const { applyPlugAndPlay, applyGbaSettings, adoptGbaSave, adoptDsSave, lendFollowers } = require('./fulldex-config.cjs');
 const { registerPlayerScheme, servePlayer, registerPlayerChannels, openPlayer } = require('./player.cjs');
-const { readCards, readBoxes, warmBoxes, readDex, readGuide, keepGuideIn, warmGuide, movePokemon, editPokemon, pokemonChoices, keepPokemon, editBoxes, importSave } = require('./trainers.cjs');
+const { readCards, readBoxes, warmBoxes, readDex, readGuide, keepGuideIn, warmGuide, movePokemon, editPokemon, pokemonChoices, keepPokemon, editBoxes, importSave, tradeVault } = require('./trainers.cjs');
 const n3ds = require('./n3ds.cjs');
 const { improveLater, stopImproving } = require('./sharp-textures.cjs');
 const { isPreparing } = require('./prepare.cjs');
@@ -20,6 +20,7 @@ const { leftState, recordOpen, recordClose, canResume, listResumable } = require
 const { backupSave, syncSave } = require('./saves.cjs');
 const { WIDE_GAMES, isGameBoySave, wideProgram } = require('./forks.cjs');
 const { sharePoints } = require('./gb-points.cjs');
+const { createService } = require('./trade/service.cjs');
 const { createPresence, isId } = require('./discord.cjs');
 const { musicDirectory, listMusic, readMusic } = require('./music.cjs');
 
@@ -196,6 +197,24 @@ handle('launcher:pokemon-choices', (_window, request) => pokemonChoices(root, re
 handle('launcher:keep-pokemon', (_window, request) => (running ? { ok: false, error: 'GAME_RUNNING' } : keepPokemon(root, request)));
 handle('launcher:edit-boxes', (_window, request) => (running ? { ok: false, error: 'GAME_RUNNING' } : editBoxes(root, request)));
 handle('launcher:move-pokemon', (_window, request) => (running ? { ok: false, error: 'GAME_RUNNING' } : movePokemon(root, request)));
+// Trocas: uma só ligação, para a pasta de saves em uso. A tela manda as pastas e o idioma no primeiro pedido.
+let trading = null;
+function openTrades(window, { paths, language }) {
+  const vault = tradeVault(root, { paths, language });
+  if (trading?.file === vault.file && trading.language === language) return trading.service;
+  trading?.service.stop();
+  const send = (channel, value) => { if (!window.isDestroyed()) window.webContents.send(channel, value); };
+  const service = createService({
+    file: vault.file, vault, onChange: view => send('launcher:trade-view', view), onBoxes: () => send('launcher:trade-boxes', undefined),
+    onNotice: notice => send('launcher:trade-notice', notice),
+  });
+  trading = { file: vault.file, language, service };
+  return service;
+}
+handle('launcher:trade', async (window, request) => {
+  try { return await openTrades(window, request ?? {}).ask(String(request?.action), request?.options ?? {}); }
+  catch (error) { console.error('[trocas]', error); return { ok: false, error: 'UNEXPECTED', view: null }; }
+});
 handle('launcher:dex', (_window, request) => readDex(root, request));
 handle('launcher:guide', (_window, request) => readGuide(root, request));
 handle('launcher:import-save', async (window, request) => {

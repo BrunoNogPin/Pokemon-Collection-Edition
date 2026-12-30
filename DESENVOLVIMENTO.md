@@ -32,6 +32,8 @@ Instale o [Node.js](https://nodejs.org) 22 ou mais novo e clique duas vezes em `
 
 ## Bom saber
 
+- Trocas: `electron/trade/` (`mqtt` rede, `identity` chaves, `trades` regras, `link` retransmissores, `service` diário em disco). Não há servidor nosso: os recados passam cifrados por retransmissores MQTT públicos.
+  O Pokémon sai da caixa para `saves/launcher-trades.json` antes de qualquer troca. `node scripts/testa-trocas.mjs <pasta vazia>` põe dois launchers para trocar de verdade.
 - O repositório é **privado** e contém artes de terceiros: não pode ser tornado público.
 - O executável usa a coleção (`Roms/`, `saves/`, `engines/` e `music/`) da pasta mais próxima, subindo a partir dele. Por isso o que está em `release/`
   usa a mesma do projeto.
