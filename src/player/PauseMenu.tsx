@@ -7,7 +7,6 @@ import { buttonName, swapFace, tabStep, type Command, type Device, type PadState
 import type { CompanionData, DexEntry, GiveResult, WantedItem } from '../domain/bridge';
 import type { ControlChange, EngineControls, EngineId, EngineOption, OptionPage } from './bridge';
 import { Bag, Boxes, type BagChanges } from './BagAndBoxes';
-import { n3dsControls, n3dsScreenControls } from './engineControls';
 import { GameDex } from './GameDex';
 import { TeamSide, WildDetails, wildHere, type TeamTab } from './TeamSide';
 import {
@@ -80,6 +79,8 @@ interface MenuProps {
 }
 
 /** Item do menu principal que abre cada página, quando não é o do próprio nome. */
+/** No controle de 3DS, dois botões juntos mexem nas telas. */
+const SCREEN_COMBOS: [text: TextKey, actions: string[]][] = [['n3Swap', ['nav', 'l']], ['n3Layout', ['nav', 'r']]];
 const OPENED_BY: Partial<Record<Page, string>> = { graphics: 'settings', video: 'settings', gameplay: 'settings', controls: 'settings', advanced: 'settings' };
 const CAPTURE_MS = 5000;
 const ACTION_TEXT: Record<PadAction, TextKey | null> = {
@@ -211,11 +212,8 @@ export function PauseMenu({
             };
           }),
           ...(isSwitch && editing === 'gamepad' ? [{ id: 'plus-hold', label: t('ctl_plus'), value: t('controlPlusHold', { button: buttonName(family, 9) }) }] : []),
-        ] : [
-          ...n3dsControls(device).map(({ label, value }): MenuItem => ({ id: label, label, value })),
-          ...n3dsScreenControls(device).map(({ text, value }): MenuItem => ({ id: text, label: t(text), value })),
-          { id: 'fast', label: t('fastForward'), value: device === 'keyboard' ? '← Shift' : buttonName(device, 7) },
-        ]),
+          ...(engine.id === '3ds' && editing === 'gamepad' ? SCREEN_COMBOS.map(([text, actions]): MenuItem => ({ id: text, label: t(text), value: actions.map(action => buttonName(family, swapFace(engine.controls![action]!.pad!))).join(' + ') })) : []),
+        ] : []),
         { id: 'menu', label: t('actMenu'), value: engine.controls && editing === 'gamepad' ? buttonName(family, 9) : menuButton },
         ...(engine.id === 'ds' ? [{ id: 'touch', label: t('optTouch'), value: t(editing === 'keyboard' ? 'mouseTouch' : 'optTouchPad', editing === 'keyboard' ? {} : { press: buttonName(family, 6) }) }] : []),
         ...(engine.controls ? [{ id: 'reset', label: t('resetControls'), confirm: () => engine.onResetControls(kind) }] : []),

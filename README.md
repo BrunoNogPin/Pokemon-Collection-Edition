@@ -95,14 +95,14 @@ em português (tradução do launcher: eles nunca saíram no idioma), as fraquez
 
 | | GB e GBC | GBA | DS | 3DS | Switch |
 |---|---|---|---|---|---|
-| Menu de pausa do launcher | ✓ | ✓ | ✓ | ✓ ¹ | ✓ ² |
-| Voltar de onde parou e salvar a qualquer momento | ✓ | ✓ | ✓ | ✓ ¹ | — |
+| Menu de pausa do launcher | ✓ | ✓ | ✓ | ✓ | ✓ ¹ |
+| Voltar de onde parou e salvar a qualquer momento | ✓ | ✓ | ✓ | ✓ | — |
 | Ver os Pokémon que aparecem na área | ✓ | ✓ | ✓ | — | — |
-| Trapaças do jogo | ✓ | ✓ ³ | ✓ | — | — |
-| Itens na mochila | ✓ | ✓ | ✓ | ✓ ¹ | ✓ ² |
-| Quadros extras | — | — | — | ✓ ¹ | ✓ ² |
+| Trapaças do jogo | ✓ | ✓ ² | ✓ | — | — |
+| Itens na mochila | ✓ | ✓ | ✓ | ✓ | ✓ ¹ |
+| Quadros extras | — | — | — | ✓ | ✓ ¹ |
 
-¹ Menos Sun e Moon, que rodam no Azahar. ² Menos Shining Pearl, que por enquanto roda no emulador que você escolher. O Brilliant Diamond não tem quadros extras. ³ Emerald, FireRed e LeafGreen.
+¹ Menos Shining Pearl, que por enquanto roda no emulador que você escolher. O Brilliant Diamond não tem quadros extras. ² Emerald, FireRed e LeafGreen.
 
 </details>
 
@@ -229,14 +229,12 @@ Isso acontece quando o save mudou depois, pelo Bank, por um item ou por um save 
 | `engines` | Os programas que rodam os jogos e os jogos já preparados | Sim, mas será preciso instalar e preparar de novo |
 | `music` | Músicas suas, que tocam nas abas no lugar das do launcher (`.mp3`, `.ogg`, `.wav`, `.m4a` ou `.flac`) | Sim |
 
-Em Sun e Moon, o save fica na pasta do Azahar, o programa que roda esses dois jogos.
-
 ## Créditos e avisos
 
 Projeto de fã, para uso pessoal, sem ligação com Nintendo, Creatures, GAME FREAK ou The Pokémon Company. Pokémon é marca delas, e as artes são dos seus donos:
 por favor, **não publique este projeto nem o programa em lugares abertos**.
 
-Ele só existe graças a mGBA, FullDex, Azahar, PokeV-Recomp, ZA Recomp, AnotherLetsGoRecomp, PL:A Recomp, SwSh Recomp, PKHeX.Core, PokeAPI, pokesprite, HOMESprites, Real-ESRGAN, SDL, Electron e React.
+Ele só existe graças a mGBA, FullDex, PokeV-Recomp, ZA Recomp, AnotherLetsGoRecomp, PL:A Recomp, SwSh Recomp, PKHeX.Core, PokeAPI, pokesprite, HOMESprites, Real-ESRGAN, SDL, Electron e React.
 Cada um tem a própria licença.
 
 <!-- só no GitHub -->

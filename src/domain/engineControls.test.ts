@@ -3,7 +3,6 @@ import { createRequire } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { n3dsControls } from '../player/engineControls';
 import { isTextKey } from './i18n';
 import { setPadLayout } from './input';
 
@@ -96,7 +95,7 @@ describe('opções de 3DS', () => {
     mkdirSync(path.join(root, 'config'));
     const opened = (value: string) => {
       writeFileSync(path.join(root, 'config/settings.toml'), `upscale = "${value}"\n`);
-      n3ds.applyLaunch(game(), { padLayout: 'standard', pad: true });
+      n3ds.applyLaunch(game(), { pad: true });
       return n3ds.readToml(read('config/settings.toml'), 'upscale');
     };
     expect([now('upscale'), opened('Smooth'), opened('Ai')]).toEqual([undefined, 'Off', 'Off']);
@@ -113,19 +112,26 @@ describe('opções de 3DS', () => {
     expect(existsSync(path.join(root, 'usumfix_off.txt'))).toBe(false);
   });
 
+  it('mostra a tela de salvar por cima do jogo, com opção de voltar à de antes', () => {
+    n3ds.writeOptions(game(), { n3_save_over: 'false' });
+    expect([now('n3_save_over').value, existsSync(path.join(root, 'usumfix_save_off.txt'))]).toEqual(['false', true]);
+    n3ds.writeOptions(game(), { n3_save_over: 'true' });
+    expect([now('n3_save_over').value, existsSync(path.join(root, 'usumfix_save_off.txt'))]).toEqual(['true', false]);
+  });
+
+  it('inclui o contorno das batalhas no que a opção de contorno tira, uma vez só', () => {
+    const profile = 'titles/00040000001B5000/profile.toml';
+    mkdirSync(path.dirname(path.join(root, profile)), { recursive: true });
+    writeFileSync(path.join(root, profile), 'name = "a"\ndrops_when_off = ["@depth:f61db49f", "@depth:e2409473"]\n\n[advanced]\n');
+    for (let time = 0; time < 2; time += 1) n3ds.applyLaunch(game(), { pad: true });
+    expect(read(profile)).toBe('name = "a"\ndrops_when_off = ["@depth:f61db49f", "@depth:e2409473", "a9ec3967b2e970f1"]\n\n[advanced]\n');
+  });
+
   it('faz as setas do teclado andarem sem controle, até a pessoa escolher', () => {
-    const open = (pad: boolean) => { n3ds.applyLaunch(game(), { padLayout: 'standard', pad }); return now('dpad').value; };
+    const open = (pad: boolean) => { n3ds.applyLaunch(game(), { pad }); return now('dpad').value; };
     expect([open(false), open(true), open(false)]).toEqual(['CirclePad', 'Dpad', 'CirclePad']);
     n3ds.writeOptions(game(), { dpad: 'Dpad' });
     expect(open(false)).toBe('Dpad');
-  });
-
-  it('mostra as teclas de cada estilo de controle', () => {
-    const keys = () => n3dsControls('keyboard').slice(0, 4).map(({ value }) => value).join('');
-    expect(keys()).toBe('ZXAS');
-    setPadLayout('nintendo');
-    expect(keys()).toBe('XZSA');
-    setPadLayout('standard');
   });
 
   it('desliga os atalhos de velocidade juntos e volta ao que o jogo escolheu', () => {
@@ -133,6 +139,25 @@ describe('opções de 3DS', () => {
     expect(read('data/settings.toml').match(/= false/g)).toHaveLength(10);
     n3ds.writeOptions(game(), { n3_hacks: 'default' });
     expect(read('data/settings.toml').trim()).toBe('');
+  });
+});
+
+describe('controles de 3DS', () => {
+  const moves = (text: string) => Object.fromEntries(text.split(',').map(pair => pair.split(':').map(Number)));
+  it('usa as teclas do launcher e põe cada botão no lugar do estilo escolhido', () => {
+    const env = (style: string) => controlsEnv(fulldex('3ds', style));
+    // O programa parte do estilo Nintendo: X é o A, Z é o B, e o A do controle é o da direita.
+    expect(moves(env('standard').LAUNCHER_KEYS)).toMatchObject({ 27: 27, 29: 29, 43: 225, 40: 40 });
+    expect(moves(env('standard').LAUNCHER_PADS)).toMatchObject({ 1: 0, 0: 1, 3: 2, 2: 3, 16: 16, 15: 15 });
+    expect(moves(env('nintendo').LAUNCHER_PADS)).toMatchObject({ 1: 1, 0: 0, 3: 3, 2: 2 });
+  });
+
+  it('guarda a troca numa folha própria e a manda para a ponte', () => {
+    const game = fulldex('3ds');
+    mkdirSync(path.join(root, 'data'));
+    writeControls(game, rebindControl(game, readControls(game), { action: 'a', kind: 'key', value: 'KeyZ' }));
+    expect(read('data/launcher-controles.cfg').trim().split('\n').sort()).toEqual(['map_key_a=29', 'map_key_b=27']);
+    expect(moves(controlsEnv(game).LAUNCHER_KEYS)).toMatchObject({ 27: 29, 29: 27 });
   });
 });
 

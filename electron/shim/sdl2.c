@@ -6,12 +6,14 @@
 //   - LAUNCHER_FULLSCREEN=1: no 3DS, aperta F11 assim que o jogo abre (os outros leem do arquivo de configurações);
 //   - LAUNCHER_RESUME=<arquivo> (3DS): volta para esse estado ao abrir;
 //   - LAUNCHER_STATE=<arquivo> (3DS): guarda um estado ao fechar.
+//   - LAUNCHER_KEYS e LAUNCHER_PADS (3DS): "a:b,a:b...". O programa não deixa trocar os controles, então a troca é aqui: a tecla ou o
+//     botão "a" do programa passa a ser o "b" da pessoa. Teclas são códigos do SDL; botões também, mais 15 e 16 para os gatilhos.
 // O programa de 3DS procura OMEGA_NX_SAVESTATE e OMEGA_NX_LOADSTATE ("quadro:arquivo") uma vez por quadro; respondemos na hora.
 #include "common.h"
 
 enum { QUIT = 0x100, WINDOW_EVENT = 0x200, KEYDOWN = 0x300, KEYUP = 0x301, TEXT = 0x303, MOUSE_FIRST = 0x400, MOUSE_LAST = 0x403, PADAXIS = 0x650, PADDOWN = 0x651, PADUP = 0x652 };
 enum { SCAN_H = 11, SCAN_N = 17, SCAN_O = 18, SCAN_RETURN = 40, SCAN_ESCAPE = 41, SCAN_F11 = 68 };
-enum { PAD_BACK = 4, PAD_GUIDE = 5, PAD_START = 6, PAD_LSTICK = 7, PAD_RSTICK = 8, PAD_BUTTONS = 15, AXIS_LT = 4 };
+enum { PAD_BACK = 4, PAD_GUIDE = 5, PAD_START = 6, PAD_LSTICK = 7, PAD_RSTICK = 8, PAD_BUTTONS = 15, AXIS_LT = 4, AXIS_RT = 5 };
 #define HIDDEN 8                 // SDL_WINDOW_HIDDEN
 #define RESUME_FRAME 30          // o jogo já ligou, mas ainda está na tela preta
 #define FRAME_MARGIN 2
@@ -31,6 +33,7 @@ typedef union {
 static int (*real_poll)(Event *);
 static const uint8_t *(*real_keys)(int *);
 static uint8_t (*real_button)(void *, int);
+static int16_t (*real_axis)(void *, int);
 static int (*real_queue)(uint32_t, const void *, uint32_t);
 static uint32_t (*real_open)(const char *, int, const void *, void *, int);
 static int32_t (*key_from_scancode)(int32_t);
@@ -106,8 +109,81 @@ static BOOL WINAPI hooked_process(LPCWSTR program, LPWSTR line, LPSECURITY_ATTRI
     return started;
 }
 
+// ---------- Controles trocados (3DS) ----------
+enum { PAD_LT = 15, PAD_RT = 16, PAD_INPUTS = 17, PRESSED = 32767, HALFWAY = 8000 };
+static short key_source[512], pad_source[PAD_INPUTS]; // para cada tecla ou botão do programa, o da pessoa
+static uint8_t key_moved[512], key_taken[512];         // teclas que entram na troca; as que só a pessoa usa não valem pela posição original
+static int keys_moved, pads_moved;
+
+static void read_moves(const wchar_t *name, short *source, int count, int *moved) {
+    wchar_t text[1024];
+    for (int i = 0; i < count; i++) source[i] = (short)i;
+    DWORD length = GetEnvironmentVariableW(name, text, 1024);
+    if (!length || length >= 1024) return;
+    for (wchar_t *part = text; part; part = wcschr(part, L',')) {
+        int to, from;
+        if (*part == L',') part++;
+        if (swscanf(part, L"%d:%d", &to, &from) != 2 || to < 0 || to >= count || from < 0 || from >= count) continue;
+        source[to] = (short)from;
+        *moved = 1;
+    }
+}
+
+static int pad_pressed(void *pad, int input) {
+    return input < PAD_LT ? real_button(pad, input) : real_axis(pad, input == PAD_LT ? AXIS_LT : AXIS_RT) > HALFWAY;
+}
+
+/** As teclas como o programa as espera. Uma que a pessoa usa para outra ação deixa de valer pela posição original. */
+static void move_keys(uint8_t *keys) {
+    uint8_t real[512];
+    memcpy(real, keys, sizeof real);
+    for (int i = 0; i < 512; i++) if (key_moved[i]) keys[i] = key_taken[i] ? 0 : real[key_source[i]];
+}
+
+/** A tecla do programa que esta aciona; -1 se nenhuma. */
+static int moved_key(int scan) {
+    if (!keys_moved || scan < 0 || scan >= 512 || !key_moved[scan]) return scan;
+    for (int i = 0; i < 512; i++) if (key_moved[i] && !key_taken[i] && key_source[i] == scan) return i;
+    return -1;
+}
+
 // ---------- Teclas apertadas pelo launcher ----------
 static uint8_t forced[512];
+
+/**
+ * Sun e Moon: o programa só mostra os menus deles com a tela de baixo ligada (ZL), e a desliga sozinho ao trocar de cena.
+ * A ponte a liga sempre que ela some, e a nossa peça de telas (usumfix_map) põe os menus por cima do jogo; o ZL da pessoa
+ * mostra ou esconde só o mapa. Na batalha, o ZL do programa é outro (troca as telas de lugar): lá ele fica como é.
+ */
+enum { SCAN_BOTTOM = 30, BOTTOM_FRAME = 60 };
+static int (*screens_map)(int turn);
+static int bottom_down, bottom_held;
+
+static int own_screens(void) { return screens_map && screens_map(0); }
+
+/** O jogo está numa batalha? O programa escreve a cena em data/log.txt a cada troca; lê só o que chegou desde a última vez. */
+static int in_battle(void) {
+    static const char mark[] = "] scene: ";
+    static long seen;
+    static int battle;
+    static LONG64 next;
+    char text[4097], *at;
+    if (frame < next) return battle;
+    next = frame + 10;
+    FILE *log = _wfopen(L"data\\log.txt", L"rb");
+    if (!log) return battle;
+    size_t length;
+    while (!fseek(log, seen, SEEK_SET) && (length = fread(text, 1, sizeof text - 1, log)) > 0) {
+        text[length] = 0;
+        char *end = strrchr(text, '\n'); // uma linha pela metade fica para a próxima leitura
+        if (!end) { if (length < sizeof text - 1) break; end = text + length - 1; }
+        end[0] = 0;
+        for (at = text; (at = strstr(at, mark)); ) { at += sizeof mark - 1; battle = !strncmp(at, "Battle", 6); }
+        seen += (long)(end - text) + 1;
+    }
+    fclose(log);
+    return battle;
+}
 
 static void key_event(Event *event, int scan, int down) {
     memset(event, 0, sizeof *event);
@@ -121,7 +197,18 @@ static int next_step(Event *event) {
     Step step;
     if (!take_step(&step)) return 0;
     forced[step.scan] = (uint8_t)step.down;
-    key_event(event, step.scan, step.down);
+    int scan = moved_key(step.scan);
+    key_event(event, scan < 0 ? step.scan : scan, step.down);
+    return 1;
+}
+
+/** Liga a tela de baixo: aperta e solta o ZL do programa, com alguns quadros entre um e outro. */
+static int bottom_event(Event *event) {
+    static LONG64 next = BOTTOM_FRAME;
+    if (frame < next || (!bottom_down && (!screens_map || screens_map(0) != 1 || in_battle()))) return 0;
+    bottom_down = !bottom_down;
+    next = frame + (bottom_down ? 4 : BOTTOM_FRAME);
+    key_event(event, SCAN_BOTTOM, bottom_down);
     return 1;
 }
 
@@ -304,6 +391,8 @@ __declspec(dllexport) const uint8_t *SDL_GetKeyboardState(int *count) {
     else memcpy(keys, real, total < 512 ? total : 512);
     if (linked()) for (int i = 0; i < 512; i++) if (menu_key(i)) keys[i] = 0;
     for (int i = 0; i < 512; i++) keys[i] |= forced[i];
+    if (keys_moved) move_keys(keys);
+    if (own_screens() && (bottom_down || !in_battle())) keys[SCAN_BOTTOM] = (uint8_t)bottom_down;
     return keys;
 }
 
@@ -326,7 +415,20 @@ static int dead_button(int button) { return stick_click(button) && !(sticks & (b
 __declspec(dllexport) uint8_t SDL_GameControllerGetButton(void *pad, int button) {
     for (int i = 0; i < MAX_PADS && pads[i] != pad; i++) if (!pads[i]) { pads[i] = pad; break; }
     if (linked() && (step_count || menu_button(button) || dead_button(button) || is_start(button))) return 0;
-    return real_button(pad, button);
+    return pads_moved && button >= 0 && button < PAD_LT ? (uint8_t)pad_pressed(pad, pad_source[button]) : real_button(pad, button);
+}
+
+__declspec(dllexport) int16_t SDL_GameControllerGetAxis(void *pad, int axis) {
+    int trigger = axis == AXIS_LT ? PAD_LT : axis == AXIS_RT ? PAD_RT : -1;
+    if (trigger == PAD_LT && own_screens()) {
+        static int battle;
+        int held = pad_pressed(pad, pads_moved ? pad_source[PAD_LT] : PAD_LT);
+        if (held && !bottom_held && !(battle = in_battle())) screens_map(1);
+        bottom_held = held;
+        return held && battle ? PRESSED : 0;
+    }
+    if (!pads_moved || trigger < 0 || pad_source[trigger] == trigger) return real_axis(pad, axis);
+    return pad_pressed(pad, pad_source[trigger]) ? PRESSED : 0;
 }
 
 __declspec(dllexport) void *SDL_CreateWindow(const char *title, int x, int y, int width, int height, uint32_t flags) {
@@ -364,7 +466,7 @@ __declspec(dllexport) int SDL_PollEvent(Event *event) {
         fullscreen--;
         return 1;
     }
-    if (next_step(event)) return 1;
+    if (next_step(event) || bottom_event(event)) return 1;
     // Fechando: o estado do Quick Resume é pedido antes, e só depois de gravado o jogo recebe o aviso.
     if (quitting == 1) { quitting = 2; if (state_file[0] && frame > RESUME_FRAME * 2) ask_state(state_file); }
     if (quitting == 2 && !wanted) {
@@ -395,6 +497,15 @@ __declspec(dllexport) int SDL_PollEvent(Event *event) {
                 forced[start_key] = (uint8_t)down;
                 key_event(event, start_key, down);
             } else if (stick_click(event->pad.button)) continue;
+        }
+        if (keys_moved && (event->type == KEYDOWN || event->type == KEYUP)) {
+            int scan = moved_key(event->key.scancode);
+            if (scan < 0) continue;
+            if (scan != event->key.scancode) { event->key.scancode = scan; event->key.sym = key_from_scancode(scan); }
+        }
+        if ((event->type == KEYDOWN || event->type == KEYUP) && event->key.scancode == SCAN_BOTTOM && own_screens() && !in_battle()) {
+            if (event->type == KEYDOWN && !event->key.repeat) screens_map(1);
+            continue;
         }
         return 1;
     }
@@ -429,6 +540,7 @@ BOOL WINAPI DllMain(HINSTANCE self, DWORD reason, LPVOID reserved) {
     REAL(real_poll, "SDL_PollEvent");
     REAL(real_keys, "SDL_GetKeyboardState");
     REAL(real_button, "SDL_GameControllerGetButton");
+    REAL(real_axis, "SDL_GameControllerGetAxis");
     REAL(real_queue, "SDL_QueueAudio");
     REAL(real_open, "SDL_OpenAudioDevice");
     REAL(key_from_scancode, "SDL_GetKeyFromScancode");
@@ -436,6 +548,7 @@ BOOL WINAPI DllMain(HINSTANCE self, DWORD reason, LPVOID reserved) {
     REAL(real_present, "SDL_RenderPresent");
     REAL(real_show, "SDL_ShowWindow");
     REAL(release_keys, "SDL_ResetKeyboard");
+    REAL(screens_map, "usumfix_map"); // só a nossa versão da peça de telas tem
     real_getenv = GetEnvironmentVariableW;
     wchar_t text[1024];
     if (GetEnvironmentVariableW(L"LAUNCHER_ENGINE", text, 8)) {
@@ -446,6 +559,15 @@ BOOL WINAPI DllMain(HINSTANCE self, DWORD reason, LPVOID reserved) {
     if (GetEnvironmentVariableW(L"LAUNCHER_START_KEY", text, 8)) start_key = _wtoi(text) & 511;
     if (GetEnvironmentVariableW(L"LAUNCHER_STICKS", text, 8)) sticks = _wtoi(text);
     if (GetEnvironmentVariableW(L"LAUNCHER_ZOOM", text, 8)) zoom = _wtoi(text);
+    if (engine == N3DS) {
+        read_moves(L"LAUNCHER_KEYS", key_source, 512, &keys_moved);
+        read_moves(L"LAUNCHER_PADS", pad_source, PAD_INPUTS, &pads_moved);
+        for (int i = 0; i < 512; i++) if (key_source[i] != i) {
+            int from = key_source[i];
+            key_moved[i] = key_moved[from] = 1;
+            if (key_source[from] == from) key_taken[from] = 1;
+        }
+    }
     if (engine == N3DS && asked_fullscreen()) fullscreen = 2;
     if (GetEnvironmentVariableW(L"LAUNCHER_VOLUME", text, 8)) volume = _wtoi(text);
     if (GetEnvironmentVariableW(L"LAUNCHER_RESUME", load_file, 1000) >= 1000) load_file[0] = 0;
@@ -458,5 +580,5 @@ BOOL WINAPI DllMain(HINSTANCE self, DWORD reason, LPVOID reserved) {
         hook_import("GetEnvironmentVariableW", hooked_getenv);
         hook_import("CreateProcessW", hooked_process);
     }
-    return real_poll && real_keys && real_button && real_queue && real_open && key_from_scancode && release_keys && real_window && real_present && real_show;
+    return real_poll && real_keys && real_button && real_axis && real_queue && real_open && key_from_scancode && release_keys && real_window && real_present && real_show;
 }

@@ -8,6 +8,7 @@ Cada item fica num destes grupos: **Adicionado** (coisa nova), **Alterado** (fun
 
 ### Adicionado
 
+- **Pokémon Sun e Pokémon Moon dentro do launcher**, com tela larga, menu de pausa, estados salvos, mochila, caixas e o save na pasta `saves`. Na primeira vez, o launcher prepara o jogo, de 10 a 20 minutos. O menu do X, a tela de salvar, a equipe, a mochila e os botões da batalha aparecem sobre o jogo, e ZL mostra ou esconde o mapa do Rotom.
 - Página do projeto, em `pagina/`, com a logo, as telas e como instalar.
 - **Game Boy em tela larga:** Red, Blue, Yellow, Gold, Silver e Crystal mostram mais do mapa dos dois lados, com o mesmo save, os mesmos estados salvos e o mesmo menu de pausa. Já vem ligada; desliga-se em Menu → Tela e controle, e o jogo continua do mesmo ponto. Por enquanto só no computador do autor: usa a nossa versão adaptada do FullDex (`forks/README.md`).
 - **Mais opções nos jogos de Game Boy em tela larga**, cada uma ligada ou desligada no menu de pausa, sem perder o ponto do jogo: Red, Blue e Yellow
@@ -21,7 +22,8 @@ Cada item fica num destes grupos: **Adicionado** (coisa nova), **Alterado** (fun
 - DS: opção de deixar o Pokétch ou o C-Gear pequeno num canto enquanto você anda (menos em HeartGold e SoulSilver). Como os lados dos menus, usa a nossa versão do FullDex.
 - DS: opções de **câmera afastada** (dois níveis) e de **adiantar o relógio do jogo**, por horas, dias ou meses.
 - 3DS: opção **Menus e letras nítidos**. O launcher refaz, com mais detalhe, as imagens que o jogo já mostrou; cada tela nova fica nítida na próxima vez que você abrir o jogo. Vem desligada.
-- 3DS: a página de controles agora mostra os botões que escondem, tocam e trocam a tela de baixo.
+- 3DS: os botões e as teclas agora podem ser trocados um a um na página de controles, como nos outros consoles.
+- Ultra Sun e Ultra Moon: **a tela de salvar aparece por cima do jogo**, num canto, como o Rotom. Antes o jogo encolhia para dar lugar a ela. Dá para voltar ao de antes no menu de pausa. Usa a nossa versão do FullDex.
 - Ultra Sun e Ultra Moon: dá para desligar a batalha e o menu do X feitos para uma tela só.
 
 ### Alterado
@@ -30,13 +32,24 @@ Cada item fica num destes grupos: **Adicionado** (coisa nova), **Alterado** (fun
 - DS: "Afastar a câmera com o analógico direito" deu lugar à opção Câmera. Com o controle, ela não afastava nada.
 - DS: "Aproximar a câmera nas batalhas" só aparece em Black, White, Black 2 e White 2, os únicos em que funciona; os Pokémon das duas versões agora também podem ser ligados neles.
 - 3DS: mais tamanhos para os botões na batalha, de 50% a 200%.
+- Ultra Moon: o menu do X mostra só os botões, sobre o jogo, como já era em Ultra Sun; o nome "Pokémon Refresh" não aparece mais cortado.
+- 3DS: **Menus e letras nítidos** começa pelas letras e usa vários núcleos do processador, em vez de um só.
 
 ### Corrigido
 
 - Ultra Sun e Ultra Moon: sem controle ligado, as setas do teclado fazem o personagem andar. Antes chamavam a Poké Montaria.
-- 3DS: a página de controles mostrava as teclas A e B, X e Y trocadas.
+- 3DS: **os controles seguem o padrão do launcher**: as mesmas teclas dos outros consoles e o estilo de controle escolhido nas Configurações.
+- Jogos de Alola: **sem contorno também nas batalhas**. A opção só tirava as linhas no mundo.
+- 3DS: trocar entre janela e tela cheia com o menu aberto às vezes deixava a imagem do jogo encolhida num canto.
+- 3DS: a primeira preparação de um jogo podia ocupar toda a memória do computador; agora ela se ajusta à que está livre.
+- 3DS: com "Menus e letras nítidos", os textos continuavam borrados porque as letras eram as últimas da fila, que recomeçava a cada partida.
+- Ultra Sun e Ultra Moon: na batalha, com a mochila selecionada, o botão Pokémon aparecia cortado e espelhado.
 - 3DS: **"Melhorar as texturas" saiu do menu.** O modo Suave enchia a memória da placa de vídeo em segundos e derrubava o jogo para menos de 20 quadros
   por segundo; o modo por IA não fazia nada, porque falta um arquivo que o programa não traz. Quem tinha escolhido um dos dois volta para o desligado. Para mais nitidez, use **Menus e letras nítidos**.
+
+### Removido
+
+- O Azahar, que só abria Sun e Moon. A pasta `engines/azahar`, se existir, pode ser apagada depois de guardar os saves que houver nela.
 
 ## 0.11.0 (28/12/2026)
 

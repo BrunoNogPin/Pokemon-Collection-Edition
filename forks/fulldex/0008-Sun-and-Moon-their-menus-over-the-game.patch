@@ -1,0 +1,251 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Launcher <launcher@localhost>
+Date: Tue, 29 Dec 2026 22:05:33 -0300
+Subject: [PATCH] Sun and Moon: their menus over the game
+
+Their X menu, save screen, party, bag and battle buttons are shown over the
+game the way Ultra Sun and Moon's are, and Rotom's map on request
+(usumfix_map, for the launcher).
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ tools/pc/usum-addon/usumfix.c   | 109 ++++++++++++++++++++++++++++----
+ tools/pc/usum-addon/usumfix.def |   1 +
+ 2 files changed, 96 insertions(+), 14 deletions(-)
+
+diff --git a/tools/pc/usum-addon/usumfix.c b/tools/pc/usum-addon/usumfix.c
+index a0253493..592d2348 100644
+--- a/tools/pc/usum-addon/usumfix.c
++++ b/tools/pc/usum-addon/usumfix.c
+@@ -98,7 +98,7 @@ static void lg(const char *fmt, ...)
+     }
+     LeaveCriticalSection(&log_cs);
+ }
+-static int game_on;         /* this folder holds a game we work in: 1 Ultra Sun or Ultra Moon, 2 X or Y */
++static int game_on;         /* this folder holds a game we work in: 1 Ultra Sun or Ultra Moon, 2 X or Y, 3 Sun or Moon */
+ static int game_xy;         /* X or Y (and X Legacy, Y Legacy): only the X menu */
+ static int fix_off;         /* usumfix_off.txt: leave the program's own battle screen be */
+ static int save_off;        /* usumfix_save_off.txt: leave its save screen be, the two screens side by side */
+@@ -195,6 +195,15 @@ static unsigned beside_since;             /* the frame that began */
+ static float top_asp = 428.0f / 240;      /* the top screen's shape, as last drawn */
+ static float full_rect[4];                /* where the top screen was when last big, and in which window */
+ static float full_win[2];
++static int beside_left;                   /* the bottom screen is the left one of the two */
++/* Sun and Moon: the program knows few of their menus, and while walking shows the bottom screen only when asked to
++   (ZL), side by side. The launcher asks once, at the start; from then on we show it over the game when a menu is on
++   it, and Rotom's map only when the player wants it (usumfix_map, which the launcher calls for the player's ZL). */
++static int game_sm, map_on;
++/* In their battles, and wherever the program puts the whole bottom screen in the lower right corner, we show it there
++   ourselves, and only while there is something to press on it. bottom_at: the last frame the program drew it in. */
++static int corner_on;
++static unsigned bottom_at;
+ static int near_px(float a, float b) { return fabsf(a - b) < 3.5f; }
+ /* the program's side by side: both as high as fits, the top screen at the left, the whole in the window's middle */
+ static void beside_place(float *t, float *b)
+@@ -202,13 +211,19 @@ static void beside_place(float *t, float *b)
+     float all = top_asp + 4.0f / 3, h = win_w / all < win_h ? win_w / all : win_h, x = (win_w - h * all) / 2, y = (win_h - h) / 2;
+     t[0] = x; t[1] = y; t[2] = h * top_asp; t[3] = h;
+     b[0] = x + t[2]; b[1] = y; b[2] = h * 4 / 3; b[3] = h;
++    if (beside_left) { b[0] = x; t[0] = x + b[2]; }
+ }
+ static int beside_is(float x, float y, float w, float h, int bottom)
+ {
+-    float r[2][4];
+-    beside_place(r[0], r[1]);
+-    const float *k = r[bottom];
+-    return near_px(x, k[0]) && near_px(y, k[1]) && near_px(w, k[2]) && near_px(h, k[3]);
++    if (!merged || fix_off || (save_off && !game_sm)) return 0;
++    for (int i = 0; i < 2; i++) {
++        float r[2][4];
++        beside_place(r[0], r[1]);
++        const float *k = r[bottom];
++        if (near_px(x, k[0]) && near_px(y, k[1]) && near_px(w, k[2]) && near_px(h, k[3])) return 1;
++        beside_left = !beside_left;
++    }
++    return 0;
+ }
+ /* where the top screen goes instead: where it last was, else as big as fits */
+ static void beside_full(float *r)
+@@ -2153,16 +2168,22 @@ static int xy_layout(void)
+ static void read_battle_size(void);
+ static float ui_scale;
+ /* side by side taken over: the bottom screen in a rounded box that slides in from the right, presses in it going on */
+-static void beside_draw(void)
++static void beside_draw(int corner)
+ {
+     if (!beside_since) beside_since = frame ? frame : 1;
+     int age = (int)(frame - beside_since) - 4;       /* (the first copies still show what was there before) */
+-    if (age < 0 || art_slot < 0) return;
++    if ((age < 0 && !corner) || art_slot < 0) return;
+     float r[4], k = age >= 10 ? 1 : 1 - (1 - age / 10.0f) * (1 - age / 10.0f), u = win_h / 720;
+     beside_full(r);
+     Pan p = { 0, r[1] + 20 * u, 0, r[3] * 0.56f, 12 * u, 1 };
+     p.w = p.h * 4 / 3;
+     p.x = r[0] + r[2] - 20 * u - p.w + (1 - k) * (p.w + 40 * u);
++    if (corner) {
++        float s = 0.55f * ui_scale;
++        p.h = r[3] * (s < 0.3f ? 0.3f : s > 0.8f ? 0.8f : s); p.w = p.h * 4 / 3;
++        if (p.h < box[3]) { p.h = box[3]; p.w = box[2]; }      /* (the bag: the program gives it more) */
++        p.x = r[0] + r[2] - 14 * u - p.w; p.y = r[1] + r[3] - 14 * u - p.h;
++    }
+     static const float ALL[4] = { 0, 0, 320, 240 };
+     pan_shadow(&p, u);
+     pan_frame(&p, PF_LIGHT, u);
+@@ -2178,19 +2199,48 @@ static void beside_draw(void)
+         memcpy(quads[i].uvm, art_uvm, sizeof art_uvm);
+     }
+ }
++/* Rotom's face with the map in it, or him talking: his red down both sides, darker in a fade; or nothing at all.
++   A menu opens over him darkened: its buttons are then much lighter than his red, which they never are in a fade. */
++static int rotom_map(void)
++{
++    static const int AT[6][2] = { { 5, 40 }, { 5, 120 }, { 5, 200 }, { 314, 40 }, { 314, 120 }, { 314, 200 } };
++    int red = 0, lit = 0, side = 0, over = 0;
++    if (!rb_ok) return 1;
++    for (int i = 0; i < 6; i++) { const unsigned char *c = rb[AT[i][1]][AT[i][0]]; red += c[0] >= 6 && c[1] * 2 < c[0] && c[2] * 2 < c[0]; if (c[0] > side) side = c[0]; }
++    for (int y = 6; y < 240; y += 12) for (int x = 6; x < 320; x += 12) {
++        const unsigned char *c = rb[y][x];
++        lit += c[0] + c[1] + c[2] > 60;
++        over += c[0] > side * 1.5f + 20 || c[1] > side * 1.5f + 20 || c[2] > side * 1.5f + 20;
++    }
++    return (red >= 5 && over < 25) || lit < 25;
++}
++/* something to read or press on the bottom screen, by the hard edges of letters and buttons (90 and more, of 8,400
++   looked at): between turns it is two plain waves, and behind the title a picture (6 at most) */
++static int busy(void)
++{
++    int n = 0;
++    for (int y = 2; y < 240; y += 3) for (int x = 2; x < 316; x += 3) {
++        const unsigned char *a = rb[y][x], *b = rb[y][x + 3];
++        n += abs(a[0] - b[0]) + abs(a[1] - b[1]) + abs(a[2] - b[2]) > 450;
++    }
++    return n >= 30;
++}
+ /* the frame's decision: from the last read-back, which menu, and our quads for it */
+ static Scene scene;
+ static unsigned last_known_frame;   /* the last read-back that showed a battle screen we know */
+ static void layout_frame(void)
+ {
++    if (seen_bottom) bottom_at = frame;
+     info_box_new[2] = info_box_new[3] = 0;
+     q_reset();
+     nhit_new = 0;
+     npieces = 0;
+     ui_on = 0; ui_box = 0; xm_hold = 0; lay_off[0] = lay_off[1] = 0;
+     if (frame < 3 || frame % 60 == 0) read_battle_size();
+-    if (beside_on) { ui_on = 1; beside_draw(); publish(1); return; }
++    if (beside_on && !(game_sm && !map_on && rotom_map())) { ui_on = 1; beside_draw(0); publish(1); return; }
++    if (corner_on && !rotom_map() && busy()) { ui_on = 1; beside_draw(1); publish(1); return; }
+     beside_since = 0;
++    if (game_sm) { publish(0); return; }
+     /* the X menu, in pieces: drawn anew, presses going to the program as they are */
+     /* X and Y: their X menu only */
+     if (game_xy) {
+@@ -2761,7 +2811,7 @@ static void W_glClear(GLbitfield m)
+         /* the window cleared whole: its size */
+         if (!scissor_on && vp[0] == 0 && vp[1] == 0 && vp[2] > 0 && vp[3] > 0) { win_w = (float)vp[2]; win_h = (float)vp[3]; }
+         /* the little square the program marks a touch with, on the box */
+-        if (scissor_on && sc[2] <= 16 && sc[3] <= 16 && ui_on) return;
++        if (scissor_on && sc[2] <= 16 && sc[3] <= 16 && (ui_on || beside_on || corner_on)) return;
+     }
+     r_glClear(m);
+ }
+@@ -2785,7 +2835,8 @@ static void W_glDrawArrays(GLenum mode, GLint f, GLsizei c)
+                 part = part_n;
+             }
+             saw_bottom((float)vp[0], win_h - (vp[1] + vp[3]), (float)vp[2], (float)vp[3], cut, part);
+-            if (box_on && beside_is(box[0], box[1], box[2], box[3], 1) && merged && !fix_off && !save_off) { beside_on = 1; return; }
++            if (box_on && beside_is(box[0], box[1], box[2], box[3], 1)) { beside_on = 1; return; }
++            if (game_sm && merged && box_on && box[0] + box[2] / 2 > 0.55f * win_w && box[1] + box[3] / 2 > 0.55f * win_h && box[2] < 0.5f * win_w) { corner_on = 1; return; }
+             if (box_on && ui_box) return;             /* held back: our menu is drawn instead */
+             if (xm_hold && part && menu_piece_of(part) >= 0) return;
+         } else if (scr->kind && scr->f[1] >= 120 && scr->f[0] * 240.0f >= scr->f[1] * 398.0f && scr->f[0] <= scr->f[1] * 4.0f) {
+@@ -2793,7 +2844,7 @@ static void W_glDrawArrays(GLenum mode, GLint f, GLsizei c)
+             float x = (float)vp[0], y = win_h - (vp[1] + vp[3]), w = (float)vp[2], h = (float)vp[3];
+             top_asp = scr->f[0] / scr->f[1];
+             GLint area = comp[ci].u[U_AREA].loc;
+-            if (merged && !fix_off && !save_off && area >= 0 && beside_is(x, y, w, h, 0)) {
++            if (area >= 0 && beside_is(x, y, w, h, 0)) {
+                 float r[4];
+                 beside_on = 1;
+                 beside_full(r);
+@@ -2943,7 +2994,7 @@ static void gl_swapping(void)
+         if (gl_drawlog_on) { gl_drawlog_on = 0; lg("(gl draw log ends)"); }
+         if (debug_on && file_here("usumfix_drawlog.txt")) { remove(path_here("usumfix_drawlog.txt")); gl_drawlog_on = 1; lg("gl draw log, frame %u:", frame + 1); }
+         frame++;
+-        box_on = 0; seen_bottom = 0; box_n = 0; top_seen = 0; beside_on = 0;
++        box_on = 0; seen_bottom = 0; box_n = 0; top_seen = 0; beside_on = corner_on = 0;
+     }
+ }
+ #ifdef _WIN32
+@@ -3997,7 +4048,8 @@ static int is_xy_id(unsigned long long id)
+ {
+     return id == 0x0004000000055D00ULL || id == 0x0004000000055E00ULL || id == 0x000400000E4C3100ULL || id == 0x000400000E4C3200ULL;
+ }
+-static int game_of(unsigned long long id) { return is_usum_id(id) ? 1 : is_xy_id(id) ? 2 : 0; }
++static int is_sm_id(unsigned long long id) { return id == 0x0004000000164800ULL || id == 0x0004000000175E00ULL; }
++static int game_of(unsigned long long id) { return is_usum_id(id) ? 1 : is_xy_id(id) ? 2 : is_sm_id(id) ? 3 : 0; }
+ static int detect_game(void)
+ {
+     char d[MAX_PATH]; strcpy(d, here);
+@@ -4103,12 +4155,40 @@ static void start(void)
+     if (game_on == 1) game_on = 0;
+ #endif
+     game_xy = game_on == 2;
++    game_sm = game_on == 3;
+     for (int i = 0; i < NCOMP; i++) for (int k = 0; k < U_N; k++) comp[i].u[k].loc = -1;
+     atlas_make();
+     if (game_on == 1 && !file_here("usumfix_off.txt")) want_whole_screen();
+ }
+-static const char *game_name(void) { return game_on == 1 ? "Ultra Sun / Ultra Moon" : game_on == 2 ? "X / Y (the X menu only)" : "another game (left alone)"; }
++static const char *game_name(void) { return game_on == 1 ? "Ultra Sun / Ultra Moon" : game_on == 2 ? "X / Y (the X menu only)" : game_on == 3 ? "Sun / Moon (their menus over the game)" : "another game (left alone)"; }
+ #ifdef _WIN32
++/* for the launcher: 1 turns Rotom's map on or off, 0 only asks. Whether this game's bottom screen is
++   ours to show: 0 no, 1 yes and the program is hiding it, 2 yes and it is there */
++__declspec(dllexport) int usumfix_map(int turn)
++{
++    int ours = game_sm && merged && !fix_off;
++    if (turn && ours) map_on = !map_on;
++    return !ours ? 0 : frame - bottom_at < 20 ? 2 : 1;
++}
++/* The launcher turns the bottom screen on after every change of scene: the program's words about it ("Bottom screen: shown")
++   are left blank, in this process only */
++static void quiet_toggle(BYTE *base)
++{
++    static const char *const SAID[] = { "Bottom screen: shown", "Bottom screen: hidden" };
++    IMAGE_NT_HEADERS *nt = (IMAGE_NT_HEADERS *)(base + ((IMAGE_DOS_HEADER *)base)->e_lfanew);
++    IMAGE_SECTION_HEADER *s = IMAGE_FIRST_SECTION(nt);
++    for (int i = 0; i < nt->FileHeader.NumberOfSections; i++) {
++        if (memcmp(s[i].Name, ".rdata", 6)) continue;
++        BYTE *at = base + s[i].VirtualAddress, *end = at + s[i].Misc.VirtualSize - 32;
++        for (; at < end && (at = memchr(at, 'B', end - at)); at++) for (int k = 0; k < 2; k++) {
++            size_t n = strlen(SAID[k]);
++            DWORD old;
++            if (memcmp(at, SAID[k], n) || !VirtualProtect(at, n, PAGE_READWRITE, &old)) continue;
++            memset(at, ' ', n);
++            VirtualProtect(at, n, old, &old);
++        }
++    }
++}
+ BOOL WINAPI DllMain(HINSTANCE h, DWORD reason, LPVOID r)
+ {
+     (void)h; (void)r;
+@@ -4117,6 +4197,7 @@ BOOL WINAPI DllMain(HINSTANCE h, DWORD reason, LPVOID r)
+         char *s = strrchr(here, '\\'); if (s) s[1] = 0; else here[0] = 0;
+         start();
+         HMODULE exe = GetModuleHandleA(NULL);
++        if (game_sm) quiet_toggle((BYTE *)exe);
+         patch_iat(exe, "OPENGL32.dll", "wglGetProcAddress", (void *)my_wglGetProcAddress, (void **)&real_wglGPA);
+         patch_iat(exe, "GDI32.dll", "SwapBuffers", (void *)my_SwapBuffers, (void **)&real_Swap);
+         patch_iat(exe, "kernel32.dll", "GetProcAddress", (void *)my_GetProcAddress, (void **)&real_GPA);
+diff --git a/tools/pc/usum-addon/usumfix.def b/tools/pc/usum-addon/usumfix.def
+index 75091a9f..f246e8d4 100644
+--- a/tools/pc/usum-addon/usumfix.def
++++ b/tools/pc/usum-addon/usumfix.def
+@@ -1,5 +1,6 @@
+ LIBRARY SDL2.dll
+ EXPORTS
++    usumfix_map
+     SDL_AddEventWatch = SDL2_real.SDL_AddEventWatch
+     SDL_AddHintCallback = SDL2_real.SDL_AddHintCallback
+     SDL_AddTimer = SDL2_real.SDL_AddTimer

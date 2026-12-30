@@ -52,7 +52,7 @@
 | Ruby, Sapphire, Emerald, FireRed, LeafGreen | FullDex v1.9.3 (`--rom`, widescreen) | Sim |
 | Diamond, Pearl, Platinum, HG, SS, Black, White, B2, W2 | FullDex (tela widescreen) | Sim |
 | X, Y, Omega Ruby, Alpha Sapphire, Ultra Sun, Ultra Moon | FullDex (parte de 3DS) | Sim, copiado na abertura e no fechamento |
-| Sun, Moon | Azahar 2127.1.1 (o FullDex não os suporta) | Não: o Azahar usa a pasta dele |
+| Sun, Moon | FullDex: o launcher monta o jogo com a ferramenta que vem com ele (`buildSteps` em `electron/n3ds.cjs`) | Sim, copiado também a cada gravação |
 | Scarlet, Violet | PokeV-Recomp v0.26.0 | Sim, copiado na abertura e no fechamento |
 | Legends: Z-A | ZA Recomp v0.1.33 | Sim, copiado na abertura e no fechamento |
 | Let's Go, Pikachu!/Eevee! | AnotherLetsGoRecomp v0.8.0 | Sim, copiado na abertura e no fechamento |
@@ -68,7 +68,7 @@
 ### Uma janela só
 
 O launcher fica na tela de carregamento até o jogo ter imagem, some, e volta antes de o jogo fechar. A janela do jogo nasce escondida e usa o nome, o
-ícone e o lugar do launcher na barra de tarefas. Azahar e emuladores escolhidos à mão não têm ponte: neles o launcher se minimiza após 3 segundos.
+ícone e o lugar do launcher na barra de tarefas. Emuladores escolhidos à mão não têm ponte: neles o launcher se minimiza após 3 segundos.
 Com um jogo aberto, o launcher não reage a teclado, controle nem mouse.
 
 **Tela cheia** é uma só: a do launcher e a dos jogos andam juntas, e F11 alterna nos dois. Com o menu de pausa aberto, Alt+Tab esconde o menu junto com o jogo.
@@ -110,10 +110,15 @@ Com um jogo aberto, o launcher não reage a teclado, controle nem mouse.
 
 - `n3ds.cjs` cria `engines/fulldex/pokemon-ds-wide/3ds/<título>/` e monta o código **uma vez** (10 a 15 minutos, cerca de 1,2 GB).
 - **Menus e letras nítidos** (`sharp-textures.cjs`): o programa grava as imagens do jogo em `data/launcher-hd/originais` e lê as nossas de `data/launcher-hd/pacote`.
-  Elas são refeitas depois que o jogo fecha, das menores para as maiores, num processador só, até 1 GB por jogo. Letras e imagens grandes: ampliar e apertar as bordas.
+  Elas são refeitas depois que o jogo fecha, as folhas de letras primeiro e depois das menores para as maiores, em até 4 núcleos (nunca mais que a metade), até 1 GB por jogo. Letras e imagens grandes: ampliar e apertar as bordas.
   Desenhos: seguir os contornos, alisar e devolver as cores originais; onde um detalhe se perde (olhos, "Lv."), vale o caminho das letras. Acima de 512 de lado, só o dobro: com 4 vezes, o Ultra Moon caía a 50% da velocidade ao abrir
   a equipe; assim fica em 100% (medido em 1920x1080). Não liga se a pessoa já tem um pacote em `data/hd-textures`.
-- **Teclas do 3DS:** com o controle no estilo padrão, Z = A, X = B, A = X e S = Y; no estilo Nintendo, o contrário. Em Ultra Sun e Ultra Moon o Direcional chama a
+- **Controles do 3DS:** o launcher deixa o programa sempre no estilo Nintendo, e a ponte troca teclas e botões antes de ele os ver (`LAUNCHER_KEYS` e `LAUNCHER_PADS`,
+  montados por `engine-controls.cjs` com o que a pessoa escolheu, em `data/launcher-controles.cfg`). O padrão é o dos outros consoles: X = A, Z = B, S = X e A = Y.
+- **Contorno na batalha (Ultra):** o programa só conhecia os desenhos de contorno do mundo. `dropBattleOutline` acrescenta o da batalha (`a9ec3967b2e970f1`) em `titles/<título>/profile.toml`.
+- **Telas de Ultra Sun e Ultra Moon:** batalha, menu do X, mochila e tela de salvar são arrumados pelo `usumfix`, uma DLL de código aberto do FullDex. A nossa versão dela
+  (`SDL2_fulldex_launcher.dll`, feita por `scripts/fork.mjs`) entra na pasta do jogo a cada abertura (`installScreens`); sem ela, fica a original.
+- Em Ultra Sun e Ultra Moon o Direcional chama a
   Poké Montaria; sem controle, o launcher o faz andar (`applyLaunch`), a não ser que a pessoa tenha escolhido.
 - As ROMs de Ultra Sun e Ultra Moon não são criptografadas: só a marca do cabeçalho está trocada, e o launcher corrige esse byte ao abrir.
 - `launcher.state` (Quick Resume) e `launcher-manual.state` (Salvar estado) têm cerca de 150 MB cada, separados dos espaços da pessoa.
@@ -186,7 +191,7 @@ Programas de código aberto (MIT) que montam o jogo no PC a partir da cópia da 
 
 ## Menu de pausa único
 
-O mesmo menu (`src/player/PauseMenu.tsx`) em todos os jogos, menos Sun e Moon (Azahar). Abre com Start ou Esc. O jogo parado aparece no meio; à esquerda fica
+O mesmo menu (`src/player/PauseMenu.tsx`) em todos os jogos. Abre com Start ou Esc. O jogo parado aparece no meio; à esquerda fica
 a equipe, e LB/RB (Q/E) alternam com os Pokémon da área. ← entra nos cartões e A abre a ficha (Resumo e Batalha).
 
 - **Ponte (`electron/shim/`):** uma DLL nossa no lugar da SDL de cada motor (`SDL2.dll` no FullDex, `SDL3.dll` nos de Switch), que repassa tudo à original,
@@ -295,7 +300,7 @@ Segundo os autores dos programas, Shield nunca foi testado, ninguém terminou Sw
 4. **Cópias próprias (fork) dos programas que abrem os jogos.** Consulta ao GitHub em 27/12/2026:
    - Os de Switch (ZA, Scarlet/Violet, Let's Go, Sword/Shield) têm código aberto, licença MIT, e nasceram do mesmo projeto: o LAS Recomp, de peiikai. Uma melhoria na base pode servir a vários.
    - Exceção: o repositório do PL:A Recomp (Legends: Arceus) só tem o leia-me e o programa pronto. Sem achar o código, não dá para trabalhar nele.
-   - FullDex e Azahar são GPL-3.0: dá para mudar, mas quem distribuir a versão mudada tem de oferecer o código dela.
+   - O FullDex é GPL-3.0: dá para mudar, mas quem distribuir a versão mudada tem de oferecer o código dela.
    - uDPRE é MIT e quase todo em Python.
    - Custo: os projetos mudam toda semana, e cada cópia precisa receber as novidades dos autores. Recomendação: só copiar quando a ponte (`electron/shim/`) não resolver, começando por um, e oferecer a melhoria ao autor original.
    - No GitHub, o fork de um repositório público é público. Para trabalhar em particular, o caminho é uma cópia num repositório privado nosso.
@@ -326,6 +331,7 @@ Feito em DS e 3DS (o diagnóstico está em `docs/ds-3ds.md`):
 | DS | Câmera afastada e relógio do jogo | Launcher |
 | 3DS | Menus e letras nítidos | Launcher |
 | Ultra Sun e Ultra Moon | Desligar a batalha e o menu do X feitos para uma tela | Launcher |
+| Ultra Sun e Ultra Moon | Tela de salvar por cima do jogo; menu do X sem caixas também em Ultra Moon | Nosso FullDex |
 
 Exceção à regra da opção, decidida pelo autor em 29/12/2026: os lados dos menus de DS fazem parte da **tela larga** (`wide`) e não têm opção própria. Só ficam pretos no tamanho original: tela larga desligada ou formato 4:3.
 
@@ -336,12 +342,14 @@ No mesmo dia, o autor pediu também melhorias nos menus e no uso de uma tela só
 
 Nitidez HD, imagem suave, efeito de LCD e velocidade do avanço rápido já funcionam em tela larga, no menu de pausa.
 Os jogos de DS abrem pelo nosso FullDex quando ele está instalado: as cores de batalha que a ponte trocava na memória (`shim/battle.h`) já estão no código dele.
-Os de GBA também: a ponte acha a lista de figuras por busca (`shim/follower.h`), e a função que ela procura saiu igual na nossa compilação. A parte de 3DS é um programa à parte, sem código aberto: nela só dá para mudar o que o launcher alcança.
+Os de GBA também: a ponte acha a lista de figuras por busca (`shim/follower.h`), e a função que ela procura saiu igual na nossa compilação. O programa de 3DS não tem código aberto, mas as telas dos jogos de Alola passam por uma peça que tem (`usumfix`): nela dá para mudar menus.
+
+Prévias de mochila, menu do X, batalha e opções do Ultra Moon foram mostradas ao autor em 29/12/2026 e **esperam a escolha dele**. Só o menu do X sem caixas já está feito.
 
 ## O que falta
 
 1. Brilliant Diamond: conferir o controle físico e o preparo do zero a partir do `.nup`; Shining Pearl, quando houver um programa que o aceite.
-2. Trocar o Azahar (Sun e Moon): o FullDex 1.9.3 ainda não tem os dois; o autor dele anotou para uma versão futura (issue 285). Falta também uma ROM para testar.
+2. Sun e Moon: jogar por mais tempo. O FullDex 1.9.3 não os anuncia (issue 285), mas abre os dois quando o launcher os monta; foram vistos abertura, cidade, menus, montarias e uma batalha.
 3. Switch: abrir o Arceus, depois os outros, conferindo menu e configurações.
 4. Testar o menu de pausa com o controle físico, principalmente o X como START no Emerald e no FireRed.
 5. Testar em batalha as trapaças ainda sem teste, e as da 2ª geração.
@@ -361,5 +369,5 @@ Os de GBA também: a ponte acha a lista de figuras por busca (`shim/follower.h`)
 | Ordenar por região e cronologia | Só por lançamento (região foi removida em 14/10) |
 | Box art, letterbox | Adiados pelo autor em 24/12/2026 |
 | Pasta de keys/BIOS nas Configurações | Não feito (o campo sem efeito foi retirado) |
-| Todos os saves em `saves/` | Falta Sun e Moon (Azahar) |
+| Todos os saves em `saves/` | Feito, menos Shining Pearl |
 | Visual de coletânea (`Ideias de Menus/`) | Prévias de ano em destaque, Pokémon ao lado do treinador no Start e dica do menu no carregamento vistas em 25/12/2026: o autor preferiu as telas como estão, por ora. A abertura e o Start foram refeitos em 27/12/2026 (prévia E2) |

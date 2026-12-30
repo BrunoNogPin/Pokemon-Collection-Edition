@@ -3,6 +3,7 @@
 // As imagens são do jogo da pessoa: ficam só na pasta dele, neste computador.
 const path = require('node:path');
 const fs = require('node:fs');
+const os = require('node:os');
 const zlib = require('node:zlib');
 const { Worker, isMainThread, workerData } = require('node:worker_threads');
 
@@ -11,6 +12,7 @@ const BORDER = 8; // folga em volta, para não aparecer emenda onde a imagem se 
 const [SMALLEST, LARGEST, LARGEST_DRAWING] = [8, 1024, 256];
 const HEAVY = 512; // acima disto, só o dobro: com 4 vezes, o jogo perdia metade da velocidade ao abrir um menu
 const MOST_BYTES = 1024 ** 3; // espaço que o pacote de um jogo pode ocupar
+const MOST_WORKERS = 4;
 const FILE = /^tex1_\d+x\d+_[0-9A-F]+_\d+\.png$/i;
 const SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 
@@ -326,13 +328,18 @@ function environment(folder) {
   return { ZAKURO_HD_DUMP: originals, ZAKURO_HD_TEXTURES: pack };
 }
 
-/** Refaz as que faltam, das menores (letras e ícones) para as maiores. */
-function improveAll({ originals, pack }) {
-  const done = new Set(fs.readdirSync(pack)), sizeOf = (folder, name) => fs.statSync(path.join(folder, name)).size;
-  let used = [...done].reduce((sum, name) => sum + sizeOf(pack, name), 0);
-  const missing = fs.readdirSync(originals).filter(name => FILE.test(name) && !done.has(name)).map(name => [name, sizeOf(originals, name)]).sort((one, other) => one[1] - other[1]);
-  for (const [name] of missing) {
-    if (used > MOST_BYTES) return;
+/** As que faltam: primeiro as folhas de letras (são as únicas deste tamanho e servem a todas as telas), depois das menores para as maiores. */
+function missingFrom({ originals, pack }) {
+  const done = new Set(fs.readdirSync(pack)), isSheet = name => Number(name.split(/[_x]/)[2]) >= LARGEST;
+  return fs.readdirSync(originals).filter(name => FILE.test(name) && !done.has(name)).map(name => ({ name, size: fs.statSync(path.join(originals, name)).size }))
+    .sort((one, other) => Number(isSheet(other.name)) - Number(isSheet(one.name)) || one.size - other.size).map(({ name }) => name);
+}
+
+/** Refaz as imagens dadas. share: a parte do espaço livre que cabe a esta chamada. */
+function improveAll({ originals, pack }, names = missingFrom({ originals, pack }), share = 1) {
+  let room = (MOST_BYTES - fs.readdirSync(pack).reduce((sum, name) => sum + fs.statSync(path.join(pack, name)).size, 0)) * share;
+  for (const name of names) {
+    if (room < 0) return;
     const target = path.join(pack, name);
     try {
       const image = improve(decodePng(fs.readFileSync(path.join(originals, name))));
@@ -340,22 +347,27 @@ function improveAll({ originals, pack }) {
       const file = encodePng(image);
       fs.writeFileSync(`${target}.novo`, file);
       fs.renameSync(`${target}.novo`, target);
-      used += file.length;
+      room -= file.length;
     } catch (error) { console.error('[3ds] imagem', name, error.message); }
   }
 }
 
-let working = null;
-/** Refaz, fora do caminho da interface, as imagens novas deste jogo. Se o launcher fechar no meio, continua na próxima vez. */
+let working = [];
+/** Refaz, fora do caminho da interface e em vários núcleos, as imagens novas deste jogo. Se o launcher fechar no meio, continua na próxima vez. */
 function improveLater(folder) {
-  if (working || !isOn(folder) || !fs.existsSync(placesOf(folder).originals)) return;
-  working = new Worker(__filename, { workerData: placesOf(folder) });
-  working.unref();
-  working.on('error', error => console.error('[3ds]', error));
-  working.on('exit', () => { working = null; });
+  const places = placesOf(folder);
+  if (working.length > 0 || !isOn(folder) || !fs.existsSync(places.originals)) return;
+  const names = missingFrom(places), count = Math.min(names.length, clamp(Math.floor(os.cpus().length / 2), 1, MOST_WORKERS));
+  working = Array.from({ length: count }, (_, index) => {
+    const worker = new Worker(__filename, { workerData: { places, names: names.filter((_name, at) => at % count === index), share: 1 / count } });
+    worker.unref();
+    worker.on('error', error => console.error('[3ds]', error));
+    worker.on('exit', () => { working = working.filter(item => item !== worker); });
+    return worker;
+  });
 }
-const stopImproving = () => working?.terminate();
+const stopImproving = () => working.forEach(worker => worker.terminate());
 
-if (!isMainThread && workerData?.pack) improveAll(workerData);
+if (!isMainThread && workerData?.places) improveAll(workerData.places, workerData.names, workerData.share);
 
 module.exports = { decodePng, encodePng, improve, isOn, turn, environment, improveAll, improveLater, stopImproving, placesOf };

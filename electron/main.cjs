@@ -342,7 +342,6 @@ handle('launcher:launch-game', async (window, request) => {
       if (plan.gba) applyGbaSettings(folder, plan.live ? path.dirname(plan.live) : plan.saves, choices, quick);
       else if (fulldex) applyPlugAndPlay(plan.saves, request.language, choices, quick);
     };
-    if (plan.engineId === 'azahar') n3ds.markPlainDump(plan.rom);
     const shareSave = () => { if (plan.live) try { syncSave(plan.save, plan.live, isGameBoySave); } catch (error) { console.error('[launch]', error); } };
     if (plan.live) { backupSave(plan.save); fs.mkdirSync(path.dirname(plan.live), { recursive: true }); shareSave(); }
     else if (plan.gba) adoptGbaSave(plan.saves, plan.rom, request.gameId);

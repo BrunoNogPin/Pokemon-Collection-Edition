@@ -25,6 +25,9 @@ const TABLE = {
   ctl_fast: ['Avanço rápido', 'Fast forward', 'Avance rápido', '早送り'],
   ctl_ff: ['Avanço rápido', 'Fast forward', 'Avance rápido', '早送り'],
   ctl_swap: ['Trocar as duas telas', 'Swap the two screens', 'Intercambiar las pantallas', '上下画面の入れ替え'],
+  ctl_bottom: ['Mostrar ou esconder a tela de baixo', 'Show or hide the bottom screen', 'Mostrar u ocultar la pantalla inferior', '下画面を表示／隠す'],
+  ctl_nav: ['Mostrar ou esconder o painel do canto', 'Show or hide the corner panel', 'Mostrar u ocultar el panel de la esquina', '隅のパネルを表示／隠す'],
+  ctl_touch: ['Tocar na tela de baixo', 'Touch the bottom screen', 'Tocar la pantalla inferior', '下画面をタッチ'],
   ctl_plus: ['+ (menu do próprio jogo)', '+ (the game’s own menu)', '+ (menú del propio juego)', '＋（ゲーム本来のメニュー）'],
   ctl_minus: ['−', '−', '−', '−'],
   ctl_lstick: ['Apertar o analógico esquerdo', 'Press the left stick', 'Pulsar el stick izquierdo', '左スティック押し込み'],
@@ -166,8 +169,6 @@ const TABLE = {
   sw_rtx50_fix: ['Correção para placas RTX 50', 'Fix for RTX 50 cards', 'Corrección para tarjetas RTX 50', 'RTX 50シリーズ用の修正'],
 
   // 3DS
-  n3BottomShow: ['Mostrar ou esconder a tela de baixo', 'Show or hide the bottom screen', 'Mostrar u ocultar la pantalla inferior', '下画面を表示／隠す'],
-  n3Touch: ['Tocar na tela de baixo', 'Touch the bottom screen', 'Tocar la pantalla inferior', '下画面をタッチ'],
   n3Swap: ['Trocar as duas telas', 'Swap the two screens', 'Intercambiar las pantallas', '上下画面の入れ替え'],
   n3Layout: ['Mudar a posição das duas telas', 'Change where the two screens go', 'Cambiar la posición de las dos pantallas', '2画面の配置を変える'],
   sw_interpolate_to: ['Quadros extras (mais fluidez)', 'Extra frames (smoother)', 'Fotogramas extra (más fluidez)', 'フレーム生成（なめらか）'],
@@ -182,6 +183,7 @@ const TABLE = {
   sw_swapped: ['Trocar as duas telas', 'Swap the two screens', 'Intercambiar las pantallas', '上下画面の入れ替え'],
   sw_battle_buttons: ['Botões na batalha', 'Battle buttons', 'Botones en combate', 'バトルのボタン'],
   sw_n3_new_battle: ['Batalha e menu do X feitos para uma tela', 'Battles and X menu made for one screen', 'Combates y menú de X hechos para una pantalla', 'バトルとXメニューを1画面用にする'],
+  sw_n3_save_over: ['Tela de salvar por cima do jogo', 'Save screen over the game', 'Pantalla de guardado sobre el juego', 'セーブ画面をゲームの上に出す'],
   sw_battle_size: ['Tamanho dos botões na batalha', 'Size of the battle buttons', 'Tamaño de los botones en combate', 'バトルボタンの大きさ'],
   sw_menu_layouts: ['Menus do jogo adaptados a uma tela', 'Game menus fitted to one screen', 'Menús adaptados a una pantalla', 'メニューを1画面に最適化'],
   sw_amie_stacked: ['Duas telas ao cuidar dos Pokémon', 'Both screens when caring for Pokémon', 'Dos pantallas al cuidar Pokémon', 'お世話中は2画面'],

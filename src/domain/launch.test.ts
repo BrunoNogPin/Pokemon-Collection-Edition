@@ -59,7 +59,7 @@ describe('abertura de jogos', () => {
     expect(engineFor('black')).toBe('fulldex');
     expect(engineFor('diamond')).toBe('fulldex');
     expect(engineFor('x')).toBe('fulldex');
-    expect(engineFor('sun')).toBe('azahar');
+    expect(engineFor('sun')).toBe('fulldex');
   });
 
   it('pede a instalação do motor que falta', () => {

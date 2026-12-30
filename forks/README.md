@@ -1,11 +1,12 @@
 # Programas adaptados por nós (forks)
 
-Um fork é uma cópia do código de outro projeto, com mudanças nossas. Hoje há um: o **FullDex**, que passou a abrir os jogos de Game Boy em tela larga e a mostrar melhor os de DS numa tela só.
+Um fork é uma cópia do código de outro projeto, com mudanças nossas. Hoje há um: o **FullDex**, que passou a abrir os jogos de Game Boy em tela larga e a mostrar melhor os de DS e os Ultra de 3DS numa tela só.
 
 ## Como funciona
 
 - O programa original continua instalado e **não muda**. O nosso, `Pokemon Fulldex Launcher.exe`, fica ao lado dele. Abre os jogos de DS e de GBA e, enquanto "Game Boy em tela larga"
-  estiver ligado no Menu, Red, Blue, Yellow, Gold, Silver e Crystal. Só o 3DS segue no original. Sem o nosso, tudo volta ao original.
+  estiver ligado no Menu, Red, Blue, Yellow, Gold, Silver e Crystal. Sem o nosso, tudo volta ao original.
+- O programa de 3DS não tem código aberto e segue o original. A peça que arruma as telas dos jogos de Alola (`tools/pc/usum-addon`) tem: a nossa se chama `SDL2_fulldex_launcher.dll`.
 - No Git ficam só as nossas mudanças, em `fulldex/*.patch`, uma por arquivo. O código e o que sai da compilação vão para `codigo/`, fora do Git.
 - A base é a versão 1.9.3 do FullDex (`BASE`, em `scripts/fork.mjs`).
 
@@ -15,6 +16,7 @@ Um fork é uma cópia do código de outro projeto, com mudanças nossas. Hoje h�
 | --- | --- |
 | `node scripts/fork.mjs prepara` | Baixa o código e as peças (cerca de 1,5 GB) e aplica as nossas mudanças |
 | `node scripts/fork.mjs compila` | Compila e põe o programa ao lado do original. A primeira vez leva uns 10 minutos |
+| `node scripts/fork.mjs telas3ds` | Compila só a peça das telas de 3DS, em segundos. Precisa do `tools/vulkan`, que `scripts/build-shim.mjs` também usa |
 | `node scripts/fork.mjs guarda` | Grava em `fulldex/` as mudanças que estão em commit em `codigo/fulldex`, com as feitas em `codigo/pecas/mgba` |
 | `node scripts/fork.mjs novidades` | Diz se saiu versão nova do original e se as nossas mudanças encaixam nela |
 
@@ -50,6 +52,12 @@ A pasta `codigo/fulldex/gen` recebe código tirado da ROM: nunca vai para o Git,
 5. **DS** (`frontend/main.cpp`): na tela larga (`wide`, fora do 4:3), o fundo do menu continua no lugar das faixas pretas (`MenuFill`, em `merged.h`, com as regras de
    cor e de desenho repetido em `menufill.h`, que o Game Boy e o GBA também usam); no tamanho original, os lados ficam pretos. `touch_panel` mostra a tela de toque num canto ao andar. O cursor de toque não
    sai mais da tela de toque, e as cores de batalha que o launcher trocava na memória estão no código (`sm_buttons.h`).
+
+6. **Ultra Sun e Ultra Moon** (`tools/pc/usum-addon/usumfix.c`): a tela de salvar aparece por cima do jogo (`beside_*`; `usumfix_save_off.txt` na pasta do jogo desliga);
+   o menu do X sem caixas reconhece o fundo azul de Ultra Moon; e a mochila acesa na batalha não atrapalha mais o botão Pokémon.
+7. **Sun e Moon** (mesmo arquivo, `game_sm`): o programa só mostra os menus deles com a tela de baixo ligada, e a põe ao lado do jogo encolhido. A ponte (`bottom_event`, em
+   `electron/shim/sdl2.c`) a liga sempre que some, e a peça desenha os menus por cima do jogo: num canto de cima no mundo (`beside_*`), no de baixo na batalha, na equipe e na mochila (`corner_on`).
+   O rosto do Rotom (`rotom_map`) e as telas sem nada para apertar (`busy`) ficam escondidos; `usumfix_map` é a conversa entre as duas.
 
 ## Tabelas dos jogos de Game Boy
 

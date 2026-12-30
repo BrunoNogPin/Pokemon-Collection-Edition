@@ -17,6 +17,10 @@ const XY = ['x', 'y'];
 const ORAS = ['omega-ruby', 'alpha-sapphire'];
 const ULTRA = ['ultra-sun', 'ultra-moon'];
 const OWN_BATTLE = 'usumfix_off.txt'; // com este arquivo na pasta, Ultra Sun e Ultra Moon ficam com a batalha e o menu do X originais
+const SAVE_BESIDE = 'usumfix_save_off.txt'; // com este, a tela de salvar volta a ficar ao lado do jogo encolhido
+// O contorno dos jogos de Alola na batalha é desenhado de outro jeito, que o programa não conhece: só tirava o do mundo.
+const BATTLE_OUTLINE = 'a9ec3967b2e970f1';
+const ALOLA_TITLES = { 'ultra-sun': '00040000001B5000', 'ultra-moon': '00040000001B5100', sun: '0004000000164800', moon: '0004000000175E00' };
 const AI_MODEL = 'models/textures.txa'; // não vem com o programa; sem ele, "IA" não faz nada
 const DIRECTIONS = 'data/launcher-direcional.txt'; // quem escolheu o direcional: o launcher ('auto') ou a pessoa
 const has = (folder, name) => fs.existsSync(path.join(folder, name));
@@ -25,6 +29,15 @@ function redesign(folder, on) {
   fs.writeFileSync(path.join(folder, OWN_BATTLE), '');
   const target = path.join(folder, SCREEN); // o desenho novo tinha pedido a tela de baixo inteira
   if (fs.existsSync(target)) fs.writeFileSync(target, setToml(read(target), 'battle_buttons', 'true'));
+}
+
+/** O que o programa deixa de desenhar com o contorno desligado (drops_when_off) passa a incluir o da batalha. */
+function dropBattleOutline(gameId, folder) {
+  const profile = path.join(folder, 'titles', ALOLA_TITLES[gameId], 'profile.toml');
+  const text = read(profile);
+  if (text.includes(BATTLE_OUTLINE)) return;
+  const next = text.replace(/^(drops_when_off[ \t]*=[ \t]*\[[^\]\r\n]*?)[ \t]*\]/m, `$1, "${BATTLE_OUTLINE}"]`);
+  if (next !== text) fs.writeFileSync(profile, next);
 }
 
 const OPTIONS = [
@@ -41,6 +54,7 @@ const OPTIONS = [
   words('video', 'aspect', { SixteenNine: '16:9', Fill: 'lvl_fill', SixteenTen: '16:10', FourThree: '4:3', Original: 'lvl_console', Integer: 'lvl_exact', Stretch: 'lvl_stretch' }),
   choice('video', 'battle_buttons', { true: 'lvl_buttons_only', false: 'lvl_whole_screen' }, { games: [...XY, ...ORAS] }),
   toggle('video', 'n3_new_battle', true, { games: ULTRA, get: folder => !has(folder, OWN_BATTLE), set: redesign }),
+  toggle('video', 'n3_save_over', true, { games: ULTRA, get: folder => !has(folder, SAVE_BESIDE), set: (folder, on) => (on ? fs.rmSync(path.join(folder, SAVE_BESIDE), { force: true }) : fs.writeFileSync(path.join(folder, SAVE_BESIDE), '')) }),
   choice('video', 'battle_size', Object.fromEntries([50, 60, 70, 75, 80, 90, 100, 110, 125, 150, 175, 200].map(size => [`=${size}`, `${size}%`])), { fallback: '100' }),
   toggle('video', 'menu_layouts', true),
   toggle('video', 'amie_stacked', true),
@@ -124,18 +138,19 @@ function writeOptions({ gameId, folder }, changes) {
 }
 
 /**
- * O que o launcher acerta antes de cada abertura: o estilo do controle das Configurações, o aumento de imagem que trava
- * o jogo e, em Ultra Sun e Ultra Moon sem controle, as setas do teclado, que chamariam a Poké Montaria em vez de andar.
+ * O que o launcher acerta antes de cada abertura: o estilo de controle de que a ponte parte, o aumento de imagem que trava
+ * o jogo e, nos jogos de Alola sem controle, as setas do teclado, que chamariam a Poké Montaria em vez de andar.
  */
-function applyLaunch({ gameId, folder }, { padLayout, pad }) {
+function applyLaunch({ gameId, folder }, { pad }) {
   const target = path.join(folder, SCREEN), directions = path.join(folder, DIRECTIONS);
   fs.mkdirSync(path.dirname(target), { recursive: true });
-  let text = setToml(read(target), 'buttons', padLayout === 'nintendo' ? '"Nintendo"' : '"Xbox"');
+  let text = setToml(read(target), 'buttons', '"Nintendo"'); // a partir dele, a ponte põe os botões e as teclas da pessoa
   // O "Smooth" do programa enche a memória da placa de vídeo em segundos (mais de 100 MB por segundo) e o jogo trava.
   const upscale = readToml(text, 'upscale');
   if (upscale === 'Smooth' || (upscale === 'Ai' && !has(folder, AI_MODEL))) text = setToml(text, 'upscale', '"Off"');
   if (sharp.isOn(folder)) text = setToml(text, 'hd_textures', 'true');
-  if (ULTRA.includes(gameId)) {
+  if (gameId in ALOLA_TITLES) {
+    dropBattleOutline(gameId, folder);
     const chosen = read(directions), arrows = readToml(text, 'dpad') ?? 'Dpad';
     if (!pad && chosen === '' && arrows === 'Dpad') {
       text = setToml(text, 'dpad', '"CirclePad"');

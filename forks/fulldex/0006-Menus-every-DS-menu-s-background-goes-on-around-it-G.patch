@@ -1,8 +1,8 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Launcher <launcher@localhost>
 Date: Tue, 29 Dec 2026 19:36:17 -0300
-Subject: [PATCH 6/6] Menus: every DS menu's background goes on around it; Game
- Boy and GBA screens' to the sides
+Subject: [PATCH] Menus: every DS menu's background goes on around it; Game Boy
+ and GBA screens' to the sides
 
 DS: the pieces of a menu scene are filled on the four sides from their own edges (MenuFill). Game Boy and GBA:
 FILL THE SIDES carries the screen's background on (sides.h) and keeps the blurred picture for edges that are

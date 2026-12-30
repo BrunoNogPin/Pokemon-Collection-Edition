@@ -1,11 +1,13 @@
 // Programas nossos, feitos a partir do código dos originais (ver forks/README.md). Ficam ao lado do original, que não muda.
-// Hoje há um: o FullDex com as nossas mudanças, que abre os jogos de Game Boy em tela larga e os de DS.
+// Hoje há dois, os dois do FullDex: o programa que abre os jogos de Game Boy em tela larga e os de DS, e a peça das telas de 3DS.
 const path = require('node:path');
 const fs = require('node:fs');
 const { createHash } = require('node:crypto');
 const { engineExecutable } = require('./engines.cjs');
 
 const FULLDEX_FORK = 'Pokemon Fulldex Launcher.exe';
+/** A peça que redesenha a batalha, o menu do X e a tela de salvar de Ultra Sun e Ultra Moon. */
+const N3DS_FORK = 'SDL2_fulldex_launcher.dll';
 /** Cópias em que o FullDex conhece o mapa dos lados (gba/frontend/gb_wide.h), pelo SHA-1. As outras ficariam no tamanho de sempre. */
 const WIDE_ROMS = {
   ea9bcae617fdf159b045185467ae58b2e4a48b9a: 'red', d7037c83e1ae5b39bde3c30787637ba1d4c48ce2: 'blue', cc7d03262ebfaf2f06772c1a480c7d9d5f4a38e1: 'yellow',
@@ -41,9 +43,20 @@ function dsProgramIn(folder) {
   return folder && fs.existsSync(executable) ? executable : null;
 }
 
+/** Põe a nossa peça de 3DS na pasta de um jogo, no lugar em que a ponte espera a do programa; sem a nossa, fica a dele. */
+function installScreens(fulldex, folder, target) {
+  const own = path.join(path.dirname(fulldex), N3DS_FORK);
+  const source = fs.existsSync(own) ? own : path.join(path.dirname(fulldex), '3ds', 'program', 'SDL2.dll');
+  const file = path.join(folder, target);
+  try {
+    const wanted = fs.readFileSync(source);
+    if (!fs.existsSync(file) || !fs.readFileSync(file).equals(wanted)) fs.writeFileSync(file, wanted);
+  } catch (error) { console.error('[3ds]', error); }
+}
+
 /** O FullDex só abre um save com o nome dele: este é uma cópia, trocada com o da pessoa na abertura e no fechamento. */
 const liveSave = (executable, gameId) => path.join(path.dirname(executable), 'gb-saves', `${gameId}.sav`);
 /** Um save de Game Boy com algo dentro. */
 const isGameBoySave = data => data.length >= SAVE_BYTES && data.length <= SAVE_BYTES + CLOCK_BYTES && data.subarray(0, SAVE_BYTES).some(byte => byte !== 0 && byte !== 0xff);
 
-module.exports = { FULLDEX_FORK, WIDE_ROMS, WIDE_GAMES, wideProgram, dsProgramIn, liveSave, isGameBoySave };
+module.exports = { FULLDEX_FORK, N3DS_FORK, installScreens, WIDE_ROMS, WIDE_GAMES, wideProgram, dsProgramIn, liveSave, isGameBoySave };

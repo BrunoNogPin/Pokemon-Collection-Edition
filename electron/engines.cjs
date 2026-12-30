@@ -30,17 +30,6 @@ const ENGINES = {
     // Vem com o launcher (dependência do npm): o jogo roda na janela dele, ver player.cjs.
     builtin: 'node_modules/@thenick775/mgba-wasm/dist/mgba.wrapper.js',
   },
-  azahar: {
-    name: 'Azahar',
-    repo: 'azahar-emu/azahar',
-    tag: '2127.1.1',
-    asset: 'azahar-windows-msvc-2127.1.1.zip',
-    sha256: '8112649fa70d582d3df3659991b369b50278c37782cd2881d52cc462fbad22d1',
-    exe: 'azahar.exe',
-    license: 'GPL-3.0',
-    sizeMb: 51,
-    marker: 'user/',
-  },
   pokev: {
     name: 'PokeV-Recomp (Scarlet, Violet)',
     repo: 'didslima/PokeV-Recomp',
@@ -175,11 +164,6 @@ async function download(root, id) {
     throw new Error('O pacote não contém o executável esperado.');
   }
   // Modo portátil: configurações ficam dentro de engines/, não no perfil do Windows.
-  if (engine.marker) {
-    const marker = path.join(path.dirname(exe), engine.marker);
-    if (engine.marker.endsWith('/')) fs.mkdirSync(marker, { recursive: true });
-    else if (!fs.existsSync(marker)) fs.writeFileSync(marker, '');
-  }
   return exe;
 }
 

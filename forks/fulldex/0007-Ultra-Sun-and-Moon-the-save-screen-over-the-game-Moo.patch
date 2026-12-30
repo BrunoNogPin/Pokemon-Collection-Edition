@@ -1,0 +1,208 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Launcher <launcher@localhost>
+Date: Tue, 29 Dec 2026 21:20:51 -0300
+Subject: [PATCH] Ultra Sun and Moon: the save screen over the game, Moon's X
+ menu without boxes, POKEMON whole with the bag lit
+
+In the one-screen layout the save screen no longer shrinks the game: the bottom
+screen comes in over it at the top right (usumfix_save_off.txt keeps the old way).
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ tools/pc/usum-addon/usumfix.c | 104 +++++++++++++++++++++++++++++++---
+ 1 file changed, 96 insertions(+), 8 deletions(-)
+
+diff --git a/tools/pc/usum-addon/usumfix.c b/tools/pc/usum-addon/usumfix.c
+index 3fca51a2..a0253493 100644
+--- a/tools/pc/usum-addon/usumfix.c
++++ b/tools/pc/usum-addon/usumfix.c
+@@ -101,6 +101,7 @@ static void lg(const char *fmt, ...)
+ static int game_on;         /* this folder holds a game we work in: 1 Ultra Sun or Ultra Moon, 2 X or Y */
+ static int game_xy;         /* X or Y (and X Legacy, Y Legacy): only the X menu */
+ static int fix_off;         /* usumfix_off.txt: leave the program's own battle screen be */
++static int save_off;        /* usumfix_save_off.txt: leave its save screen be, the two screens side by side */
+ static unsigned frame;      /* frames shown */
+ 
+ /* ====================================================== the model we draw
+@@ -185,6 +186,39 @@ static void saw_top(float x, float ytop, float w, float h) { top_seen = 1; top_r
+ /* the top screen is the big one: across or down the window, or nearly (Aspect ratio "Integer scale" scales it by
+    whole pixels, leaving bars: at 1920x1080 it is 1600x960) */
+ static int top_big(void) { return top_seen && (top_rect[2] >= 0.72f * win_w || top_rect[3] >= 0.72f * win_h); }
++/* Launcher: in the one-screen layout the program has no place of its own for some screens (saving, above all): it then
++   shrinks the game and puts the two screens side by side. We leave the game as big as it was and bring the bottom
++   screen in over it, at the top right, where the program shows Rotom. */
++static int merged = 1;                    /* the Layout setting is the one-screen one */
++static int beside_on;                     /* the program drew them side by side this frame, and we take it over */
++static unsigned beside_since;             /* the frame that began */
++static float top_asp = 428.0f / 240;      /* the top screen's shape, as last drawn */
++static float full_rect[4];                /* where the top screen was when last big, and in which window */
++static float full_win[2];
++static int near_px(float a, float b) { return fabsf(a - b) < 3.5f; }
++/* the program's side by side: both as high as fits, the top screen at the left, the whole in the window's middle */
++static void beside_place(float *t, float *b)
++{
++    float all = top_asp + 4.0f / 3, h = win_w / all < win_h ? win_w / all : win_h, x = (win_w - h * all) / 2, y = (win_h - h) / 2;
++    t[0] = x; t[1] = y; t[2] = h * top_asp; t[3] = h;
++    b[0] = x + t[2]; b[1] = y; b[2] = h * 4 / 3; b[3] = h;
++}
++static int beside_is(float x, float y, float w, float h, int bottom)
++{
++    float r[2][4];
++    beside_place(r[0], r[1]);
++    const float *k = r[bottom];
++    return near_px(x, k[0]) && near_px(y, k[1]) && near_px(w, k[2]) && near_px(h, k[3]);
++}
++/* where the top screen goes instead: where it last was, else as big as fits */
++static void beside_full(float *r)
++{
++    if (full_rect[2] > 0 && full_win[0] == win_w && full_win[1] == win_h) { memcpy(r, full_rect, sizeof full_rect); return; }
++    float h = win_w / top_asp < win_h ? win_w / top_asp : win_h;
++    if (win_h - h < win_h * 0.02f) h = win_h;
++    r[2] = h * top_asp > win_w || win_w - h * top_asp < win_w * 0.02f ? win_w : h * top_asp; r[3] = h;
++    r[0] = (win_w - r[2]) / 2; r[1] = (win_h - h) / 2;
++}
+ /* the one-screen layout: the top screen fills the window and the bottom screen is a box on it */
+ static int one_screen(void)
+ {
+@@ -521,7 +555,7 @@ static int px_is(int kind, const unsigned char *c)
+     case C_FIGHT: return R > 150 && G < R - 60;
+     case C_FIGHT2: return R > 150 && G < R - 40;
+     case C_GOLD: return R > 200 && G > 160 && B < 120;
+-    case C_BAG: return R > 220 && G > 120 && G < 235 && B < 100;
++    case C_BAG: return R > 200 && G > 110 && R - B > 60;   /* (paler while the cursor is on it, up to near white and back) */
+     case C_ORANGE: return R > 230 && G > 120 && G < 190 && B < 90;
+     case C_ORANGE2: return R > 220 && G > 60 && G < 160 && B < 100;
+     case C_BRIGHT: return R + G + B > 450;
+@@ -1735,8 +1769,12 @@ static int xm_find(void)
+     return cx >= top_rect[0] && cx <= top_rect[0] + top_rect[2] && cy >= top_rect[1] && cy <= top_rect[1] + top_rect[3];
+ }
+ static float xm_lum(int x, int y) { const unsigned char *c = rb[y][x]; return 0.299f * c[0] + 0.587f * c[1] + 0.114f * c[2]; }
+-/* the menu's yellow background */
+-static int xm_bg(int x, int y) { const unsigned char *c = rb[y][x]; return c[0] >= 200 && c[1] >= 160 && c[0] - c[2] >= 25; }
++/* the menu's background: yellow in Ultra Sun, blue in Ultra Moon */
++static int xm_bg(int x, int y)
++{
++    const unsigned char *c = rb[y][x];
++    return (c[0] >= 200 && c[1] >= 160 && c[0] - c[2] >= 25) || (c[2] >= 200 && c[1] >= 140 && c[2] - c[0] >= 50);
++}
+ /* an option's pill and icon in the band (x0, y0)-(x1, y1): everything a flood from the bright, coloured background on the
+    band's top and bottom rows cannot reach through bright pixels (the pills are ringed by dark outlines; no pill reaches
+    those rows, while on a change of page the pills slide through the band's ends); its mask to the atlas at ax, ay */
+@@ -2114,6 +2152,32 @@ static int xy_layout(void)
+ 
+ static void read_battle_size(void);
+ static float ui_scale;
++/* side by side taken over: the bottom screen in a rounded box that slides in from the right, presses in it going on */
++static void beside_draw(void)
++{
++    if (!beside_since) beside_since = frame ? frame : 1;
++    int age = (int)(frame - beside_since) - 4;       /* (the first copies still show what was there before) */
++    if (age < 0 || art_slot < 0) return;
++    float r[4], k = age >= 10 ? 1 : 1 - (1 - age / 10.0f) * (1 - age / 10.0f), u = win_h / 720;
++    beside_full(r);
++    Pan p = { 0, r[1] + 20 * u, 0, r[3] * 0.56f, 12 * u, 1 };
++    p.w = p.h * 4 / 3;
++    p.x = r[0] + r[2] - 20 * u - p.w + (1 - k) * (p.w + 40 * u);
++    static const float ALL[4] = { 0, 0, 320, 240 };
++    pan_shadow(&p, u);
++    pan_frame(&p, PF_LIGHT, u);
++    pan_face(&p, ALL);
++    Hit *t = &hit_new[nhit_new++];
++    memset(t, 0, sizeof *t);
++    t->dst[0] = p.x; t->dst[1] = p.y; t->dst[2] = p.w; t->dst[3] = p.h;
++    t->src[2] = 320; t->src[3] = 240;
++    t->poly.n = 4; t->poly.p[1][0] = t->poly.p[2][0] = 320; t->poly.p[2][1] = t->poly.p[3][1] = 240;
++    t->fx = t->fy = -1;
++    for (int i = 0; i < nquads; i++) {
++        quads[i].win[0] = win_w; quads[i].win[1] = win_h;
++        memcpy(quads[i].uvm, art_uvm, sizeof art_uvm);
++    }
++}
+ /* the frame's decision: from the last read-back, which menu, and our quads for it */
+ static Scene scene;
+ static unsigned last_known_frame;   /* the last read-back that showed a battle screen we know */
+@@ -2124,6 +2188,9 @@ static void layout_frame(void)
+     nhit_new = 0;
+     npieces = 0;
+     ui_on = 0; ui_box = 0; xm_hold = 0; lay_off[0] = lay_off[1] = 0;
++    if (frame < 3 || frame % 60 == 0) read_battle_size();
++    if (beside_on) { ui_on = 1; beside_draw(); publish(1); return; }
++    beside_since = 0;
+     /* the X menu, in pieces: drawn anew, presses going to the program as they are */
+     /* X and Y: their X menu only */
+     if (game_xy) {
+@@ -2172,7 +2239,6 @@ static void layout_frame(void)
+         if (s.state != S_NONE) last_known_frame = rb_frame;
+         if (s.state == S_MOVES || s.state == S_ZMOVE || s.state == S_TARGETS) back_save();
+     }
+-    if (frame % 120 == 0) read_battle_size();
+     /* the frame: the top screen's picture, inside the window */
+     {
+         float x0 = top_rect[0], y0 = top_rect[1], x1 = top_rect[0] + top_rect[2], y1 = top_rect[1] + top_rect[3];
+@@ -2719,11 +2785,31 @@ static void W_glDrawArrays(GLenum mode, GLint f, GLsizei c)
+                 part = part_n;
+             }
+             saw_bottom((float)vp[0], win_h - (vp[1] + vp[3]), (float)vp[2], (float)vp[3], cut, part);
++            if (box_on && beside_is(box[0], box[1], box[2], box[3], 1) && merged && !fix_off && !save_off) { beside_on = 1; return; }
+             if (box_on && ui_box) return;             /* held back: our menu is drawn instead */
+             if (xm_hold && part && menu_piece_of(part) >= 0) return;
+         } else if (scr->kind && scr->f[1] >= 120 && scr->f[0] * 240.0f >= scr->f[1] * 398.0f && scr->f[0] <= scr->f[1] * 4.0f) {
+             /* the top screen: 400 x 240, or wider (428 for 16:9, more with "Fill screen") */
+-            saw_top((float)vp[0], win_h - (vp[1] + vp[3]), (float)vp[2], (float)vp[3]);
++            float x = (float)vp[0], y = win_h - (vp[1] + vp[3]), w = (float)vp[2], h = (float)vp[3];
++            top_asp = scr->f[0] / scr->f[1];
++            GLint area = comp[ci].u[U_AREA].loc;
++            if (merged && !fix_off && !save_off && area >= 0 && beside_is(x, y, w, h, 0)) {
++                float r[4];
++                beside_on = 1;
++                beside_full(r);
++                GLint a[4] = { (GLint)(r[0] + 0.5f), (GLint)(win_h - r[1] - r[3] + 0.5f), (GLint)(r[2] + 0.5f), (GLint)(r[3] + 0.5f) };
++                saw_top(r[0], r[1], r[2], r[3]);
++                if (scissor_on) r_glDisable(GL_SCISSOR_TEST);
++                r_glViewport(a[0], a[1], a[2], a[3]);
++                r_glUniform4i(area, a[0], a[1], a[2], a[3]);
++                r_glDrawArrays(mode, f, c);
++                r_glUniform4i(area, vp[0], vp[1], vp[2], vp[3]);
++                r_glViewport(vp[0], vp[1], vp[2], vp[3]);
++                if (scissor_on) r_glEnable(GL_SCISSOR_TEST);
++                return;
++            }
++            saw_top(x, y, w, h);
++            if (top_big()) { memcpy(full_rect, top_rect, sizeof full_rect); full_win[0] = win_w; full_win[1] = win_h; }
+         }
+     }
+     r_glDrawArrays(mode, f, c);
+@@ -2851,13 +2937,13 @@ static void gl_swapping(void)
+ {
+     if (!gl_thread) gl_thread = cur_tid();
+     if (ON_GL && game_on) {
+-        fix_off = file_here("usumfix_off.txt");
++        fix_off = file_here("usumfix_off.txt"); save_off = file_here("usumfix_save_off.txt");
+         gl_frame_end();
+         pc_n = 0;
+         if (gl_drawlog_on) { gl_drawlog_on = 0; lg("(gl draw log ends)"); }
+         if (debug_on && file_here("usumfix_drawlog.txt")) { remove(path_here("usumfix_drawlog.txt")); gl_drawlog_on = 1; lg("gl draw log, frame %u:", frame + 1); }
+         frame++;
+-        box_on = 0; seen_bottom = 0; box_n = 0; top_seen = 0;
++        box_on = 0; seen_bottom = 0; box_n = 0; top_seen = 0; beside_on = 0;
+     }
+ }
+ #ifdef _WIN32
+@@ -3132,7 +3218,7 @@ static void vk_frame_end(VkCommandBuffer c, VkImage win, VkImageLayout win_layou
+ {
+     int wi = vk_img_find(win);
+     if (wi < 0 || !vk_init(vk_imgs[wi].fmt)) return;
+-    fix_off = file_here("usumfix_off.txt");
++    fix_off = file_here("usumfix_off.txt"); save_off = file_here("usumfix_save_off.txt");
+     {
+         int best = -1, done[NSLOT] = { 0 };
+         for (int i = 0; i < NSLOT; i++) if (v_rbbusy[i] && r_vkGetFenceStatus(vk_dev, v_rbfence[i]) == VK_SUCCESS) {
+@@ -3960,6 +4046,8 @@ static void read_battle_size(void)
+     char line[256];
+     while (fgets(line, sizeof line, f)) {
+         int v;
++        char name[32];
++        if (sscanf(line, "layout = \"%31[^\"]", name) == 1) merged = !strcmp(name, "Merged");
+         if (sscanf(line, "battle_size = %d", &v) == 1) {
+             float k = v / 100.0f;
+             ui_scale = k < 0.5f ? 0.5f : k > 2.0f ? 2.0f : k;

@@ -3,7 +3,7 @@ const path = require('node:path');
 const fs = require('node:fs');
 const { groups: catalog } = require('../src/data/catalog.json');
 const { ENGINES, engineExecutable } = require('./engines.cjs');
-const { TITLES: FULLDEX_3DS_GAMES, dumpState, isPrepared } = require('./n3ds.cjs');
+const { dumpState, isPrepared } = require('./n3ds.cjs');
 const recomp = require('./recomp.cjs');
 const { wideProgram, dsProgramIn, liveSave } = require('./forks.cjs');
 const { ROM_EXTENSIONS, SWITCH_EXTENSIONS, NUP_EXTENSION, readGameCode, scanRoms, switchGamesIn, nupOtherVersion } = require('./roms.cjs');
@@ -26,9 +26,7 @@ function engineFor(gameId) {
   const platform = platformOf(gameId);
   if (FULLDEX_GBA_GAMES.has(gameId)) return 'fulldex';
   if (platform === 'gb' || platform === 'gbc' || platform === 'gba') return 'mgba';
-  if (platform === 'nds') return 'fulldex';
-  // Sun e Moon ainda não existem no FullDex.
-  if (platform === '3ds') return gameId in FULLDEX_3DS_GAMES ? 'fulldex' : 'azahar';
+  if (platform === 'nds' || platform === '3ds') return 'fulldex';
   return recomp.GAMES[gameId]?.engine ?? null;
 }
 
@@ -111,15 +109,9 @@ function fulldexTables(executable, rom) {
   return ['--jit', ...(isFile(table) ? ['--funcs', table] : [])];
 }
 
-function engineArgs(engineId, { rom, gameId, save, fullscreen, executable }) {
-  switch (engineId) {
-    case 'fulldex':
-      // GBA: o FullDex só abre direto com exatamente estes dois argumentos.
-      if (FULLDEX_GBA_GAMES.has(gameId)) return ['--rom', rom];
-      return [rom, '--save', save, ...fulldexTables(executable, rom)]; // a tela cheia vai no arquivo de configurações
-    default: // Azahar
-      return [...(fullscreen ? ['-f'] : []), rom];
-  }
+/** A tela cheia vai no arquivo de configurações. GBA: o FullDex só abre direto com exatamente dois argumentos. */
+function engineArgs({ rom, gameId, save, executable }) {
+  return FULLDEX_GBA_GAMES.has(gameId) ? ['--rom', rom] : [rom, '--save', save, ...fulldexTables(executable, rom)];
 }
 
 const fail = (code, message, extra) => ({ ok: false, error: { code, message, ...extra } });
@@ -177,7 +169,7 @@ function planLaunch(root, request) {
     return { ok: true, engineId, n3ds: true, engine: engine.name, executable, rom, saves, save };
   }
   const program = (engineId === 'fulldex' && dsProgramIn(path.dirname(executable))) || executable;
-  return { ok: true, engineId, gba: FULLDEX_GBA_GAMES.has(gameId), engine: engine.name, executable: program, args: engineArgs(engineId, { rom, gameId, save, fullscreen, executable }), rom, saves, save };
+  return { ok: true, engineId, gba: FULLDEX_GBA_GAMES.has(gameId), engine: engine.name, executable: program, args: engineArgs({ rom, gameId, save, executable }), rom, saves, save };
 }
 
 module.exports = { fileProblem, unprepared, savesDirectory, engineFor, availableRoms, saveFile, planLaunch, gameIds: catalog.flatMap(group => group.games.map(game => game.id)) };

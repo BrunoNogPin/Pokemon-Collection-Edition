@@ -1,6 +1,7 @@
 // O nosso FullDex: o programa original mais as mudanças de forks/fulldex/*.patch. Ver forks/README.md.
 //   node scripts/fork.mjs prepara     baixa o código e as peças para forks/codigo (cerca de 1,5 GB, fora do Git) e aplica as nossas mudanças
 //   node scripts/fork.mjs compila     compila e põe o resultado em engines/fulldex, ao lado do original, que não muda
+//   node scripts/fork.mjs telas3ds    só a peça das telas de 3DS, que compila em segundos
 //   node scripts/fork.mjs guarda      grava em forks/fulldex as mudanças que estão em commit no código
 //   node scripts/fork.mjs novidades   mostra se saiu versão nova do original e se as nossas mudanças ainda servem nela
 // prepara usa a ROM americana de SoulSilver da pessoa (só para as tabelas de endereços) e o compilador que vem num jogo de 3DS já montado.
@@ -13,7 +14,7 @@ import { fileURLToPath } from 'node:url';
 
 const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const require = createRequire(import.meta.url);
-const { FULLDEX_FORK } = require('../electron/forks.cjs');
+const { FULLDEX_FORK, N3DS_FORK } = require('../electron/forks.cjs');
 const { engineExecutable } = require('../electron/engines.cjs');
 const { readGameCode, scanRoms } = require('../electron/roms.cjs');
 
@@ -105,6 +106,22 @@ function compila() {
   try { run(path.join(compiler, 'strip.exe'), ['-o', `${program}.novo`, path.join(build, 'ssrecomp.exe')]); fs.renameSync(`${program}.novo`, program); }
   catch (error) { fail(`Não foi possível trocar o programa: feche o jogo aberto e tente de novo (${error.code}).`); }
   console.log(`Pronto: ${path.relative(root, program)}`);
+  telas(path.dirname(program));
+}
+
+/** A peça das telas de 3DS (tools/pc/usum-addon), pelos mesmos passos do build.sh do original. Usa o que build-shim.mjs põe em tools/vulkan. */
+function telas(folder) {
+  const source = path.join(code, 'tools', 'pc', 'usum-addon'), work = path.join(parts, 'usum'), vulkan = path.join(root, 'tools', 'vulkan');
+  const glslang = path.join(vulkan, 'glslang', 'bin', 'glslang.exe');
+  if (!fs.existsSync(glslang)) fail('Falta o tools/vulkan (veja o começo de scripts/build-shim.mjs).');
+  fs.mkdirSync(work, { recursive: true });
+  run('python', ['-I', path.join(source, 'mkglsl.py'), path.join(source, 'usumfix.c'), '.'], work);
+  for (const name of ['usumfix.vert', 'usumfix.frag']) run(glslang, ['-V', name, '-o', `${name}.spv`], work);
+  fs.writeFileSync(path.join(work, 'vk_shaders.h'), execFileSync('python', ['-I', path.join(source, 'spv2h.py'), 'usumfix.vert.spv', 'usumfix.frag.spv'], { cwd: work }));
+  run(path.join(compiler, 'gcc.exe'), ['-O2', '-Wall', '-Wno-unused-function', '-Wno-unused-variable', '-shared', '-s', '-I.', `-I${source}`, `-I${path.join(vulkan, 'headers', 'include')}`,
+    '-o', 'SDL2.dll', path.join(source, 'usumfix.c'), path.join(source, 'usumfix.def'), '-static-libgcc'], work);
+  fs.copyFileSync(path.join(work, 'SDL2.dll'), path.join(folder, N3DS_FORK));
+  console.log(`Pronto: ${path.relative(root, path.join(folder, N3DS_FORK))}`);
 }
 
 function guarda() {
@@ -114,7 +131,7 @@ function guarda() {
   if (git('status', '--porcelain', '--untracked-files=no')) fail('Há mudanças no código sem commit: faça o commit em forks/codigo/fulldex antes.');
   for (const file of patchFiles()) fs.rmSync(file);
   // Sem nome nem data de quem compila no fim do arquivo, para um commit repetido não mudar os remendos.
-  git('format-patch', '--no-signature', '--zero-commit', '-o', patches, `${BASE}..launcher`);
+  git('format-patch', '--no-numbered', '--no-signature', '--zero-commit', '-o', patches, `${BASE}..launcher`);
   console.log(patchFiles().map(file => path.relative(root, file)).join('\n'));
 }
 
@@ -130,6 +147,7 @@ function novidades() {
   console.log(status === 0 ? 'As nossas mudanças encaixam nela sem conflito.' : `As nossas mudanças precisam de ajuste:\n${stdout.split('\n\n')[0].split('\n').slice(1).join('\n')}`);
 }
 
-const command = { prepara, compila, guarda, novidades }[process.argv[2]];
-if (!command) fail('Uso: node scripts/fork.mjs prepara | compila | guarda | novidades');
+const telas3ds = () => telas(path.dirname(engineExecutable(root, 'fulldex') ?? fail('Falta instalar o FullDex pelo launcher.')));
+const command = { prepara, compila, telas3ds, guarda, novidades }[process.argv[2]];
+if (!command) fail('Uso: node scripts/fork.mjs prepara | compila | telas3ds | guarda | novidades');
 await command();

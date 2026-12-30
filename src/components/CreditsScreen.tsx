@@ -12,7 +12,6 @@ const credits: { category: TextKey; items: string[][] }[] = [
       ['mGBA', 'MPL-2.0', 'github.com/mgba-emu/mgba'],
       ['mGBA-wasm (thenick775)', 'MPL-2.0', 'github.com/thenick775/mgba'],
       ['PKHeX.Core (kwsch)', 'GPL-3.0', 'github.com/kwsch/PKHeX'],
-      ['Azahar', 'GPL-3.0', 'github.com/azahar-emu/azahar'],
       ['PokeV-Recomp (didslima)', 'MIT', 'github.com/didslima/PokeV-Recomp'],
       ['ZA Recomp (Hexveil404)', 'MIT', 'github.com/Hexveil404/PokeZ-ARecomp'],
       ['AnotherLetsGoRecomp (WeslieDE)', 'MIT', 'github.com/WeslieDE/AnotherLetsGoRecomp'],

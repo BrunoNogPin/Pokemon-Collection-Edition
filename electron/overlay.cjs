@@ -20,7 +20,7 @@ const KEY = { a: 27, b: 29, q: 20, w: 26, enter: 40, escape: 41, backspace: 42, 
 /** Código de reinício dos jogos: A+B+START+SELECT no GBA; L+R+START+SELECT no DS e no 3DS. */
 const RESET = {
   gba: [['a', KEY.a], ['b', KEY.b], ['start', KEY.enter], ['select', KEY.backspace]], ds: [['l', KEY.q], ['r', KEY.w], ['start', KEY.enter], ['select', KEY.rightShift]],
-  '3ds': [KEY.q, KEY.w, KEY.enter, KEY.backspace],
+  '3ds': [['l', KEY.q], ['r', KEY.w], ['start', KEY.enter], ['select', KEY.backspace]],
 };
 const RESET_MS = 600;
 const GBA_MENU_MS = 1300; // tempo em que o menu do FullDex aparece por trás ao guardar ou carregar um estado
@@ -155,7 +155,7 @@ async function openOverlay(root, game, { language, title, keep, cheats, padLayou
 
   /** Volta ao jogo e manda as ordens; o menu some antes, para o jogo já estar na frente. */
   const resume = (...lines) => { hide(); link.send('resume'); lines.forEach(link.send); };
-  const resetKeys = () => (game.engine === '3ds' ? RESET['3ds'] : RESET[game.engine].map(([action, key]) => keyOf(action, key)));
+  const resetKeys = () => RESET[game.engine].map(([action, key]) => keyOf(action, key));
   const reset = () => [...resetKeys().map(key => `hold ${key} 1 0`), ...resetKeys().map((key, index) => `hold ${key} 0 ${index ? 0 : RESET_MS}`)];
   /** O GBA não tem tecla para estados: passa pelo menu do FullDex, com o nosso ainda por cima. */
   const throughMenu = steps => {
@@ -255,7 +255,7 @@ async function openOverlay(root, game, { language, title, keep, cheats, padLayou
       const before = isFullscreen();
       state.toggling = true;
       resume(`tap ${KEY.f11} 60`);
-      if (await until(() => state.closed || isFullscreen() !== before, FULLSCREEN_TIMEOUT_MS)) await wait(150);
+      if (await until(() => state.closed || isFullscreen() !== before, FULLSCREEN_TIMEOUT_MS)) await wait(game.engine === '3ds' ? 400 : 150); // no 3DS, até a imagem sair no tamanho novo
       if (!state.closed) link.send('menu');
     },
     quit,
