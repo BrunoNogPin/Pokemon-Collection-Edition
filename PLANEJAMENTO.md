@@ -346,6 +346,8 @@ Os de GBA também: a ponte acha a lista de figuras por busca (`shim/follower.h`)
 
 Prévias de mochila, menu do X, batalha e opções do Ultra Moon foram aprovadas pelo autor em 29/12/2026 (`forks/codigo/previas/desenhadas-2`): peças e letras nossas (fonte Fredoka, licença livre OFL), só ícones, figuras e Pokémon do jogo, e a batalha um terço menor. **Feito: comandos e golpes da batalha**, em Ultra Sun e Ultra Moon, com a opção **Visual da batalha** (Novo, Com as peças do jogo, Original); detalhes em `forks/README.md`, item 8. **Esperam o autor testar a batalha:** mochila, opções e menu do X no mesmo desenho (os textos deles estão na memória do jogo, em UTF-16). Na batalha, ainda com as peças do jogo: escolha de alvo, golpes Z, detalhes do golpe e perguntas de sim ou não. O botão grande de Z e Mega fica à esquerda dos golpes, mas só foi visto com uma imagem de teste. Japonês, coreano e chinês usam a fonte do próprio jogo, lida da memória.
 
+**Pedido do autor em 29/12/2026, para depois:** a tela de abertura e a de seleção de save devem mostrar as duas telas, parecido com o que Pokémon Black faz hoje. Entendido como sendo para os jogos de 3DS, começando por Ultra Sun e Ultra Moon; confirmar com o autor se vale para outros. Não começado.
+
 ## O que falta
 
 1. Brilliant Diamond: conferir o controle físico e o preparo do zero a partir do `.nup`; Shining Pearl, quando houver um programa que o aceite.
