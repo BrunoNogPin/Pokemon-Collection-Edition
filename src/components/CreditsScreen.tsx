@@ -28,6 +28,7 @@ const credits: { category: TextKey; items: string[][] }[] = [
       ['HOMESprites (HylianEternal)', '—', 'github.com/HylianEternal/HOMESprites'],
       ['PokeAPI', 'BSD-3-Clause', 'github.com/PokeAPI/pokeapi'],
       ['Jersey 15 (Sarah Cadigan-Fried)', 'OFL-1.1', 'github.com/scfried/soft-type-jersey'],
+      ['Fredoka (The Fredoka Project Authors)', 'OFL-1.1', 'github.com/hafontia/Fredoka-One'],
       ['.NET', 'MIT', 'github.com/dotnet/runtime'],
       ['Electron', 'MIT', 'github.com/electron/electron'],
       ['React', 'MIT', 'github.com/facebook/react'],

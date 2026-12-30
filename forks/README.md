@@ -58,6 +58,10 @@ A pasta `codigo/fulldex/gen` recebe código tirado da ROM: nunca vai para o Git,
 7. **Sun e Moon** (mesmo arquivo, `game_sm`): o programa só mostra os menus deles com a tela de baixo ligada, e a põe ao lado do jogo encolhido. A ponte (`bottom_event`, em
    `electron/shim/sdl2.c`) a liga sempre que some, e a peça desenha os menus por cima do jogo: num canto de cima no mundo (`beside_*`), no de baixo na batalha, na equipe e na mochila (`corner_on`).
    O rosto do Rotom (`rotom_map`) e as telas sem nada para apertar (`busy`) ficam escondidos; `usumfix_map` é a conversa entre as duas.
+8. **Batalha com desenho nosso em Ultra Sun e Ultra Moon** (`tools/pc/usum-addon/usum_own.h`): comandos numa barra e golpes dois a dois. `mem_find` acha na memória do jogo os nomes dos golpes (que também dizem o idioma) e a
+   fonte dele; `read_move` reconhece nome, PP, tipo e efeito na imagem da tela de baixo, comparando com essa fonte. Se um golpe não for reconhecido, volta a montagem com as peças do jogo (`lay_moves`).
+   `usumfix_pieces.txt` na pasta do jogo escolhe essa montagem; `usumfix_off.txt`, o original. As setas: a ponte pergunta a `usumfix_key` o que cada aperto faz, e A toca na tela de baixo o que está marcado.
+   As peças e as letras (`usum_ui.bin` e `usum_ui.h`) saem de `node forks/ferramentas/menus-3ds.mjs <fredoka.woff2> <pasta usum-addon>`. Letras: Fredoka, licença livre OFL. Nada do jogo vai junto.
 
 ## Tabelas dos jogos de Game Boy
 

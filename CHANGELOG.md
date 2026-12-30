@@ -24,7 +24,9 @@ Cada item fica num destes grupos: **Adicionado** (coisa nova), **Alterado** (fun
 - 3DS: opção **Menus e letras nítidos**. O launcher refaz, com mais detalhe, as imagens que o jogo já mostrou; cada tela nova fica nítida na próxima vez que você abrir o jogo. Vem desligada.
 - 3DS: os botões e as teclas agora podem ser trocados um a um na página de controles, como nos outros consoles.
 - Ultra Sun e Ultra Moon: **a tela de salvar aparece por cima do jogo**, num canto, como o Rotom. Antes o jogo encolhia para dar lugar a ela. Dá para voltar ao de antes no menu de pausa. Usa a nossa versão do FullDex.
-- Ultra Sun e Ultra Moon: dá para desligar a batalha e o menu do X feitos para uma tela só.
+- Ultra Sun e Ultra Moon: **batalha com desenho novo**, feito para uma tela só. Os comandos ficam numa barra no canto e os golpes em cartões, dois a dois, com a cor do tipo, letras nossas e o efeito no adversário.
+  As setas andam pelos comandos e pelos golpes, e A escolhe o que está marcado; a seta para baixo não foge mais da batalha. Em japonês, coreano e chinês, a letra é a do próprio jogo.
+  Em **Visual da batalha**, no menu de pausa, dá para voltar à montagem com as peças do jogo ou ao original; o jogo reabre em segundos, no mesmo ponto. Usa a nossa versão do FullDex.
 
 ### Alterado
 

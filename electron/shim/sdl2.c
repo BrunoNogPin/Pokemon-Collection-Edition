@@ -11,7 +11,7 @@
 // O programa de 3DS procura OMEGA_NX_SAVESTATE e OMEGA_NX_LOADSTATE ("quadro:arquivo") uma vez por quadro; respondemos na hora.
 #include "common.h"
 
-enum { QUIT = 0x100, WINDOW_EVENT = 0x200, KEYDOWN = 0x300, KEYUP = 0x301, TEXT = 0x303, MOUSE_FIRST = 0x400, MOUSE_LAST = 0x403, PADAXIS = 0x650, PADDOWN = 0x651, PADUP = 0x652 };
+enum { QUIT = 0x100, WINDOW_EVENT = 0x200, KEYDOWN = 0x300, KEYUP = 0x301, TEXT = 0x303, MOUSE_FIRST = 0x400, MOUSE_LAST = 0x403, PADAXIS = 0x650, PADDOWN = 0x651, PADUP = 0x652, JOY_REMOVED = 0x606, PAD_REMOVED = 0x654 };
 enum { SCAN_H = 11, SCAN_N = 17, SCAN_O = 18, SCAN_RETURN = 40, SCAN_ESCAPE = 41, SCAN_F11 = 68 };
 enum { PAD_BACK = 4, PAD_GUIDE = 5, PAD_START = 6, PAD_LSTICK = 7, PAD_RSTICK = 8, PAD_BUTTONS = 15, AXIS_LT = 4, AXIS_RT = 5 };
 #define HIDDEN 8                 // SDL_WINDOW_HIDDEN
@@ -129,6 +129,8 @@ static void read_moves(const wchar_t *name, short *source, int count, int *moved
     }
 }
 
+static void *pads[MAX_PADS];
+
 static int pad_pressed(void *pad, int input) {
     return input < PAD_LT ? real_button(pad, input) : real_axis(pad, input == PAD_LT ? AXIS_LT : AXIS_RT) > HALFWAY;
 }
@@ -200,6 +202,62 @@ static int next_step(Event *event) {
     int scan = moved_key(step.scan);
     key_event(event, scan < 0 ? step.scan : scan, step.down);
     return 1;
+}
+
+// ---------- Setas nos menus de batalha desenhados por nós (Ultra Sun e Ultra Moon) ----------
+/**
+ * No jogo, as setas são atalhos nos comandos (para baixo já foge) e os golpes são uma lista. Nos nossos menus eles ficam
+ * lado a lado: a peça de telas (usumfix_key) diz o que cada aperto faz: 0 vai para o jogo, 1 fica com ela. Vale para teclado, direcional e analógico esquerdo.
+ */
+enum { STEER = 5, L_SCAN = 20, L_PAD = 9, STICK_ON = 16000, STICK_OFF = 11000 };
+static const int steer_scan[STEER] = { 82, 81, 80, 79, 27 }, steer_pad[STEER] = { 11, 12, 13, 14, 1 }; // cima, baixo, esquerda, direita, A do programa
+static int (*screens_key)(int key);
+static uint8_t steer_was[STEER], steer_kept[STEER], stick_on[STEER];
+
+static int steer_pressed(const uint8_t *keys, int key) {
+    if (keys[steer_scan[key]]) return 1;
+    int pressed = 0;
+    if (key < 4) stick_on[key] = 0;
+    for (int i = 0; i < MAX_PADS && pads[i]; i++) {
+        pressed |= pad_pressed(pads[i], pads_moved ? pad_source[steer_pad[key]] : steer_pad[key]);
+        if (key == 4) continue;
+        int value = real_axis(pads[i], key < 2 ? 1 : 0), limit = steer_was[key] ? STICK_OFF : STICK_ON;
+        if (key & 1 ? value > limit : value < -limit) stick_on[key] = 1;
+    }
+    return pressed || (key < 4 && stick_on[key]);
+}
+
+static int l_held(const uint8_t *keys) {
+    int held = keys[L_SCAN];
+    for (int i = 0; i < MAX_PADS && pads[i]; i++) held |= pad_pressed(pads[i], pads_moved ? pad_source[L_PAD] : L_PAD);
+    return held;
+}
+
+static void steer(void) {
+    if (!screens_key) return;
+    uint8_t keys[512] = { 0 };
+    int total = 0;
+    const uint8_t *real = real_keys(&total);
+    if (real && !step_count) memcpy(keys, real, total < 512 ? total : 512);
+    if (keys_moved) move_keys(keys);
+    for (int key = 0; key < STEER; key++) {
+        int now = !step_count && steer_pressed(keys, key);
+        if (now && !steer_was[key]) {
+            int info = key == 4 && l_held(keys); // L + A: os detalhes do golpe
+            steer_kept[key] = (uint8_t)screens_key(info ? 5 : key);
+        }
+        if (!now) steer_kept[key] = 0;
+        steer_was[key] = (uint8_t)now;
+    }
+}
+
+static int kept_key(int scan) {
+    for (int key = 0; key < STEER; key++) if (steer_scan[key] == scan) return steer_kept[key];
+    return 0;
+}
+static int kept_button(int button) {
+    for (int key = 0; key < STEER; key++) if (steer_pad[key] == button) return steer_kept[key];
+    return 0;
 }
 
 /** Liga a tela de baixo: aperta e solta o ZL do programa, com alguns quadros entre um e outro. */
@@ -308,7 +366,6 @@ __declspec(dllexport) int SDL_QueueAudio(uint32_t device, const void *data, uint
 
 // ---------- Menu ----------
 static int guarded; // fechar a janela avisa o launcher, que guarda o ponto antes de mandar fechar
-static void *pads[MAX_PADS];
 static Event kept[MAX_KEPT];
 static int kept_count;
 
@@ -392,6 +449,8 @@ __declspec(dllexport) const uint8_t *SDL_GetKeyboardState(int *count) {
     if (linked()) for (int i = 0; i < 512; i++) if (menu_key(i)) keys[i] = 0;
     for (int i = 0; i < 512; i++) keys[i] |= forced[i];
     if (keys_moved) move_keys(keys);
+    steer();
+    for (int key = 0; key < STEER; key++) if (steer_kept[key]) keys[steer_scan[key]] = 0;
     if (own_screens() && (bottom_down || !in_battle())) keys[SCAN_BOTTOM] = (uint8_t)bottom_down;
     return keys;
 }
@@ -415,10 +474,17 @@ static int dead_button(int button) { return stick_click(button) && !(sticks & (b
 __declspec(dllexport) uint8_t SDL_GameControllerGetButton(void *pad, int button) {
     for (int i = 0; i < MAX_PADS && pads[i] != pad; i++) if (!pads[i]) { pads[i] = pad; break; }
     if (linked() && (step_count || menu_button(button) || dead_button(button) || is_start(button))) return 0;
+    steer();
+    if (kept_button(button)) return 0;
     return pads_moved && button >= 0 && button < PAD_LT ? (uint8_t)pad_pressed(pad, pad_source[button]) : real_button(pad, button);
 }
 
 __declspec(dllexport) int16_t SDL_GameControllerGetAxis(void *pad, int axis) {
+    if (screens_key && (axis == 0 || axis == 1)) {
+        steer();
+        int first = axis ? 0 : 2;
+        if ((stick_on[first] && steer_kept[first]) || (stick_on[first + 1] && steer_kept[first + 1])) return 0;
+    }
     int trigger = axis == AXIS_LT ? PAD_LT : axis == AXIS_RT ? PAD_RT : -1;
     if (trigger == PAD_LT && own_screens()) {
         static int battle;
@@ -466,6 +532,7 @@ __declspec(dllexport) int SDL_PollEvent(Event *event) {
         fullscreen--;
         return 1;
     }
+    steer();
     if (next_step(event) || bottom_event(event)) return 1;
     // Fechando: o estado do Quick Resume é pedido antes, e só depois de gravado o jogo recebe o aviso.
     if (quitting == 1) { quitting = 2; if (state_file[0] && frame > RESUME_FRAME * 2) ask_state(state_file); }
@@ -476,6 +543,8 @@ __declspec(dllexport) int SDL_PollEvent(Event *event) {
         return 1;
     }
     while (real_poll(event)) {
+        // O programa solta o controle desligado depois deste aviso; os que continuam voltam à lista na próxima leitura.
+        if (event->type == JOY_REMOVED || event->type == PAD_REMOVED) memset(pads, 0, sizeof pads);
         if (event->type == QUIT) {
             if (guarded && linked()) { if (!step_count) tell("closing"); continue; }
             if (!quitting) quitting = 1;
@@ -507,6 +576,9 @@ __declspec(dllexport) int SDL_PollEvent(Event *event) {
             if (event->type == KEYDOWN && !event->key.repeat) screens_map(1);
             continue;
         }
+        steer();
+        if ((event->type == KEYDOWN || event->type == KEYUP) && kept_key(event->key.scancode)) continue;
+        if ((event->type == PADDOWN || event->type == PADUP) && kept_button(event->pad.button)) continue;
         return 1;
     }
     return 0;
@@ -548,7 +620,8 @@ BOOL WINAPI DllMain(HINSTANCE self, DWORD reason, LPVOID reserved) {
     REAL(real_present, "SDL_RenderPresent");
     REAL(real_show, "SDL_ShowWindow");
     REAL(release_keys, "SDL_ResetKeyboard");
-    REAL(screens_map, "usumfix_map"); // só a nossa versão da peça de telas tem
+    REAL(screens_map, "usumfix_map"); // só a nossa versão da peça de telas tem as duas
+    REAL(screens_key, "usumfix_key");
     real_getenv = GetEnvironmentVariableW;
     wchar_t text[1024];
     if (GetEnvironmentVariableW(L"LAUNCHER_ENGINE", text, 8)) {

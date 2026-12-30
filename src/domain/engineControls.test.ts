@@ -104,12 +104,15 @@ describe('opções de 3DS', () => {
     expect([now('upscale').values, opened('Smooth'), opened('Ai')]).toEqual([['Off', 'Ai'], 'Off', 'Ai']);
   });
 
-  it('desliga e liga o desenho novo da batalha em Ultra Sun', () => {
-    expect([now('n3_new_battle').value, now('battle_buttons')]).toEqual(['true', undefined]);
-    n3ds.writeOptions(game(), { n3_new_battle: 'false' });
-    expect([now('n3_new_battle').value, existsSync(path.join(root, 'usumfix_off.txt'))]).toEqual(['false', true]);
-    n3ds.writeOptions(game(), { n3_new_battle: 'true' });
-    expect(existsSync(path.join(root, 'usumfix_off.txt'))).toBe(false);
+  it('troca o visual da batalha em Ultra Sun', () => {
+    const files = () => ['usumfix_off.txt', 'usumfix_pieces.txt'].map(name => existsSync(path.join(root, name)));
+    expect([now('n3_battle_look').value, now('battle_buttons'), files()]).toEqual(['own', undefined, [false, false]]);
+    n3ds.writeOptions(game(), { n3_battle_look: 'pieces' });
+    expect([now('n3_battle_look').value, files()]).toEqual(['pieces', [false, true]]);
+    n3ds.writeOptions(game(), { n3_battle_look: 'original' });
+    expect([now('n3_battle_look').value, files()]).toEqual(['original', [true, false]]);
+    n3ds.writeOptions(game(), { n3_battle_look: 'own' });
+    expect(files()).toEqual([false, false]);
   });
 
   it('mostra a tela de salvar por cima do jogo, com opção de voltar à de antes', () => {
