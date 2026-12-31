@@ -14,6 +14,9 @@ interface NameProps {
   /** Pode ficar em branco. empty: o que diz o botão que apaga tudo. */
   optional: boolean;
   empty?: string;
+  /** Só números, como num código. tip: o que escrever. */
+  digits?: boolean;
+  tip?: string;
   onDone: (text: string) => void;
   onBack: () => void;
 }
@@ -21,14 +24,15 @@ interface NameProps {
 const ACTION_TEXT: Record<KeyAction, TextKey> = { case: 'keyCase', symbols: 'keySymbols', space: 'keySpace', erase: 'keyErase', done: 'amountDone' };
 
 /** Escreve um nome: no teclado, digitando ou colando; no controle, com um teclado na tela. */
-export function NameEntry({ ref, device, title, value, max, optional, empty, onDone, onBack }: NameProps) {
+export function NameEntry({ ref, device, title, value, max, optional, empty, digits = false, tip, onDone, onBack }: NameProps) {
   const { t } = useI18n();
   const [text, setText] = useState(value);
   // Como nos jogos: a primeira letra sai maiúscula, e as outras, minúsculas.
-  const [page, setPage] = useState<KeyPage>(value ? 'lower' : 'upper');
-  const [at, setAt] = useState({ row: 1, column: 0 });
+  const [page, setPage] = useState<KeyPage>(digits || value ? 'lower' : 'upper');
+  const [at, setAt] = useState({ row: digits ? 0 : 1, column: 0 });
   const letters = [...text];
   const add = (letter: string) => {
+    if (digits && !/\d/.test(letter)) return;
     setText(now => ([...now].length < max ? now + letter : now));
     if (page === 'upper' && letters.length === 0) setPage('lower');
   };
@@ -43,7 +47,7 @@ export function NameEntry({ ref, device, title, value, max, optional, empty, onD
     };
     const paste = (event: ClipboardEvent) => {
       event.preventDefault();
-      const pasted = (event.clipboardData?.getData('text') ?? '').replace(/[\r\n\t]/g, '');
+      const pasted = (event.clipboardData?.getData('text') ?? '').replace(digits ? /\D/g : /[\r\n\t]/g, '');
       setText(now => [...now, ...pasted].slice(0, max).join(''));
     };
     window.addEventListener('keydown', type, true);
@@ -82,7 +86,7 @@ export function NameEntry({ ref, device, title, value, max, optional, empty, onD
       <div>
         <h3>{title}</h3>
         <p className="name-entry">{letters.map((letter, index) => <span key={index}>{letter === ' ' ? '\u00a0' : letter}</span>)}{letters.length < max && <span data-active>&nbsp;</span>}</p>
-        <p className="bank-note">{device === 'keyboard' && `${t('nameTip')} · `}{letters.length}/{max}</p>
+        <p className="bank-note">{tip ? `${tip} · ` : device === 'keyboard' && `${t('nameTip')} · `}{letters.length}/{max}</p>
         {device !== 'keyboard' && (
           <div className="keyboard" data-testid="keyboard" data-page={page}>
             {rows.map((row, line) => (

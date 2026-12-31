@@ -71,6 +71,7 @@ try {
     await who.page.getByRole('button', { name: /^Troca surpresa/ }).click();
     await who.page.getByRole('button', { name: 'Escolher quem enviar' }).click();
     await pick(who, new RegExp(mon));
+    await who.page.getByTestId('ask').getByRole('button', { name: 'Enviar' }).click();
     if (who === ana) { await who.page.getByText('Procurando alguém').waitFor(); await who.shot('6-surpresa'); await who.page.getByRole('tab', { name: 'Jogos' }).click(); }
   }
   await ana.page.getByTestId('trade-note').waitFor({ timeout: 25_000 });

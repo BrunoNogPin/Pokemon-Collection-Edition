@@ -63,7 +63,9 @@ test('diz o que há de errado com o código do amigo', async ({ page }) => {
   await connect(page);
   await page.keyboard.press('ArrowRight');
   await page.keyboard.press('Enter');
-  await page.keyboard.type('123');
+  await expect(page.getByTestId('name-entry')).toContainText('16 números · 0/16');
+  await page.keyboard.type('1-2a3');
+  await expect(page.getByTestId('name-entry')).toContainText('3/16');
   await page.keyboard.press('Enter');
   await expect(page.getByRole('status')).toHaveText('O código tem 16 números.');
 });
@@ -77,6 +79,10 @@ test('a troca surpresa abre na caixa que tem alguém e não aceita ovo', async (
   await expect(page.getByTestId('trade')).toContainText('Caixa 2');
   await expect(page.getByRole('button', { name: 'Ovo' })).toBeDisabled();
   await page.keyboard.press('Enter');
+  // Um clique só não manda ninguém embora.
+  await expect(page.getByTestId('ask')).toContainText('Enviar Pikachu?');
+  expect(await sent(page, 'wonder')).toEqual([]);
+  await page.getByTestId('ask').getByRole('button', { name: 'Enviar' }).click();
   expect(await sent(page, 'wonder')).toEqual([{ slot: { box: 1, index: 0 } }]);
 });
 

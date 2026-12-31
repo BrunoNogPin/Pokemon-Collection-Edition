@@ -75,6 +75,15 @@ export function TradePanel({ ref, settings, device, view, ask, onHints }: {
   // Alguém chamou, ou a sala abriu: mostra na hora.
   useEffect(() => { if (view?.room || view?.invites.length) setMode('friend'); }, [Boolean(view?.room), view?.invites.length]);
   useEffect(() => { if (online && mode === 'gts') void ask('browse', { on: true }); }, [online, mode]);
+  // A troca começou, ou a sala fechou, com a pergunta de sair aberta: ela não vale mais.
+  useEffect(() => { if (mode === 'friend') setDialog(now => (now?.type === 'ask' ? null : now)); }, [Boolean(view?.room), view?.room?.trading]);
+  const [late, setLate] = useState(false);
+  useEffect(() => {
+    setLate(false);
+    if (!online || view?.connected) return;
+    const timer = window.setTimeout(() => setLate(true), 5000);
+    return () => window.clearTimeout(timer);
+  }, [online, view?.connected]);
   // A sala fechou enquanto se escolhia alguém para ela.
   useEffect(() => { if (!view?.room && mode === 'friend') setChoosing(null); }, [Boolean(view?.room), mode]);
 
@@ -111,7 +120,8 @@ export function TradePanel({ ref, settings, device, view, ask, onHints }: {
   const flip = (step: number) => { const count = boxes?.boxes.length ?? 0; if (count > 0) setBox(now => (now + step + count) % count); };
   const back = () => {
     if (choosing) { setChoosing(null); return; }
-    if (view?.room) { setDialog({ type: 'ask', question: t('tradeLeave'), yes: t('tradeLeave'), run: () => void run('leave') }); return; }
+    if (view?.room?.trading) return; // já começou: vai até o fim
+    if (view?.room) { setDialog({ type: 'ask', question: `${t('tradeLeave')}?`, note: t('tradeLeaveNote'), yes: t('tradeLeave'), run: () => void run('leave') }); return; }
     if (view?.calling) { void run('hangUp'); return; }
     if (!active.startsWith('mode-')) setActive(`mode-${mode}`);
   };
@@ -192,7 +202,7 @@ export function TradePanel({ ref, settings, device, view, ask, onHints }: {
             </section>
           </div>
           <button {...nav('ready', () => void run('ready', { on: !room.ready }), 'trade-button is-main')} disabled={waiting || !room.mine || !room.theirs} data-first>{t(waiting ? 'tradeTrading' : room.ready ? 'tradeUnconfirm' : 'tradeConfirm')}</button>
-          <p className="trade-state">{room.ready && !room.theirsReady ? t('tradeWaitReady', { name }) : ''}</p>
+          <p className="trade-state">{waiting ? t('tradeTradingNote') : room.ready && !room.theirsReady ? t('tradeWaitReady', { name }) : ''}</p>
         </Panel>
       );
     }
@@ -227,13 +237,13 @@ export function TradePanel({ ref, settings, device, view, ask, onHints }: {
       <Panel title={t('tradeWonder')}>
         {waiting ? (
           <div className="trade-wait">
-            <i className="trade-ball" /><Face mon={waiting} name={waiting.nickname} /><h3>{sent ? t('tradeTrading') : t('wonderWaiting')}</h3>{!sent && <p>{t('wonderWaitingNote')}</p>}
-            <button {...nav('wonder-stop', () => void run('wonderStop'), 'trade-button')}>{t('wonderStop')}</button>
+            <i className="trade-ball" /><Face mon={waiting} name={waiting.nickname} /><h3>{sent ? t('tradeTrading') : t('wonderWaiting')}</h3><p>{sent ? `${t('tradeTradingNote')} ${t('wonderTryStopNote')}` : t('wonderWaitingNote')}</p>
+            <button {...nav('wonder-stop', () => void run('wonderStop'), 'trade-button')}>{t(sent ? 'wonderTryStop' : 'wonderStop')}</button>
           </div>
         ) : (
           <div className="trade-wait">
             <p>{t('tradeWonderNote')}</p>
-            <button {...nav('wonder', () => pick({ title: t('wonderStart'), allow: notEgg, none: t('tradeBoxEmpty'), run: slot => { setChoosing(null); void run('wonder', { slot }); } }), 'trade-button is-main')}>{t('wonderStart')}</button>
+            <button {...nav('wonder', () => pick({ title: t('wonderStart'), allow: notEgg, none: t('tradeBoxEmpty'), run: (slot, mon) => setDialog({ type: 'ask', question: t('wonderSend', { pokemon: mon.nickname }), note: t('wonderSendNote'), yes: t('wonderGo'), run: () => { setChoosing(null); void run('wonder', { slot }); } }) }), 'trade-button is-main')}>{t('wonderStart')}</button>
           </div>
         )}
       </Panel>
@@ -260,13 +270,13 @@ export function TradePanel({ ref, settings, device, view, ask, onHints }: {
           <button key={offer.id} {...nav(`offer-${offer.id}`, () => respond(offer), 'row')}>
             <em>{t('gtsGives')}</em><Face mon={offer.mon} name={nameOf(offer.mon.species)} />
             <em>{t('gtsWants')}</em><Face mon={{ species: offer.want.species, level: 1, shiny: offer.want.shiny }} name={nameOf(offer.want.species)}>{wantText(offer.want)}</Face>
-            <b>{have ? t('gtsHave') : ''}</b>
+            <b data-none={!have || undefined}>{t(have ? 'gtsHave' : 'gtsHaveNot')}</b>
           </button>
         ))}</div>
       ))}
       {page === 'ask' && (
         <div className="trade-form">
-          <button {...nav('want-species', () => setDialog({ type: 'species' }), 'row')}><span>{t('gtsWhich')}</span>{want.species > 0 ? <Face mon={{ species: want.species, level: 1, shiny: want.shiny }} name={nameOf(want.species)}>{wantText(want)}</Face> : <strong>…</strong>}</button>
+          <button {...nav('want-species', () => setDialog({ type: 'species' }), 'row')}><span>{t('gtsWhich')}</span>{want.species > 0 ? <Face mon={{ species: want.species, level: 1, shiny: want.shiny }} name={nameOf(want.species)}>{wantText(want)}</Face> : <strong>{t('gtsChoose')}</strong>}</button>
           <p className="row"><span>{t('gtsLevel')}</span>
             {[-10, -1].map(step => <button key={step} {...nav(`level${step}`, () => setWant({ ...want, minLevel: Math.max(1, want.minLevel + step) }), 'trade-button')}>−{-step}</button>)}
             <strong>{want.minLevel}</strong>
@@ -336,12 +346,12 @@ export function TradePanel({ ref, settings, device, view, ask, onHints }: {
           </aside>
           <div className="trade-main">
             {choosing ? choice(choosing) : mode === 'friend' ? friendMode() : mode === 'wonder' ? wonderMode() : gtsMode()}
-            <p className="trade-message" role="status">{message}</p>
+            <p className="trade-message" role="status">{message || (late ? t('tradeNotYet') : '')}</p>
           </div>
         </div>
       )}
       {dialog?.type === 'name' && <NameEntry ref={front} device={device} title={t('tradeYourName')} value={view?.name ?? ''} max={12} optional={false} onBack={() => setDialog(null)} onDone={name => { setDialog(null); void run('name', { name }).then(done => { if (done && !online) void ask('online', { on: true }); }); }} />}
-      {dialog?.type === 'code' && <NameEntry ref={front} device={device} title={t('tradeEnterCode')} value="" max={19} optional={false} onBack={() => setDialog(null)} onDone={code => { setDialog(null); void run('call', { code }); }} />}
+      {dialog?.type === 'code' && <NameEntry ref={front} device={device} title={t('tradeEnterCode')} value="" max={16} digits tip={t('tradeCodeTip')} optional={false} onBack={() => setDialog(null)} onDone={code => { setDialog(null); void run('call', { code }); }} />}
       {dialog?.type === 'species' && (
         <div className="bank-ask" role="dialog" aria-label={t('gtsWhich')}><div className="trade-species"><h3>{t('gtsWhich')}</h3>
           <Picker ref={front} device={device} start={want.species} items={names.map(entry => ({ id: entry.species, label: entry.name, icon: <SpeciesIcon species={entry.species} name="" /> }))} onBack={() => setDialog(null)} onPick={species => { setWant({ ...want, species }); setDialog(null); }} />
