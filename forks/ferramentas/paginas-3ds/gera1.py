@@ -212,7 +212,7 @@ pg+=pmenu('xy-party-menu',2,'y/time-menu y/tm2 y/tm3 y/ia-a2',dict(veu='ffffff f
 pg+=options('xy-options',2,'y/opcoes y/opcoes2',dict(box='6a6470 3a3642',cur='3 49 fb3031 90',r=50,r2=36,on='ffffff ffe4f4 1 ff5a3c',off='ffffff d4d2d8 1 8a8492',lab='150 60 2a2630',val='ffffff f0dcfa',valc='150 60 5a1c64',msg='30363c 14181c 1 6a747c 5'))
 pg+=duo('xy-summary',2,'y/resumo1 y/resumo1b y/resumo2',bg='t 200 28 218 60',dark='0.1')+duo('xy-summary2',2,'y/resumo3',bg='t 0 60 50 120',dark='0.1')
 pg+='\npage oras-field 4 field\n#: or/campo-ab5\n'
-pg+=duo('oras-title',4,'or/ab2',bg='t 0 150 428 240',dark='0.5',flag=' open')+duo('oras-continue',4,'or/ab4',bg='t 0 210 12 220',dark='0.2',flag=' open')+duo('oras-dex-top',4,'or/dex1',bg='t 10 20 90 100',dark='0.25')+duo('oras-dex',4,'or/dex2',dark='0.75')
+pg+=duo('oras-title',4,'or/ab2',bg='b 20 20 300 180',dark='0.7',flag=' open')+duo('oras-continue',4,'or/ab4',bg='t 0 210 12 220',dark='0.2',flag=' open')+duo('oras-dex-top',4,'or/dex1',bg='t 10 20 90 100',dark='0.25')+duo('oras-dex',4,'or/dex2',dark='0.75')
 pg+=bag('oras-bag',4,'or/bolsa or/ia-b',oras)
 pg+=party('oras-party',4,'or/time or/ia-a',dict(bg='9adf8a 2f8a5c',r=36,cur=('3 57 fa0301 130','164 67 fa0301 130'),on='ffffff fff0a8 1 e8382c',off='c8fbff 5ccfe4 1 0f8fb0',ny=23.6,fx=22,fy=22,aro='0f8fb0',gen='{} {}',lv=0,lvc='0f6a86',bar='2c8c84 0f4c50'))
 pg+=pmenu('oras-party-menu',4,'or/time-menu or/tm2 or/tm3 or/ia-a2',dict(veu='ffffff ffffff 0.5',msg='4f8a86 2f625e 0.97 e87060 5',has='fefefd 25',hp='254 216',vx=314.4,volta='300 226 41608c',cond='227 218 ffffff 30',nar=0,cur='314 212 f60303 100',cur2='224 212 f80301 100',sub='168 217 ffffff 30',scur='135 212 f90200 110',r=26,on='ffffff ffe07a 1 e8382c',off='ffffff d4d4d8 1 6a6a74'))

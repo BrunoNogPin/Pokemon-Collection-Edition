@@ -138,6 +138,22 @@ static HWND own_window(void) {
     return main_window;
 }
 
+/** A janela tem a vez, mas outra pode continuar desenhada por cima (acontece quando o launcher se esconde na mesma hora): ela sobe. */
+static void uncover(void) {
+    RECT mine, other, both;
+    if (GetForegroundWindow() != main_window || !GetWindowRect(main_window, &mine)) return;
+    for (HWND next = GetWindow(main_window, GW_HWNDPREV); next; next = GetWindow(next, GW_HWNDPREV)) {
+        DWORD owner;
+        GetWindowThreadProcessId(next, &owner);
+        if (owner == GetCurrentProcessId() || !IsWindowVisible(next) || IsIconic(next) || GetWindowLongW(next, GWL_EXSTYLE) & WS_EX_TOPMOST) continue;
+        if (!GetWindowRect(next, &other) || !IntersectRect(&both, &mine, &other)) continue;
+        // Só pedir o topo não basta quando o Windows acha que ela já está lá.
+        SetWindowPos(main_window, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+        SetWindowPos(main_window, HWND_NOTOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+        return;
+    }
+}
+
 /** Volta para a frente. O Windows só aceita o pedido de quem divide a entrada com a janela que está lá. */
 static void take_focus(HWND window) {
     HWND front = GetForegroundWindow();
@@ -183,6 +199,7 @@ static void watch_window(void) {
     if (!revealed || !linked() || now < next || !own_window()) return;
     next = now + WINDOW_CHECK_MS;
     if (!since) { since = now; told = asked_fullscreen(); }
+    uncover();
     int state = covers_screen(main_window), steady = state >= 0 && state == last;
     last = state;
     if (!steady) return;

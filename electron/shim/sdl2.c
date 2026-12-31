@@ -12,7 +12,7 @@
 #include "common.h"
 
 enum { QUIT = 0x100, WINDOW_EVENT = 0x200, KEYDOWN = 0x300, KEYUP = 0x301, TEXT = 0x303, MOUSE_FIRST = 0x400, MOUSE_LAST = 0x403, PADAXIS = 0x650, PADDOWN = 0x651, PADUP = 0x652, JOY_REMOVED = 0x606, PAD_REMOVED = 0x654 };
-enum { SCAN_H = 11, SCAN_N = 17, SCAN_O = 18, SCAN_RETURN = 40, SCAN_ESCAPE = 41, SCAN_F11 = 68 };
+enum { SCAN_A = 27, SCAN_BACKSPACE = 42, SCAN_H = 11, SCAN_N = 17, SCAN_O = 18, SCAN_RETURN = 40, SCAN_ESCAPE = 41, SCAN_F11 = 68 };
 enum { PAD_BACK = 4, PAD_GUIDE = 5, PAD_START = 6, PAD_LSTICK = 7, PAD_RSTICK = 8, PAD_BUTTONS = 15, AXIS_LT = 4, AXIS_RT = 5 };
 #define HIDDEN 8                 // SDL_WINDOW_HIDDEN
 #define RESUME_FRAME 30          // o jogo já ligou, mas ainda está na tela preta
@@ -141,6 +141,12 @@ static void move_keys(uint8_t *keys) {
     memcpy(real, keys, sizeof real);
     for (int i = 0; i < 512; i++) if (key_moved[i]) keys[i] = key_taken[i] ? 0 : real[key_source[i]];
 }
+
+/**
+ * O programa não entrega o START e o SELECT ao jogo: as teclas deles abrem a pausa própria, que fica preta atrás da nossa. Então o START
+ * da pessoa vale pelo A, que é o que o "PRESS START" aceita, e o SELECT não faz nada. O reinício do launcher segura as duas de verdade.
+ */
+static int no_pause(int scan) { return engine != N3DS ? scan : scan == SCAN_RETURN ? SCAN_A : scan == SCAN_BACKSPACE ? -1 : scan; }
 
 /** A tecla do programa que esta aciona; -1 se nenhuma. */
 static int moved_key(int scan) {
@@ -449,6 +455,10 @@ __declspec(dllexport) const uint8_t *SDL_GetKeyboardState(int *count) {
     if (linked()) for (int i = 0; i < 512; i++) if (menu_key(i)) keys[i] = 0;
     for (int i = 0; i < 512; i++) keys[i] |= forced[i];
     if (keys_moved) move_keys(keys);
+    if (engine == N3DS && linked() && !step_count && !memchr(forced, 1, sizeof forced)) {
+        keys[SCAN_A] |= keys[SCAN_RETURN];
+        keys[SCAN_RETURN] = keys[SCAN_BACKSPACE] = 0;
+    }
     steer();
     for (int key = 0; key < STEER; key++) if (steer_kept[key]) keys[steer_scan[key]] = 0;
     if (own_screens() && (bottom_down || !in_battle())) keys[SCAN_BOTTOM] = (uint8_t)bottom_down;
@@ -567,8 +577,8 @@ __declspec(dllexport) int SDL_PollEvent(Event *event) {
                 key_event(event, start_key, down);
             } else if (stick_click(event->pad.button)) continue;
         }
-        if (keys_moved && (event->type == KEYDOWN || event->type == KEYUP)) {
-            int scan = moved_key(event->key.scancode);
+        if ((keys_moved || engine == N3DS) && (event->type == KEYDOWN || event->type == KEYUP)) {
+            int scan = no_pause(moved_key(event->key.scancode));
             if (scan < 0) continue;
             if (scan != event->key.scancode) { event->key.scancode = scan; event->key.sym = key_from_scancode(scan); }
         }

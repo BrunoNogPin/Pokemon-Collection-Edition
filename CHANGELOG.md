@@ -51,6 +51,8 @@ Cada item fica num destes grupos: **Adicionado** (coisa nova), **Alterado** (fun
 
 ### Corrigido
 
+- O jogo às vezes abria atrás de outra janela, embora já respondesse aos botões. Agora ele vem para a frente sozinho.
+- 3DS: **Enter funciona no "PRESS START"** e vale como o A. Antes ele deixava a tela preta e o jogo parado. Backspace, que fazia o mesmo, não faz mais nada.
 - Ultra Sun e Ultra Moon: sem controle ligado, as setas do teclado fazem o personagem andar. Antes chamavam a Poké Montaria.
 - 3DS: **os controles seguem o padrão do launcher**: as mesmas teclas dos outros consoles e o estilo de controle escolhido nas Configurações.
 - Jogos de Alola: **sem contorno também nas batalhas**. A opção só tirava as linhas no mundo.
