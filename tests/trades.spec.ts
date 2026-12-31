@@ -14,7 +14,7 @@ test.beforeEach(async ({ page }) => {
     const mon = (index: number, species: number, name: string, egg = false) => ({ index, species, name, nickname: name, level: 30, shiny: false, egg, item: null, trainer: 'Zé' });
     const boxes = { generation: 9, trainer: '', trainerId: '', playTime: '', money: 0, badges: 0, caught: 0, seen: 0, party: [], stored: 3, currentBox: 0,
       boxes: [{ name: 'BOX1', size: 30, mons: [] }, { name: 'BOX2', size: 30, mons: [mon(0, 25, 'Pikachu'), mon(1, 1, 'Ovo', true), mon(7, 6, 'Charizard')] }] };
-    const view: Record<string, unknown> = { code: '123456789012', name: '', online: false, connected: false, friends: [], invites: [], calling: null, room: null, wonder: null, pending: [], history: [], notice: null,
+    const view: Record<string, unknown> = { code: '1234567890123456', name: '', online: false, connected: false, friends: [], invites: [], calling: null, room: null, wonder: null, pending: [], history: [], notice: null,
       offers: [{ id: 'a', mon: { species: 6, level: 40, shiny: false }, want: { species: 6, minLevel: 50, shiny: false }, at: 2 }, { id: 'b', mon: { species: 6, level: 12, shiny: true }, want: { species: 25, minLevel: 10, shiny: false }, at: 1 }] };
     const calls: { action: string; options: Record<string, unknown> }[] = [];
     const listeners: ((event: unknown) => void)[] = [];
@@ -48,7 +48,7 @@ const connect = async (page: import('@playwright/test').Page) => {
   await page.keyboard.press('Enter');
   await page.keyboard.type('Zeca');
   await page.keyboard.press('Enter');
-  await expect(page.getByTestId('trade-code')).toHaveText('1234-5678-9012');
+  await expect(page.getByTestId('trade-code')).toHaveText('1234-5678-9012-3456');
 };
 
 test('só conecta depois de explicar e de a pessoa escolher o nome', async ({ page }) => {
@@ -65,7 +65,7 @@ test('diz o que há de errado com o código do amigo', async ({ page }) => {
   await page.keyboard.press('Enter');
   await page.keyboard.type('123');
   await page.keyboard.press('Enter');
-  await expect(page.getByRole('status')).toHaveText('O código tem 12 números.');
+  await expect(page.getByRole('status')).toHaveText('O código tem 16 números.');
 });
 
 test('a troca surpresa abre na caixa que tem alguém e não aceita ovo', async ({ page }) => {

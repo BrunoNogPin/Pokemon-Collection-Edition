@@ -18,24 +18,28 @@ static class Trades
             {
                 if (mon.Data != data || mon.Context != context) return new Failure("CHANGED");
                 bank.Remove(to.Box, to.Index);
-                Keep(bank, to.File);
             }
-            return new Traded(mon.Data, mon.Context, Reader.Describe(pk, to.Index, true)!, to.Box, to.Index, kind == "take" ? bank.View() : null);
+            // A resposta antes de gravar: se ela falhar, nada mudou.
+            var answer = new Traded(mon.Data, mon.Context, Reader.Describe(pk, to.Index, true)!, to.Box, to.Index, kind == "take" ? bank.View() : null);
+            if (kind == "take") Keep(bank, to.File);
+            return answer;
         }
         if (kind != "put") return new Failure("BAD_REQUEST");
         if (Read(data, context) is not { } arrived) return new Failure("BAD_POKEMON");
         var (box, index) = (Math.Max(0, to.Box), Math.Clamp(to.Index, 0, Bank.BoxSize - 1));
-        if (again && bank.Content.Mons.Find(mon => mon.Data == data && mon.Context == context) is { } here) (box, index) = (here.Box, here.Index);
+        var isHere = again && bank.Content.Mons.Exists(mon => mon.Data == data && mon.Context == context);
+        if (isHere && bank.Content.Mons.Find(mon => mon.Data == data && mon.Context == context) is { } here) (box, index) = (here.Box, here.Index);
         else
         {
             (box, index) = bank.FreeSlot(box, index);
             bank.Add(arrived, box, index);
-            Keep(bank, to.File);
         }
-        return new Traded(null, null, Reader.Describe(arrived, index, true)!, box, index, bank.View());
+        var placed = new Traded(null, null, Reader.Describe(arrived, index, true)!, box, index, bank.View());
+        if (!isHere) Keep(bank, to.File);
+        return placed;
     }
 
-    /** O que veio de outra pessoa: só passa o que a biblioteca lê e escreve de volta igual. */
+    /** O que veio de outra pessoa: só passa o que a biblioteca lê, descreve e escreve de volta igual. Um que ela não descreve deixaria as caixas ilegíveis. */
     static PKM? Read(string? data, string? context)
     {
         if (data is null || !Enum.TryParse<EntityContext>(context, out var from) || !Enum.IsDefined(from) || from == EntityContext.None) return null;
@@ -44,6 +48,8 @@ static class Trades
             var bytes = Convert.FromBase64String(data);
             if (Bank.Unpack(new BankMon(0, 0, 0, from.ToString(), data), true) is not { Species: > 0 } pk || pk.Context != from) return null;
             if (pk.Species > pk.MaxSpeciesID || pk.CurrentLevel is < 1 or > 100 || !pk.Valid) return null;
+            if (Enumerable.Range(0, 4).Any(slot => pk.GetMove(slot) > pk.MaxMoveID || pk.GetRelearnMove(slot) > pk.MaxMoveID)) return null; // o de um ovo só apareceria ao nascer
+            if (Reader.Describe(pk, 0, true) is null) return null;
             return Bank.Pack(pk).AsSpan().SequenceEqual(bytes) ? pk : null;
         }
         catch (Exception) { return null; }

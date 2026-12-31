@@ -341,7 +341,7 @@ export function TradePanel({ ref, settings, device, view, ask, onHints }: {
         </div>
       )}
       {dialog?.type === 'name' && <NameEntry ref={front} device={device} title={t('tradeYourName')} value={view?.name ?? ''} max={12} optional={false} onBack={() => setDialog(null)} onDone={name => { setDialog(null); void run('name', { name }).then(done => { if (done && !online) void ask('online', { on: true }); }); }} />}
-      {dialog?.type === 'code' && <NameEntry ref={front} device={device} title={t('tradeEnterCode')} value="" max={14} optional={false} onBack={() => setDialog(null)} onDone={code => { setDialog(null); void run('call', { code }); }} />}
+      {dialog?.type === 'code' && <NameEntry ref={front} device={device} title={t('tradeEnterCode')} value="" max={19} optional={false} onBack={() => setDialog(null)} onDone={code => { setDialog(null); void run('call', { code }); }} />}
       {dialog?.type === 'species' && (
         <div className="bank-ask" role="dialog" aria-label={t('gtsWhich')}><div className="trade-species"><h3>{t('gtsWhich')}</h3>
           <Picker ref={front} device={device} start={want.species} items={names.map(entry => ({ id: entry.species, label: entry.name, icon: <SpeciesIcon species={entry.species} name="" /> }))} onBack={() => setDialog(null)} onPick={species => { setWant({ ...want, species }); setDialog(null); }} />

@@ -82,7 +82,7 @@ const TABLE = {
   tradeStuck: ['Não consegui guardar o Pokémon na caixa agora. Ele está a salvo e chega quando o launcher abrir de novo.', 'Could not put the Pokémon in the box now. It is safe and will arrive when the launcher opens again.', 'No se pudo guardar el Pokémon ahora. Está a salvo y llegará cuando se vuelva a abrir el launcher.', '今はボックスに入れられませんでした。ポケモンは無事で、次にランチャーを開いたときにとどきます。'],
   gtsGone: ['Esse pedido já foi atendido.', 'That request has already been answered.', 'Esa petición ya fue atendida.', 'そのおねがいは、もうおわりました。'],
   gtsBack: ['Seu Pokémon voltou para a caixa.', 'Your Pokémon is back in its box.', 'Tu Pokémon volvió a la caja.', 'ポケモンがボックスにもどりました。'],
-  trade_BAD_CODE: ['O código tem 12 números.', 'The code has 12 numbers.', 'El código tiene 12 números.', 'コードは12けたの数字です。'],
+  trade_BAD_CODE: ['O código tem 16 números.', 'The code has 16 numbers.', 'El código tiene 16 números.', 'コードは16けたの数字です。'],
   trade_OWN_CODE: ['Esse é o seu próprio código.', 'That is your own code.', 'Ese es tu propio código.', 'それはあなたのコードです。'],
   trade_OFFLINE: ['Sem conexão no momento. Tente de novo em instantes.', 'No connection right now. Try again in a moment.', 'Sin conexión ahora. Inténtalo en un momento.', '今はつながっていません。少し待ってからもう一度おためしください。'],
   trade_EGG: ['Ovos não entram nesta troca.', 'Eggs cannot be traded here.', 'Aquí no se intercambian huevos.', 'タマゴは交換できません。'],

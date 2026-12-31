@@ -5,7 +5,7 @@ import { fits, nextSpot, showCode, sortOffers } from './trade';
 const mon = (species: number, level: number, extra = {}) => ({ species, level, shiny: false, egg: false, ...extra }) as PokemonInfo;
 
 describe('tela das trocas', () => {
-  it('mostra o código em grupos de quatro', () => expect(showCode('123456789012')).toBe('1234-5678-9012'));
+  it('mostra o código em grupos de quatro', () => expect(showCode('1234567890123456')).toBe('1234-5678-9012-3456'));
 
   it('só serve quem cumpre o pedido inteiro', () => {
     const want = { species: 25, minLevel: 20, shiny: true };

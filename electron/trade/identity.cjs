@@ -1,7 +1,7 @@
-// Quem é quem nas trocas: um par de chaves por launcher. O código de amigo sai delas, então ninguém se passa por outro.
+// Quem é quem nas trocas: um par de chaves por launcher. O código de amigo sai delas: para se passar por outro, seria preciso achar chaves que dessem o mesmo código.
 const crypto = require('node:crypto');
 
-const CODE = /^\d{12}$/;
+const CODE = /^\d{16}$/;
 const raw = key => key.export({ format: 'der', type: 'spki' }).toString('base64');
 const publicKey = data => crypto.createPublicKey({ key: Buffer.from(data, 'base64'), format: 'der', type: 'spki' });
 const privateKey = data => crypto.createPrivateKey({ key: Buffer.from(data, 'base64'), format: 'der', type: 'pkcs8' });
@@ -11,12 +11,15 @@ function createKeys() {
   return { sign: make('ed25519'), box: make('x25519') };
 }
 const card = keys => ({ s: keys.sign.open, b: keys.box.open });
-/** Doze números tirados das duas chaves públicas. */
+/** Dezesseis números tirados das duas chaves públicas. */
 function codeOf({ s, b }) {
   const hash = crypto.createHash('sha256').update(`${s}|${b}`).digest();
-  return (hash.readBigUInt64BE(0) % 1_000_000_000_000n).toString().padStart(12, '0');
+  return (hash.readBigUInt64BE(0) % 10_000_000_000_000_000n).toString().padStart(16, '0');
 }
-const isCard = value => typeof value?.s === 'string' && typeof value?.b === 'string' && value.s.length < 100 && value.b.length < 100;
+// Chaves só na escrita exata: a mesma chave escrita de outro jeito daria outro código, e tentativas de graça a quem quisesse imitar um.
+const HEAD = { s: '302a300506032b6570032100', b: '302a300506032b656e032100' };
+const isKey = (value, head) => { if (typeof value !== 'string' || value.length !== 60) return false; const data = Buffer.from(value, 'base64'); return data.length === 44 && data.toString('base64') === value && data.subarray(0, 12).toString('hex') === head; };
+const isCard = value => isKey(value?.s, HEAD.s) && isKey(value?.b, HEAD.b);
 const shared = (keys, peer) => Buffer.from(crypto.hkdfSync('sha256', crypto.diffieHellman({ privateKey: privateKey(keys.box.secret), publicKey: publicKey(peer.b) }), '', 'trocas-1', 32));
 
 /** Recado que só o destinatário lê, e que só o remetente poderia ter escrito. */

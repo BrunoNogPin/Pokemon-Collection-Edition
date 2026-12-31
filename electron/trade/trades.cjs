@@ -14,6 +14,9 @@ const DAY = 24 * 3600_000;
 const OFFER_DAYS = 30;
 const MOST_OFFERS = 10;
 const HISTORY = 40;
+const DONE = 400;     // trocas terminadas que ainda reconhecemos
+const CANCELLED = 60; // desistências em que uma decisão atrasada ainda vale
+const TRIES = 5;
 const BEACON_MS = 5000;
 const PAIR_MS = 12_000;
 const ANSWER_MS = 30_000;
@@ -47,7 +50,7 @@ function publicMon(mon) {
  * vault: { peek(slot), take(slot, data), put(pokemon, slot|null, again), look(pokemon) }, que mexe nas caixas do launcher.
  * store: { load(), save(state) }. onChange: algo mudou na tela. boxes: chamado quando as caixas mudaram.
  */
-function createTrades({ vault, store, space, onChange = () => {}, onBoxes = () => {}, onNotice = () => {}, now = Date.now, times = {} }) {
+function createTrades({ vault: boxes, store, space, onChange = () => {}, onBoxes = () => {}, onNotice = () => {}, now = Date.now, times = {} }) {
   const wait = { beacon: BEACON_MS, pair: PAIR_MS, answer: ANSWER_MS, cancel: CANCEL_MS, ...times };
   const loaded = store.load();
   const state = loaded?.version === VERSION ? loaded : { version: VERSION, keys: identity.createKeys(), online: false, name: '', friends: [], trades: [], history: [], owed: [] };
@@ -63,6 +66,8 @@ function createTrades({ vault, store, space, onChange = () => {}, onBoxes = () =
   let work = Promise.resolve();
   const timers = new Set();
 
+  /** As caixas: uma falha do leitor é uma resposta como outra, nunca uma exceção no meio de uma troca. */
+  const vault = Object.fromEntries(['peek', 'take', 'put', 'look'].map(name => [name, async (...given) => { try { return await boxes[name](...given) ?? { ok: false }; } catch (error) { console.error('[trocas]', name, error); return { ok: false }; } }]));
   const save = () => store.save(state);
   const changed = () => onChange(view());
   const tell = (key, extra = {}) => { notice = { key, at: now(), ...extra }; onNotice(notice); };
@@ -90,12 +95,24 @@ function createTrades({ vault, store, space, onChange = () => {}, onBoxes = () =
     state.trades.push(trade);
     save();
     const taken = await vault.take(slot, trade.mine);
-    if (!taken?.ok) { drop(trade); return taken?.error ?? 'CHANGED'; }
+    if (!taken.ok) {
+      // CHANGED: não saiu. Outra falha pode ter vindo depois de gravar: aí a única cópia é a nossa.
+      const still = taken.error === 'CHANGED' ? null : await vault.peek(slot);
+      if (!still || (still.ok && print(still) === print(trade.mine))) drop(trade); else await giveBack(trade, null, true);
+      return taken.error ?? 'UNEXPECTED';
+    }
     trade.state = 'held';
     save();
     onBoxes();
     return null;
   }
+  /** Terminou: se a decisão chegar de novo, é só agradecer. */
+  const finish = id => { state.done = [id, ...(state.done ?? []).filter(entry => entry !== id)].slice(0, DONE); };
+  /** Uma troca já mandada que voltou: se o outro lado tinha decidido antes, o Pokémon dele ainda é nosso. */
+  const undo = trade => { state.cancelled = [...(state.cancelled ?? []), { id: trade.id, kind: trade.kind, peer: trade.peer, mon: trade.mine.mon, wants: trade.extra?.wants, wanted: trade.wanted }].slice(-CANCELLED); };
+  /** O que chegou é o combinado? Na surpresa, qualquer um é. */
+  const agreed = ({ kind, wants, wanted }, message, mon) => (kind === 'friend' ? print(message) === wants
+    : kind !== 'gts' || (!mon.egg && ['species', 'level', 'shiny', 'form', 'gender'].every(key => publicMon(mon)?.[key] === wanted?.[key])));
   const drop = trade => { state.trades = state.trades.filter(entry => entry !== trade); save(); };
   async function giveBack(trade, why, again = false) {
     trade.state = 'returning';
@@ -127,6 +144,12 @@ function createTrades({ vault, store, space, onChange = () => {}, onBoxes = () =
       } else if (trade.state === 'held') await giveBack(trade, null, true);
       else if (trade.state === 'returning') await giveBack(trade, trade.why, true);
       else if (trade.state === 'received') await keep(trade, true);
+      else if (trade.state === 'sent' && (trade.cancelling || trade.kind === 'wonder')) {
+        // O prazo se perdeu ao fechar. Ele volta para a caixa, sem recomeçar a surpresa sozinho.
+        const cancelling = trade.cancelling;
+        Object.assign(trade, { cancelling: false, again: false, stopped: true });
+        if (cancelling) cancel(trade, wait.cancel * 2); else answerBy(trade);
+      }
     }
   }
 
@@ -147,11 +170,12 @@ function createTrades({ vault, store, space, onChange = () => {}, onBoxes = () =
     const { id } = message;
     const owed = state.owed.find(entry => entry.id === id);
     if (owed) { letter(owed.peer, { kind: 'accept', id, data: owed.data, context: owed.context }); clear('c', me, id); return; }
+    if (state.done?.includes(id)) { clear('c', me, id); return; }
     if (!isPokemon(message)) { refuse(from, id, 'tradeRefused'); return; }
     const seen = await vault.look(message);
     if (!seen?.ok) { refuse(from, id, 'tradeRefused'); return; }
     if (message.type === 'friend') {
-      const fair = room?.open && room.peer.code === from.code && room.ready && room.mine && room.theirs && tradeId() === id
+      const fair = room?.open && room.peer.code === from.code && room.ready && room.mine && room.theirs && isId(message.turn) && tradeId(message.turn) === id
         && print(message) === print(room.theirs) && message.wants === print(room.mine);
       if (!fair) { refuse(from, id, 'tradeChanged'); return; }
       const trade = { id, kind: 'friend', role: 'A', peer: from, name: room.name };
@@ -189,19 +213,25 @@ function createTrades({ vault, store, space, onChange = () => {}, onBoxes = () =
   }
   const resend = trade => letter(trade.peer, { kind: 'commit', id: trade.id, type: trade.kind, data: trade.mine.data, context: trade.mine.context, ...trade.extra });
 
+  const tryAgain = (from, message) => { message.tries = (message.tries ?? 0) + 1; if (message.tries <= TRIES) later(wait.cancel, () => answered(from, message)); };
+
   async function answered(from, message) {
     const trade = find(message.id);
     const thanks = () => { clear('c', me, message.id); whisper(from, { kind: 'ack', id: message.id }); };
     if (!trade) {
       // Cancelamos, mas a decisão já tinha sido tomada: o que mandaram é nosso.
       const late = state.cancelled?.find(entry => entry.id === message.id && entry.peer.code === from.code);
-      if (late && message.kind === 'accept' && isPokemon(message)) {
-        state.cancelled = state.cancelled.filter(entry => entry !== late);
-        const placed = await vault.put(message, null, false);
-        if (placed?.ok) { onBoxes(); tell('tradeDone', { mon: placed.mon, sent: late.mon, place: placed.box }); }
-        save();
-      }
-      if (message.kind === 'accept') thanks(); else clear('c', me, message.id);
+      if (message.kind !== 'accept') { clear('c', me, message.id); return; }
+      if (!late) { if (state.done?.includes(message.id)) thanks(); return; } // sem saber dela, não agradecemos: o outro lado apagaria a única cópia
+      const seen = isPokemon(message) ? await vault.look(message) : { ok: false, error: 'BAD_POKEMON' };
+      const isRight = seen.ok && agreed(late, message, seen.mon);
+      const placed = isRight ? await vault.put(message, null, true) : null;
+      if ((isRight && !placed.ok) || (!seen.ok && seen.error !== 'BAD_POKEMON')) { tryAgain(from, message); return; }
+      state.cancelled = state.cancelled.filter(entry => entry !== late);
+      finish(message.id);
+      save();
+      if (placed) { onBoxes(); tell('tradeDone', { mon: placed.mon, sent: late.mon, place: placed.box }); }
+      thanks();
       changed();
       return;
     }
@@ -209,13 +239,15 @@ function createTrades({ vault, store, space, onChange = () => {}, onBoxes = () =
     if (message.kind === 'refuse') {
       clear('c', me, message.id);
       const back = trade.kind === 'wonder' && !trade.stopped ? { slot: trade.mine.slot, expected: print(trade.mine) } : null;
+      undo(trade);
       await giveBack(trade, back ? null : ['tradeRefused', 'tradeChanged', 'gtsGone'].includes(message.why) ? message.why : 'tradeRefused');
       if (back) await startWonder(back.slot, back.expected);
       return;
     }
-    const seen = isPokemon(message) ? await vault.look(message) : null;
-    const right = seen?.ok && (trade.kind !== 'friend' || print(message) === trade.extra.wants);
-    if (!right) { await giveBack(trade, 'tradeRefused'); clear('c', me, message.id); return; }
+    const seen = isPokemon(message) ? await vault.look(message) : { ok: false, error: 'BAD_POKEMON' };
+    if (!seen.ok && seen.error !== 'BAD_POKEMON') { tryAgain(from, message); return; } // o leitor falhou, não o Pokémon
+    finish(message.id);
+    if (!seen.ok || !agreed({ kind: trade.kind, wants: trade.extra?.wants, wanted: trade.wanted }, message, seen.mon)) { await giveBack(trade, 'tradeRefused'); thanks(); return; }
     trade.theirs = { data: message.data, context: message.context };
     trade.state = 'received';
     save();
@@ -227,27 +259,29 @@ function createTrades({ vault, store, space, onChange = () => {}, onBoxes = () =
   // ----------------------------------------------------------- com um amigo
   function resetRoom() { if (room) room = { ...room, mine: null, theirs: null, ready: false, theirsReady: null }; }
   const knows = code => state.friends.find(friend => friend.code === code);
+  /** O código de um amigo com outras chaves: alguém tentando se passar por ele. */
+  const isImpostor = peer => { const known = knows(peer.code); return Boolean(known?.s) && (known.s !== peer.s || known.b !== peer.b); };
   function remember(peer, name) {
     const known = knows(peer.code);
     if (known) Object.assign(known, { s: peer.s, b: peer.b, name: name || known.name });
     else state.friends.push({ code: peer.code, s: peer.s, b: peer.b, name });
     save();
   }
-  /** O mesmo nos dois lados: a sala e o que cada um pôs na mesa. */
-  const tradeId = () => createHash('sha256').update([room.id, print(room.mine), print(room.theirs)].sort().join('|')).digest('hex').slice(0, 24);
+  /** O mesmo nos dois lados: a sala, o que cada um pôs na mesa e a vez (cada confirmação tem um número novo, para uma resposta antiga não valer na tentativa seguinte). */
+  const tradeId = theirTurn => createHash('sha256').update([room.id, print(room.mine), print(room.theirs), room.turn, theirTurn].sort().join('|')).digest('hex').slice(0, 24);
   /** Os dois confirmaram a mesma troca: o de código maior entrega, o de menor decide. */
   async function maybeSwap() {
     if (!room?.open || !room.ready || !room.mine || !room.theirs || room.theirsReady?.mine !== print(room.theirs) || room.theirsReady?.theirs !== print(room.mine)) return;
     if (me < room.peer.code) return;
-    const id = tradeId();
-    const { mine, theirs, peer, name } = room;
-    const error = await commit({ id, kind: 'friend', role: 'B', peer, name }, mine.slot, print(mine), { wants: print(theirs) });
+    const id = tradeId(room.theirsReady.turn);
+    const { mine, theirs, peer, name, turn } = room;
+    const error = await commit({ id, kind: 'friend', role: 'B', peer, name }, mine.slot, print(mine), { wants: print(theirs), turn });
     if (error) { resetRoom(); whisper(peer, { kind: 'offer', room: room.id }); tell('tradeChanged'); }
   }
 
   async function heard(from, message) {
-    if (from.code === me || typeof message.kind !== 'string') return;
-    if (message.kind === 'ack') { state.owed = state.owed.filter(entry => entry.id !== message.id || entry.peer.code !== from.code); save(); return; }
+    if (from.code === me || typeof message.kind !== 'string' || isImpostor(from)) return;
+    if (message.kind === 'ack') { state.owed = state.owed.filter(entry => { const isPaid = entry.id === message.id && entry.peer.code === from.code; if (isPaid) finish(entry.id); return !isPaid; }); save(); return; }
     if (!(Math.abs(now() - message.at) < DAY)) return; // o relógio de um dos dois pode estar errado
     if (message.kind === 'wonder') { await invitedToWonder(from, message); return; }
     if (!isId(message.room)) return;
@@ -273,7 +307,7 @@ function createTrades({ vault, store, space, onChange = () => {}, onBoxes = () =
           if (seen?.ok) room.theirs = { data: message.data, context: message.context, mon: seen.mon };
         }
       } else if (message.kind === 'ready') {
-        room.theirsReady = message.on === true ? { mine: message.mine, theirs: message.theirs } : null;
+        room.theirsReady = message.on === true && isId(message.turn) ? { mine: message.mine, theirs: message.theirs, turn: message.turn } : null;
         await maybeSwap();
       }
     }
@@ -323,15 +357,17 @@ function createTrades({ vault, store, space, onChange = () => {}, onBoxes = () =
     });
   }
   async function invitedToWonder(from, message) {
-    if (!wonder || wonder.partner || !isId(message.id) || from.code > me) return;
+    if (!wonder || wonder.partner || !isId(message.id) || find(message.id) || state.done?.includes(message.id) || from.code > me) return;
     const { slot, print: expected } = wonder;
     wonder = null;
     const trade = { id: message.id, kind: 'wonder', role: 'B', peer: from };
     const error = await commit(trade, slot, expected);
     if (error) tell('tradeChanged');
-    else later(wait.answer, () => { if (find(trade.id)?.state === 'sent' && !trade.cancelling) { trade.again = true; cancel(trade); } });
+    else { trade.again = true; answerBy(trade); }
     changed();
   }
+  /** Na surpresa, quem chamou tem um prazo para responder. */
+  const answerBy = trade => later(wait.answer, () => { if (find(trade.id)?.state === 'sent') cancel(trade); });
 
   // --------------------------------------------------------------------- GTS
   const poster = trade => identity.sign(state.keys, { id: trade.id, mon: publicMon(trade.mine.mon), want: trade.want, at: trade.at });
@@ -376,7 +412,7 @@ function createTrades({ vault, store, space, onChange = () => {}, onBoxes = () =
   /** O cartão (chaves) de cada um fica à vista sob o código dele: só com o código já dá para chamar. */
   let lookingFor = null;
   function found(code, read) {
-    if (!read || read.from.code !== code || lookingFor !== code) return;
+    if (!read || read.from.code !== code || lookingFor !== code || isImpostor(read.from)) return;
     lookingFor = null;
     link?.unsubscribe(topic('k', code));
     call({ code, s: read.from.s, b: read.from.b });
@@ -395,7 +431,7 @@ function createTrades({ vault, store, space, onChange = () => {}, onBoxes = () =
       for (const { peer, id, data, context } of state.owed) letter(peer, { kind: 'accept', id, data, context });
       for (const id of state.gone ?? []) clear('g', id);
       for (const trade of state.trades) {
-        if (trade.state === 'sent') resend(trade);
+        if (trade.state === 'sent') { if (trade.cancelling) clear('c', trade.peer.code, trade.id); else resend(trade); }
         if (trade.state === 'listed') link.publish(topic('g', trade.id), poster(trade), true);
       }
       if (calling) whisper(calling.peer, { kind: 'invite', room: calling.id, name: state.name });
@@ -439,7 +475,8 @@ function createTrades({ vault, store, space, onChange = () => {}, onBoxes = () =
     async ready({ on }) {
       if (!room?.mine || !room.theirs) return 'GONE';
       room.ready = on === true;
-      whisper(room.peer, { kind: 'ready', room: room.id, on: room.ready, mine: print(room.mine), theirs: print(room.theirs) });
+      room.turn = newId();
+      whisper(room.peer, { kind: 'ready', room: room.id, on: room.ready, turn: room.turn, mine: print(room.mine), theirs: print(room.theirs) });
       await maybeSwap();
       return null;
     },
@@ -484,14 +521,14 @@ function createTrades({ vault, store, space, onChange = () => {}, onBoxes = () =
     },
   };
   /** Avisa que desistiu e dá um tempo para uma decisão que já estivesse a caminho. */
-  function cancel(trade) {
+  function cancel(trade, patience = wait.cancel) {
     if (trade.cancelling) return;
     trade.cancelling = true;
     save();
     clear('c', trade.peer.code, trade.id);
-    later(wait.cancel, async () => {
+    later(patience, async () => {
       if (find(trade.id)?.state !== 'sent') return;
-      state.cancelled = [...(state.cancelled ?? []), { id: trade.id, peer: trade.peer, mon: trade.mine.mon }].slice(-20);
+      undo(trade);
       await giveBack(trade, trade.again ? null : 'gtsBack');
       if (trade.again && !trade.stopped) await startWonder(trade.mine.slot, print(trade.mine));
     });

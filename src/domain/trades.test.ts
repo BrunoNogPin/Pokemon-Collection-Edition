@@ -7,7 +7,7 @@ import path from 'node:path';
 
 const load = createRequire(import.meta.url);
 const { createService } = load('../../electron/trade/service.cjs');
-const { packet, readPackets, text } = load('../../electron/trade/mqtt.cjs');
+const { connectBroker, createReader, packet, text } = load('../../electron/trade/mqtt.cjs');
 const identity = load('../../electron/trade/identity.cjs');
 
 const matches = (filter: string, topic: string) => { const a = filter.split('/'), b = topic.split('/'); return a.length === b.length && a.every((part, i) => part === '+' || part === b[i]); };
@@ -17,13 +17,12 @@ async function openBroker() {
   const kept = new Map<string, Buffer>();
   let silent: ((topic: string) => boolean) | null = null;
   const server = net.createServer(socket => {
-    let pending: Buffer = Buffer.alloc(0);
     clients.set(socket, new Set());
     socket.on('error', () => {});
     socket.on('close', () => clients.delete(socket));
     const deliver = (to: net.Socket, topic: string, data: Buffer, retain: boolean) => to.write(packet(0x30 | (retain ? 1 : 0), Buffer.concat([text(topic), data])));
-    socket.on('data', chunk => {
-      pending = readPackets(Buffer.concat([pending, chunk]), (head: number, body: Buffer) => {
+    socket.on('data', createReader((head: number, body: Buffer, cut?: boolean) => {
+        if (cut) return;
         const kind = head >> 4;
         if (kind === 1) socket.write(Buffer.from([0x20, 2, 0, 0]));
         if (kind === 8) {
@@ -39,8 +38,7 @@ async function openBroker() {
           if (head & 1) { if (data.length > 0) kept.set(topic, data); else kept.delete(topic); }
           for (const [client, filters] of clients) if ([...filters].some(filter => matches(filter, topic))) deliver(client, topic, data, false);
         }
-      });
-    });
+    }));
   });
   await new Promise<void>(done => server.listen(0, '127.0.0.1', done));
   return {
@@ -64,7 +62,7 @@ function openVault(names: string[]) {
       if (at < 0) { at = slot && !box[slot.index] ? slot.index : [...box, null].findIndex(entry => !entry); box[at] = { data, context }; }
       return { ok: true, mon: mon({ data, context }), box: 0, index: at };
     },
-    look: async (pokemon: Kept) => (pokemon.data.startsWith('falso') ? { ok: false } : { ok: true, mon: mon(pokemon) }),
+    look: async (pokemon: Kept) => (pokemon.data.startsWith('falso') ? { ok: false, error: 'BAD_POKEMON' } : { ok: true, mon: mon(pokemon) }),
   };
 }
 
@@ -286,5 +284,107 @@ describe('diário', () => {
     fs.writeFileSync(one.file, '{"versão');
     expect(() => one.start()).toThrow();
     broker.close();
+  });
+});
+
+describe('falhas e má-fé', () => {
+  const base = () => ({ version: 1, keys: identity.createKeys(), online: false, name: '', friends: [], history: [], owed: [], trades: [] });
+  const kept = (data: string) => ({ data, context: 'Gen7', mon: mon({ data, context: 'Gen7' }), slot: { box: 0, index: 0 } });
+  /** O outro lado, escrito à mão: manda o que quiser. */
+  function stranger(broker: { port: number }, keys: any, heard: (message: any) => void = () => {}) {
+    const me = identity.codeOf(identity.card(keys));
+    const link = connectBroker({ host: '127.0.0.1', port: broker.port, plain: true }, { onState: () => {}, onMessage: (_topic: string, data: Buffer) => { const read = data.length && identity.open(keys, data); if (read) heard(read); } });
+    link.subscribe(`teste/c/${me}/+`);
+    link.subscribe(`teste/in/${me}`);
+    open.push({ stop: () => link.close() });
+    return { me, link, letter: (peer: any, message: any) => link.publish(`teste/c/${peer.code}/${message.id}`, identity.seal(keys, peer, { ...message, at: Date.now() }), true) };
+  }
+  const id = 'ab'.repeat(12);
+  const pause = (ms: number) => new Promise(done => setTimeout(done, ms));
+
+  it('a caixa gravou mas a resposta falhou: o Pokémon volta', async () => {
+    const broker = await openBroker();
+    const one = launcher(broker, ['mew-151-30']);
+    const { take } = one.vault;
+    one.vault.take = async (from, wanted) => { await take(from, wanted); return { ok: false, error: 'UNEXPECTED' }; };
+    const service = one.start();
+    await service.ask('online', { on: true });
+    await until(() => service.view().connected, 'conectar');
+    expect((await service.ask('deposit', { ...slot(0), want: { species: 132 } })).error).toBe('UNEXPECTED');
+    expect(one.vault.names()).toEqual(['mew']);
+    expect(service.view().pending).toEqual([]);
+    broker.close();
+  });
+
+  it('fechou enquanto desistia: ao reabrir, ele volta para a caixa', async () => {
+    const broker = await openBroker();
+    const one = launcher(broker, []);
+    const peer = { ...identity.card(identity.createKeys()), code: '1'.repeat(16) };
+    fs.writeFileSync(one.file, JSON.stringify({ ...base(), trades: [
+      { id, kind: 'gts', role: 'B', state: 'sent', cancelling: true, peer, mine: kept('eevee-133-10') },
+      { id: 'cd'.repeat(12), kind: 'wonder', role: 'B', state: 'sent', peer, mine: kept('zubat-41-6') },
+    ] }));
+    const service = one.start();
+    await until(() => service.view().pending.length === 0, 'voltar');
+    expect(one.vault.names()).toEqual(['eevee', 'zubat']);
+    broker.close();
+  });
+
+  it('no GTS, quem manda outro no lugar do anunciado não leva a troca', async () => {
+    const broker = await openBroker();
+    const one = launcher(broker, ['ditto-132-20']);
+    const service = one.start();
+    await service.ask('online', { on: true });
+    const keys = identity.createKeys();
+    const other = stranger(broker, keys, ({ from, message }) => { if (message.kind === 'commit') other.letter(from, { kind: 'accept', id: message.id, data: 'magikarp-129-1', context: 'Gen7' }); });
+    await until(() => service.view().connected && other.link.ready, 'conectar');
+    other.link.publish(`teste/g/${id}`, identity.sign(keys, { id, at: Date.now(), mon: { species: 150, level: 100, shiny: false, form: null, gender: 0, item: null }, want: { species: 132 } }), true);
+    await service.ask('browse', { on: true });
+    await until(() => service.view().offers.length === 1, 'oferta');
+    expect((await service.ask('propose', { id, ...slot(0) })).error).toBeNull();
+    await until(() => service.view().pending.length === 0, 'recusar');
+    expect(one.vault.names()).toEqual(['ditto']);
+    expect(service.view().history).toEqual([]);
+    broker.close();
+  });
+
+  it('a decisão que chega depois da desistência é conferida, e só é agradecida se ficou guardada', async () => {
+    const broker = await openBroker();
+    const one = launcher(broker, []);
+    const thanked: string[] = [];
+    const keys = identity.createKeys();
+    const other = stranger(broker, keys, ({ message }) => { if (message.kind === 'ack') thanked.push(message.id); });
+    const mine = base(), [good, bad, unknown] = [id, 'cd'.repeat(12), 'ef'.repeat(12)];
+    const late = { kind: 'wonder', peer: { ...identity.card(keys), code: other.me }, mon: {} };
+    fs.writeFileSync(one.file, JSON.stringify({ ...mine, online: true, cancelled: [{ ...late, id: good }, { ...late, id: bad }] }));
+    let fails = 1;
+    const { put } = one.vault;
+    one.vault.put = async (...given) => (fails-- > 0 ? Promise.reject(new Error('disco')) : put(...given));
+    const service = one.start(), peer = { ...identity.card(mine.keys), code: service.view().code };
+    await until(() => service.view().connected && other.link.ready, 'conectar');
+    await pause(100);
+    other.letter(peer, { kind: 'accept', id: unknown, data: 'abra-63-8', context: 'Gen7' });
+    other.letter(peer, { kind: 'accept', id: bad, data: 'falso-1-1', context: 'Gen7' });
+    other.letter(peer, { kind: 'accept', id: good, data: 'pidgey-16-5', context: 'Gen7' });
+    await until(() => thanked.includes(good) && thanked.includes(bad), 'agradecer');
+    await pause(100);
+    expect(one.vault.names()).toEqual(['pidgey']);
+    expect(thanked).not.toContain(unknown);
+    broker.close();
+  });
+
+  it('um recado enorme é pulado sem derrubar a ligação', () => {
+    const seen: [string, boolean][] = [];
+    const read = createReader((_head: number, body: Buffer, cut?: boolean) => seen.push([body.toString('utf8', 2, 2 + body.readUInt16BE(0)), Boolean(cut)]));
+    const all = Buffer.concat([['a', 5], ['b', 300 * 1024], ['c', 5]].map(([name, size]) => packet(0x33, Buffer.concat([text(name), Buffer.from([0, 7]), Buffer.alloc(size as number)]))));
+    for (let at = 0; at < all.length; at += 1000) read(all.subarray(at, at + 1000));
+    expect(seen).toEqual([['a', false], ['b', true], ['c', false]]);
+  });
+
+  it('uma chave escrita de outro jeito não serve para tentar outro código de amigo', async () => {
+    const card = identity.card(identity.createKeys());
+    const odd = Buffer.from(JSON.stringify({ ...JSON.parse(identity.sign(identity.createKeys(), {}).toString()), f: { ...card, b: `${card.b} ` } }));
+    expect(identity.verify(odd)).toBeNull();
+    expect(identity.codeOf(card)).toMatch(/^\d{16}$/);
   });
 });

@@ -21,7 +21,7 @@ export interface TradeView {
 }
 export type TradeAnswer = { ok: boolean; error: string | null; view: TradeView | null };
 
-/** 1234-5678-9012 */
+/** 1234-5678-9012-3456 */
 export const showCode = (code: string) => code.replace(/(\d{4})(?=\d)/g, '$1-');
 export const fits = (mon: PokemonInfo, want: TradeWant) => !mon.egg && mon.species === want.species && mon.level >= want.minLevel && (!want.shiny || mon.shiny);
 /** Os pedidos que a pessoa pode atender vêm primeiro; depois, os mais novos. */
