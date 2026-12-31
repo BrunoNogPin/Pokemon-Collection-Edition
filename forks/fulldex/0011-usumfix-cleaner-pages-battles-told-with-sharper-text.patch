@@ -1,0 +1,3433 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Launcher <launcher@localhost>
+Date: Wed, 30 Dec 2026 21:32:01 -0300
+Subject: [PATCH] usumfix: cleaner pages, battles told with sharper textures,
+ nothing between turns
+
+The pieces of a page are rounded in the window's own pixels, white letters over bright colours have their
+own way of being lifted ("lit"), and the dim bottom screen is no longer shown while a turn plays out in X, Y,
+Omega Ruby, Alpha Sapphire, Sun and Moon.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ tools/pc/usum-addon/usum_pages.h   |   32 +-
+ tools/pc/usum-addon/usum_pages.txt | 2066 +++++++++++++++-------------
+ tools/pc/usum-addon/usumfix.c      |   26 +-
+ 3 files changed, 1171 insertions(+), 953 deletions(-)
+
+diff --git a/tools/pc/usum-addon/usum_pages.h b/tools/pc/usum-addon/usum_pages.h
+index b684fd6b..0b885ba1 100644
+--- a/tools/pc/usum-addon/usum_pages.h
++++ b/tools/pc/usum-addon/usum_pages.h
+@@ -15,6 +15,7 @@
+  *   art S x0 y0 x1 y1 X Y W H [r]    that part of the screen, its corners rounded by r (pressed, if it is the bottom one)
+  *   pan X Y W H r rrggbb rrggbb a [rrggbb w]    a panel, its colours, how solid, and its rim
+  *   ink S x0 y0 x1 y1 X Y W H l0 l1 rrggbb      letters: none at brightness l0, whole at l1 (0..255), in that colour
++ *   lit S x0 y0 x1 y1 X Y W H l0 l1 rrggbb      the same for white letters over bright colours (by the least of the three channels)
+  *   cut S x0 y0 x1 y1 X Y W H kx ky d0 d1       an icon, lifted off the colour at kx ky (d0, d1: how unlike it)
+  *   hit x0 y0 x1 y1 X Y W H          a press there is one on that part of the bottom screen */
+ #ifndef USUM_PAGES_INC
+@@ -23,7 +24,7 @@
+ __asm__(".section .rdata,\"dr\"\nusum_pages_txt:\n.incbin \"" USUM_PAGES_INC "\"\n.byte 0\n.text\n");
+ extern const char usum_pages_txt[] __asm__("usum_pages_txt");
+ 
+-enum { PI_AT, PI_IF, PI_ELSE, PI_FI, PI_REP, PI_END, PI_FILL, PI_BACK, PI_ART, PI_PAN, PI_INK, PI_CUT, PI_HIT };
++enum { PI_AT, PI_IF, PI_ELSE, PI_FI, PI_REP, PI_END, PI_FILL, PI_BACK, PI_ART, PI_PAN, PI_INK, PI_CUT, PI_HIT, PI_LIT };
+ typedef struct { unsigned char op, look; float v[16]; } PItem;
+ typedef struct { char name[24]; unsigned games; int over, open, field, first, n, npt; } Page;
+ #define MAXPAGE 128
+@@ -36,8 +37,8 @@ static unsigned page_last;                /* the last read-back that showed it *
+ static void hexcol(const char *s, float *c) { unsigned v = (unsigned)strtoul(s, NULL, 16); c[0] = (float)(v >> 16 & 255); c[1] = (float)(v >> 8 & 255); c[2] = (float)(v & 255); }
+ static void pages_parse(const char *s)
+ {
+-    static const char *const OPS[] = { "at", "if", "else", "fi", "rep", "end", "fill", "back", "art", "pan", "ink", "cut", "hit" };
+-    static const char *const ARGS[] = { "Snncn", "Snncn", "", "", "nnnnn", "", "cc", "Snnnn", "Snnnnnnnnn", "nnnnnccncn", "Snnnnnnnnnnc", "Snnnnnnnnnnnn", "nnnnnnnn" };
++    static const char *const OPS[] = { "at", "if", "else", "fi", "rep", "end", "fill", "back", "art", "pan", "ink", "cut", "hit", "lit" };
++    static const char *const ARGS[] = { "Snncn", "Snncn", "", "", "nnnnn", "", "cc", "Snnnn", "Snnnnnnnnn", "nnnnnccncn", "Snnnnnnnnnnc", "Snnnnnnnnnnnn", "nnnnnnnn", "Snnnnnnnnnnc" };
+     npages = npitems = 0;
+     int look = 3, lineno = 0;
+     while (*s) {
+@@ -178,6 +179,8 @@ static int page_draw(int at)
+     const Page *g = &pages[at];
+     int look = own_off ? 2 : 1;
+     float k = win_w / 1920 < win_h / 1080 ? win_w / 1920 : win_h / 1080, ox = (win_w - 1920 * k) / 2, oy = (win_h - 1080 * k) / 2;
++    static unsigned char stretch[MAXQ]; static float from[MAXQ][8];
++    memset(stretch, 0, sizeof stretch);
+     int skip = 0, depth = 0, rep = -1, reps = 0, rn = 0; float sx = 0, sy = 0, dx = 0, dy = 0; const float *rv = NULL;
+     for (int i = g->first; i < g->first + g->n; i++) {
+         const PItem *it = &pitems[i]; const float *v = it->v;
+@@ -205,7 +208,8 @@ static int page_draw(int at)
+         float x = ox + (d[0] + dx) * k, y = oy + (d[1] + dy) * k, w = d[2] * k, h = d[3] * k;
+         if (it->op == PI_HIT) { float s[4] = { v[0] + sx, v[1] + sy, v[2] + sx, v[3] + sy }; page_hit(x, y, w, h, s); continue; }
+         if (it->op == PI_PAN) {
+-            float r = v[4] * k;
++            float r = v[4] * k, half = (w < h ? w : h) / 2 - 0.5f;
++            if (r > half) r = half;
+             for (int rim = v[15] > 0; rim >= 0; rim--) {
+                 float e = rim ? v[15] * k : 0;
+                 Quad *q = q_add(rim ? K_SOLID : K_BODY, x - e, y - e, w + 2 * e, h + 2 * e);
+@@ -225,18 +229,28 @@ static int page_draw(int at)
+         if (!q) break;
+         q_src(q, v[0] + s[0], s[1], v[0] + s[2], s[3]);
+         if (it->op == PI_ART) {
+-            float r = v[9] * (s[2] - s[0]) / d[2], m = (s[2] - s[0] < s[3] - s[1] ? s[2] - s[0] : s[3] - s[1]) / 2 - 0.3f;
++            float r = v[9] * k, m = (w < h ? w : h) / 2 - 0.5f;
+             if (r > m) r = m;
+-            if (r > 0) { float X = v[0], p[8] = { X + s[0] + r, s[1] + r, X + s[2] - r, s[1] + r, X + s[2] - r, s[3] - r, X + s[0] + r, s[3] - r }; q_poly(q, 4, p); q->misc[1] = r; }
++            if (r > 0) {      /* rounded in the window's own pixels, so also where the piece is stretched one way */
++                float p[8] = { x + r, y + r, x + w - r, y + r, x + w - r, y + h - r, x + r, y + h - r };
++                stretch[q - quads] = 1; memcpy(from[q - quads], (float[8]){ v[0] + s[0], s[1], (s[2] - s[0]) / w, (s[3] - s[1]) / h, x, y }, sizeof from[0]);
++                q_src(q, x, y, x + w, y + h);
++                q_poly(q, 4, p); q->misc[1] = r;
++            }
+             if (v[0] == 0) page_hit(x, y, w, h, s);
+-        } else if (it->op == PI_INK) {
+-            q->ext[0][0] = 1; q->ext[0][1] = v[9] / 255; q->ext[0][2] = v[10] / 255;
++        } else if (it->op == PI_INK || it->op == PI_LIT) {
++            q->ext[0][0] = it->op == PI_LIT ? 3.0f : 1.0f; q->ext[0][1] = v[9] / 255; q->ext[0][2] = v[10] / 255;
+             q_col(q, v[11] / 255, v[12] / 255, v[13] / 255, 1);
+         } else {
+             q->ext[0][0] = 2; q->ext[0][1] = v[11] / 255; q->ext[0][2] = v[12] / 255;
+             q->ext[1][0] = v[0] + v[9] + sx; q->ext[1][1] = v[10] + sy;
+         }
+     }
+-    for (int i = 0; i < nquads; i++) { quads[i].win[0] = win_w; quads[i].win[1] = win_h; memcpy(quads[i].uvm, art_uvm, sizeof art_uvm); }
++    for (int i = 0; i < nquads; i++) { quads[i].win[0] = win_w; quads[i].win[1] = win_h; memcpy(quads[i].uvm, art_uvm, sizeof art_uvm);
++        if (stretch[i]) for (int c = 0; c < 2; c++) {      /* the window's pixels, to the screen's points, to the picture */
++            float *u = quads[i].uvm[c]; const float *f = from[i];
++            u[2] += u[0] * (f[0] - f[4] * f[2]) + u[1] * (f[1] - f[5] * f[3]); u[0] *= f[2]; u[1] *= f[3];
++        }
++    }
+     return !g->over;
+ }
+diff --git a/tools/pc/usum-addon/usum_pages.txt b/tools/pc/usum-addon/usum_pages.txt
+index 99c2e35e..42ed0bde 100644
+--- a/tools/pc/usum-addon/usum_pages.txt
++++ b/tools/pc/usum-addon/usum_pages.txt
+@@ -2,19 +2,19 @@
+ 
+ page usum-title 1 open
+ at t 20 4 00386a
+-at t 60 4 082b62
+-at t 100 4 0c5e96
+-at t 140 4 139fbb
+-at t 216 4 3f817f
+-at t 256 4 4a7c82
+-at t 304 4 4c98df
+-at t 344 4 3aa7ef
+-at t 420 8 cffefd
+-at t 376 12 bbfffe
+-at t 168 16 4d948b
+-at t 40 24 083a77
+-at t 80 24 127095
+-at t 324 24 6859f8
++at t 116 4 0c7da9
++at t 56 8 082f67
++at t 196 8 4a7e8f
++at t 256 8 53707f
++at t 148 12 37a9b0
++at t 300 12 7096e6
++at t 88 16 0b80ac
++at t 340 16 8499e2
++at t 36 28 044177
++at t 176 28 45609d
++at t 220 28 20367e
++at t 376 32 f0fcfe
++at t 4 36 034285
+ #: um/ab2
+ #- b 0 0 320 240
+ back b 20 20 300 180
+@@ -23,20 +23,20 @@ art t 0 0 428 240 40 248 1040 583 14
+ art b 0 0 320 240 1102 248 778 583 14
+ 
+ page usum-continue 1 open
+-at b 244 12 6de5db
+-at b 132 16 6df7dd
+-at b 172 16 69efdc
++at b 140 16 64e6da
+ at b 300 16 68efe0
+-at b 8 20 6bf7dc
+-at b 56 24 5dfbdf
+-at b 204 24 53e0d8
+-at b 104 28 5ff3db
+-at b 272 28 54e9d6
+-at b 152 36 39ecd3
+-at b 32 40 5effda
+-at b 228 40 2fecd3
+-at b 184 44 68ffec
+-at b 76 48 1de4d1
++at b 176 20 5fe7dc
++at b 256 20 6df8db
++at b 8 24 56efd8
++at b 56 28 6dffe8
++at b 208 28 4dedd7
++at b 156 40 2edfd1
++at b 276 40 2fedd3
++at b 228 48 18e9d1
++at b 308 48 5cffe7
++at b 116 52 10d2d0
++at b 188 52 48f3d1
++at b 52 68 02cdd8
+ #: um/ab3
+ #- t 80 50 330 168
+ back b 0 0 320 200
+@@ -45,38 +45,38 @@ art t 0 0 428 240 40 248 1040 583 14
+ art b 0 0 320 240 1102 248 778 583 14
+ 
+ page usum-field 1 field
+-at b 272 4 e54b43
+-at b 200 72 f6fffe
++at b 284 4 e74a43
+ at b 4 144 ce4138
+ at b 20 168 c23a39
+-at b 296 4 e74a43
+ at b 4 176 bf3a33
+-at b 284 16 e74a43
+-at b 200 60 f6fefc
++at b 292 4 e74a43
+ at b 8 152 ca3d3a
++at b 276 8 e54b42
+ at b 20 176 bf3a33
+-at b 292 8 e74a43
+-at b 200 64 f5fefe
+ at b 4 148 cd4037
++at b 284 12 e74a43
++at b 16 176 bf3a33
+ at b 276 4 e74a43
++at b 20 164 c43b3b
++at b 4 152 ca3d3a
+ #: um/rotom1 um/rotom2 um/rotom3
+ #- t 0 0 428 240 b 24 80 296 236
+ 
+ page usum-bag 1
+-at b 148 4 fcbc18
+-at b 312 4 fcc11b
+-at b 152 40 ffcf29
+-at b 152 80 ffbc16
+-at b 140 116 1bfc4d
+-at b 152 144 ffaa27
+-at b 152 184 ff721e
+-at b 4 200 fb7421
+-at b 44 200 ff7b28
+-at b 84 200 fb7220
+-at b 124 200 ff7b26
+-at b 176 208 e7ae8e
+-at b 216 208 e8ac8f
+-at b 256 208 e8ad8f
++at b 152 4 fdbd17
++at b 152 200 ff7929
++at b 8 204 ff7425
++at b 48 204 ff7726
++at b 88 204 ff7726
++at b 184 208 e8ab8e
++at b 228 208 e8ab8e
++at b 272 208 e8ad8f
++at b 120 212 fe6d24
++at t 56 4 40a732
++at t 96 4 49bc39
++at t 292 4 49bb3c
++at t 336 4 48bc39
++at t 132 8 48bb38
+ #: um/bolsa
+ own
+ fill ffb52e e9621c
+@@ -85,55 +85,39 @@ ink t 150 6 280 23 325 46 390 51 175 110 8a4412
+ cut t 202 52 224 78 100 116 110 130 200 50 22 55
+ ink t 110 32 320 51 232 116 672 61 190 90 33240c
+ ink t 226 56 270 76 800 186 150 68 190 90 33240c
+-ink t 50 84 400 146 90 236 860 152 190 235 ffffff
++ink t 50 84 400 146 90 236 860 152 190 235 3a2408
+ rep 3 0 63.2 0 112
+-if b 89 14 7a1a12 40
+-pan 60 412 450 98 24 c9d1d6 8b979f 1 ffffff 4
+-else
+-pan 60 412 450 98 24 7fe05a 1f9a55 1 ffffff 4
+-fi
+-cut b 4 4 38 34 72 416 104 92 44 30 45 90
+-ink b 53 10.2 76 19 190 426 96 40 232 250 ffffff
+-if b 89 14 7a1a12 40
+-art b 88 8 138 20 316 426 176 42 8
+-fi
+-art b 48 21 139 31 190 470 300 33 14
++pan 60 415 450 88 24 7fe05a 1f9a55 1 ffffff 4
++art b 3.4 6.4 138 33 60 415 450 88 24
+ end
+ rep 3 0 63.2 0 112
+-if b 89 46 7a1a12 40
+-pan 530 412 450 98 24 c9d1d6 8b979f 1 ffffff 4
+-else
+-pan 530 412 450 98 24 7fe05a 1f9a55 1 ffffff 4
+-fi
+-cut b 4 36 38 66 542 416 104 92 44 62 45 90
+-ink b 53 41.8 76 50.6 660 426 96 40 232 250 ffffff
+-if b 89 46 7a1a12 40
+-art b 88 40 138 52 786 426 176 42 8
+-fi
+-art b 48 53 139 63 660 470 300 33 14
++pan 530 415 450 88 24 7fe05a 1f9a55 1 ffffff 4
++art b 3.4 38.4 138 65 530 415 450 88 24
+ end
+ pan 60 762 920 92 24 2fa878 14704e 1 ffffff 4
+ ink t 16 196 70 210 96 778 232 60 185 235 ffffff
+-ink t 36 221 122 238 660 772 300 60 185 235 ffffff
++ink t 36 221 120 237 660 772 293 56 185 235 ffffff
+ pan 1010 30 850 890 44 c4500f a83d0c 0.35
+ rep 7 0 28 0 122
+ if b 157 20 d8302a 70
+ pan 1070 58 720 100 50 ffffff ffe9a8 1 ff9d1e 7
+-art b 150 10 168 30 1020 62 82 91 40
+ else
+ pan 1070 58 720 100 50 ffffff d4f4dc 1 3f9d52 5
+ fi
+-ink b 165 10 300 27 1124 66 608 77 130 60 21301f
++ink b 167 10 300 27.6 1133 66 599 79 130 60 21301f
+ hit 156 7 312 32 1070 58 720 100
+ end
+ art b 316 10 320 212 1822 60 14 830 7
+ pan 0 950 1920 130 0 c98a4a 9c5a26 1
+-art b 0 209 36 240 60 950 146 126 20
++art b 0 211.5 30 239 60 960 122 112 37
++art b 23.4 208.8 38.8 224.2 155 949 63 63 31
+ ink t 166 218 226 238 330 978 210 70 110 60 fff3da
+ cut t 168 219 184 237 330 978 58 66 160 230 40 80
+ cut t 304 219 322 237 660 978 66 66 296 230 40 80
+ ink t 322 218 366 238 730 978 154 70 110 60 fff3da
+-art b 120 217 320 240 1000 966 860 99
++rep 8 24.1 0 106 0
++art b 125 220.4 144.4 239.8 1016 968 94 94 26
++end
+ pieces
+ fill ffb52e e9621c
+ art t 19 0 409 146 50 30 936 350 24
+@@ -145,24 +129,27 @@ art t 0 191 126 240 50 752 324 126 14
+ art t 150 214 428 240 400 780 586 70 12
+ art b 148 0 320 208 1070 20 770 931 24
+ pan 0 950 1920 130 0 c98a4a 9c5a26 1
+-art b 0 209 36 240 50 950 146 126 20
+-art b 120 212 320 240 1000 956 860 120
++art b 0 211.5 30 239 50 960 122 112 37
++art b 23.4 208.8 38.8 224.2 145 949 63 63 31
++rep 8 24.1 0 106 0
++art b 125 220.4 144.4 239.8 1016 968 94 94 26
++end
+ 
+ page usum-party 1
+-at b 172 4 abdb6b
+-at b 212 4 c9f266
++at b 176 4 b1e26b
++at b 216 4 c7ee65
+ at b 260 4 ccf652
+ at b 300 4 d4f850
+-at b 4 68 26e636
+-at b 4 112 1ede6f
+-at b 164 116 99a69b
+-at b 52 124 6aa774
+-at b 92 124 83a686
+-at b 4 168 0adeb4
+-at b 56 184 60a782
+-at b 96 184 7ba692
+-at b 16 196 43cf4e
++at b 8 124 21f475
++at b 4 196 40ce4f
++at b 56 196 42c54c
+ at b 132 196 57ca56
++at b 76 216 51db4e
++at b 196 224 64b9ff
++at b 44 228 40d846
++at t 156 4 afe664
++at t 216 4 bae864
++at t 256 4 c4f067
+ #: um/time2 um/time
+ own
+ fill c9f05a 25a368
+@@ -172,19 +159,21 @@ pan 90 50 850 250 40 ff9fb0 e8483a 1 ffffff 6
+ else
+ pan 90 50 850 250 40 dcf56c 1c9a5e 1 ffffff 6
+ fi
+-if b 8 35 d8302a 80
++if b 20 8 ff8a0a 60
+ pan 90 50 850 250 40 fff3b0 f0a020 1 ff9d1e 9
+-art b 2 27 19 45 40 122 92 98 30
+ fi
+-art b 20 15 50 45 126 74 150 150 75
+-ink b 55 20 160 34 316 74 510 68 110 45 1b2a20
++art b 17.6 14.5 47 43.9 126 74 150 150 75
++if b 48 36 dfb832 60
++art b 45.8 34.2 54.2 43.8 240 172 47 54 8
++fi
++ink b 55 20 156 37.6 316 72 495 86 80 35 1b2a20
+ art b 65 38 156 46.7 306 158 590 58 26
+-ink b 92 47 156 57 520 224 376 58 200 235 ffffff
++lit b 93 47.7 154.6 55 528 230 362 43 130 205 ffffff
+ if b 100 20 ff7f98 45
+-art b 15 42 65 56 116 232 200 56 10
++art b 15.4 42.5 64.6 55.5 116 234 200 53 10
+ else
+-ink b 27 45 48 56 150 228 116 60 200 235 ffffff
+-cut b 53 45 66 57 270 226 65 60 51 50 50 90
++ink b 15.6 46.6 45.4 54.7 112 229 162 44 140 190 ffffff
++cut b 53 45 66 54.6 290 226 65 48 51 50 60 100
+ fi
+ hit 14 12 160 60 90 50 850 250
+ end
+@@ -194,53 +183,59 @@ pan 980 50 850 250 40 ff9fb0 e8483a 1 ffffff 6
+ else
+ pan 980 50 850 250 40 dcf56c 1c9a5e 1 ffffff 6
+ fi
+-if b 171 53 d8302a 80
++if b 184 26 ff8a0a 60
+ pan 980 50 850 250 40 fff3b0 f0a020 1 ff9d1e 9
+-art b 165 45 182 63 930 122 92 98 30
+ fi
+-art b 183 33 213 63 1016 74 150 150 75
+-ink b 218 38 320 52 1206 74 496 68 110 45 1b2a20
+-art b 228 56 319 64.7 1196 158 590 58 26
+-ink b 256 65 319 75 1416 224 370 58 200 235 ffffff
+-if b 263 38 ff7f98 45
+-art b 178 60 228 74 1006 232 200 56 10
++art b 181.6 32.5 211 61.9 1016 74 150 150 75
++if b 212 54 dfb832 60
++art b 209.8 52.2 218.2 61.8 1130 172 47 54 8
++fi
++ink b 219 38 320 55.6 1206 72 495 86 80 35 1b2a20
++art b 229 56 320 64.7 1196 158 590 58 26
++lit b 257 65.7 318.6 73 1418 230 362 43 130 205 ffffff
++if b 264 38 ff7f98 45
++art b 179.4 60.5 228.6 73.5 1006 234 200 53 10
+ else
+-ink b 191 63 212 74 1040 228 116 60 200 235 ffffff
+-cut b 217 63 230 75 1160 226 65 60 215 68 50 90
++ink b 179.6 64.6 209.4 72.7 1002 229 162 44 140 190 ffffff
++cut b 217 63 230 72.6 1180 226 65 48 215 68 60 100
+ fi
+ hit 177 30 320 78 980 50 850 250
+ end
+-art b 0 208 36 240 90 930 146 130 20
+-art b 84 208 206 240 760 930 495 130 20
+-art b 212 208 320 240 1390 930 438 130 20
++art b 0 211.5 30 239 90 940 126 115 38
++art b 23.4 208.8 38.8 224.2 188 929 65 65 32
++art b 91 211.8 196.6 239 788 945 429 111 44
++art b 83.2 209.2 98.6 224.6 757 935 62 62 31
++art b 216.5 211.8 319 239 1408 945 417 111 40
++art b 208.8 209.2 224.2 224.6 1377 935 62 62 31
+ pieces
+ back t 0 0 428 240
+ art b 0 0 320 207 217 20 1486 961 40
+-art b 0 208 36 240 217 990 101 90 10
++art b 0 211.5 30 239 217 997 87 80 26
++art b 23.4 208.8 38.8 224.2 285 989 45 45 22
+ art b 84 208 206 240 800 990 343 90 10
+ art b 212 208 320 240 1400 990 303 90 10
+ 
+ page usum-party-menu 1
+-at b 204 48 10181b
+-at b 184 72 210603
+-at b 12 88 4b4c1e
++at b 196 52 221f10
++at b 16 88 424b12
+ at b 120 88 414c10
+-at b 160 88 4a4b1d
+-at b 44 100 044008
+-at b 92 104 244b0e
+-at b 180 116 073e07
+-at b 4 124 084227
+-at b 136 124 2e332d
+-at b 72 128 34473d
+-at b 40 136 494b1e
+-at b 92 148 414c10
+-at b 188 148 454747
++at b 184 96 474c19
++at b 60 100 053e0b
++at b 144 104 131313
++at b 88 112 033f26
++at b 204 120 053e11
++at b 16 144 434a13
++at b 88 152 404c0e
++at b 68 172 033f26
++at b 24 192 103716
++at b 56 200 133c14
++at b 76 224 133e14
+ #: um/time-menu
+ back t 0 0 428 240
+ pan 0 0 1920 1080 0 0a2015 0a2015 0.45
+ own
+ pan 60 60 1080 230 40 2c241c 15100c 0.95 c9a86a 5
+-ink b 2 3 316 44 100 86 1000 131 150 215 ffffff
++ink b 4 7 314 42 106 98 988 112 150 215 ffffff
+ if b 60 70 ffe04a 60
+ pan 60 330 700 140 40 fff2a0 ffd23c 1 ffffff 5
+ cut b 6 54 34 82 90 344 112 112 4 68 45 90
+@@ -252,10 +247,11 @@ if b 312 219 b0f0ff 75
+ pan 1230 900 600 118 59 ffffff b4e6fb 1 2f8fd0 5
+ if b 217 219 d8302a 80
+ pan 1230 900 600 118 59 fffbe0 ffdf70 1 ff9d1e 8
+-art b 208 209 226 229 1170 908 92 102 40
+ fi
+-ink b 228 210 294 226 1370 918 330 80 120 60 14303f
+-cut b 296 212 310 226 1690 924 70 70 295 219 60 100
++ink b 231.4 211.4 294 226 1387 925 313 73 120 60 14303f
++if b 302 223 1a90f0 60
++cut b 296 212 306.6 226 1690 924 53 70 295 219 60 100
++fi
+ hit 214 206 320 232 1230 900 600 118
+ fi
+ end
+@@ -265,18 +261,18 @@ art b 0 0 320 240 240 0 1440 1080
+ page usum-options 1
+ at b 240 232 47b7ff
+ at t 204 4 88ffe2
+-at t 292 4 82f1e0
++at t 316 8 7cf5db
+ at t 244 140 0265e9
+ at t 396 140 016de0
+-at t 84 148 005cdf
+-at t 176 152 0155d6
+-at t 272 152 025adc
++at t 72 160 014fca
+ at t 312 160 0158cd
+ at t 24 164 0049c6
+ at t 128 164 0351c8
+ at t 348 164 0051c7
++at t 164 168 0349c3
+ at t 408 168 0043be
+-at t 60 172 0547c1
++at t 216 176 0346b7
++at t 264 176 0143b3
+ #: um/opcoes um/opcoes2 um/op1 um/op2 um/op3 um/op4 um/op5 um/op6 um/op7 um/op8
+ back t 0 0 428 180
+ own
+@@ -284,7 +280,6 @@ pan 250 50 1420 960 50 1a6fc4 0c3f8f 0.92 ffffff 6
+ rep 5 0 31.6 0 130
+ if b 6 18 d8302a 90
+ pan 310 90 1300 108 54 ffffff ffe9a8 1 ff9d1e 7
+-art b 0 9 18 29 250 96 90 100 40
+ else
+ pan 310 90 1300 108 54 ffffff bfeaff 1 2f8fd0 5
+ fi
+@@ -297,29 +292,31 @@ hit 160 4 320 31 1040 90 570 108
+ end
+ pan 310 760 1300 210 34 2c241c 15100c 1 c9a86a 5
+ ink t 14 198 414 236 360 785 1200 114 150 215 ffffff
+-art b 0 209 36 240 60 934 146 126 20
++art b 0 211.5 30 239 60 944 122 112 37
++art b 23.4 208.8 38.8 224.2 155 933 63 63 31
+ art b 228 209 320 240 1690 958 220 74 12
+ pieces
+ art b 0 0 320 162 247 20 1426 722 24
+ art t 6 192 422 238 247 770 1426 158 14
+-art b 0 209 36 240 60 934 146 126 20
++art b 0 211.5 30 239 60 944 122 112 37
++art b 23.4 208.8 38.8 224.2 155 933 63 63 31
+ art b 228 209 320 240 1690 958 220 74 12
+ 
+ page usum-summary 1
+-at b 108 4 2de70e
+-at b 60 8 17df1d
+-at b 140 12 98f900
+-at b 168 72 201200
+-at b 20 76 fe953a
+-at b 20 140 ff9539
+-at b 108 188 bebebe
+-at b 148 188 bebebe
+-at b 84 204 c8fa92
+-at b 312 204 3caeff
+-at b 128 208 c6f994
++at b 76 16 fefefd
++at b 120 200 c9fb93
++at b 152 208 cefb9b
+ at b 48 212 9fef75
+-at b 188 216 d6feac
+-at b 236 216 d6ffae
++at b 288 212 d6f8b7
++at b 84 216 c3fc90
++at b 224 220 c3faa0
++at b 260 224 c0fba7
++at b 132 228 b6ff8c
++at t 52 100 0f7120
++at t 84 108 106220
++at t 124 108 b1f94f
++at t 8 116 0e5916
++at t 8 156 0bb650
+ #: um/resumo1 um/resumo1b
+ fill b4ec48 24a06a
+ pan 0 0 1920 1080 0 000000 000000 0
+@@ -329,40 +326,40 @@ art b 0 0 320 240 1095 247 795 586 14
+ page usum-dex 1
+ at b 240 12 99ebf1
+ at b 40 16 94e8f2
+-at b 132 16 96ebf2
+-at b 172 16 94e6f2
+ at b 304 16 92e4f0
+-at b 8 24 94e8f2
+-at b 64 32 ff2011
+-at b 104 32 ff2011
+-at b 152 36 ff2210
+-at b 208 40 5c000a
+-at b 24 48 fe2210
+-at b 244 48 fe220f
+-at b 296 48 fb2411
+-at b 84 52 d22210
+-#: um/menu2
++at b 68 32 ff2011
++at b 116 32 ff2011
++at b 156 32 ff2011
++at b 184 44 fe2310
++at b 12 52 91e5f0
++at b 160 72 ff6600
++at b 216 80 721b0b
++at b 4 92 90e3f1
++at b 64 100 ff6601
++at b 124 100 ff6600
++at b 172 100 ff6600
++#: um/menu2 um/ia-a
+ back t 0 0 428 240
+ pan 0 0 1920 1080 0 000000 000000 0.6
+ art t 0 0 428 240 30 247 1045 586 14
+ art b 0 0 320 240 1095 247 795 586 14
+ 
+ page usum-dex-list 1
+-at b 4 4 45dcc9
+-at b 52 4 28bcc8
+-at b 104 4 48dbc8
+-at b 28 20 42d9c8
+-at b 76 20 42d9c9
+-at b 112 36 45d3ca
+-at b 56 40 26b3c6
+-at b 8 52 40d0c7
+-at b 84 52 26b2cb
+-at b 36 72 2bb2cf
+-at b 104 72 3ecac9
+-at b 64 84 3bc8c9
+-at b 12 88 22a7c7
+-at b 84 104 38c1ca
+-#: um/dexlista
++at b 28 8 45ddc8
++at b 88 12 27b9c8
++at b 68 36 25b3c7
++at b 56 68 3ccbc7
++at b 96 68 3ccbc7
++at b 16 80 3cc8c9
++at b 76 104 39c2c9
++at b 36 124 37bbc7
++at b 108 124 219ec7
++at b 8 152 34b4c9
++at b 80 152 1e98c8
++at b 68 180 35b1cd
++at b 32 196 2fa7c8
++at b 96 196 1a8eca
++#: um/dexlista um/ia-a2
+ #- t 0 0 428 240 b 116 0 312 240
+ back t 215 60 330 150
+ pan 0 0 1920 1080 0 000000 000000 0.1
+@@ -370,21 +367,21 @@ art t 0 0 428 240 30 247 1045 586 14
+ art b 0 0 320 240 1095 247 795 586 14
+ 
+ page usum-passport 1
+-at b 8 8 416b43
+-at b 48 8 f8d9b4
+-at b 88 8 fbd8b1
+-at b 176 8 f6d4b4
+-at b 304 8 fde8c7
++at b 40 12 fde4c3
++at b 84 12 f7dfc4
+ at b 124 12 f8e1c4
++at b 184 12 f7e5ca
+ at b 224 12 f5e3cb
+-at b 268 24 fcf7e4
+-at b 28 28 f8efde
+-at b 68 28 f5f6e4
++at b 300 12 fdebd1
++at b 64 32 f3f4e4
+ at b 152 32 f3f3ec
+-at b 48 48 e3e5e3
+-at b 92 48 f2f2e8
+-at b 172 52 f1f1eb
+-#: um/passaporte
++at b 20 48 e6e6de
++at b 176 52 f0efef
++at b 280 52 f8f1df
++at b 232 64 f5f8ec
++at b 60 84 ffd5bd
++at b 16 96 f6f6f6
++#: um/passaporte um/ia-c
+ back t 4 226 200 238
+ pan 0 0 1920 1080 0 000000 000000 0.1
+ art t 0 0 428 240 30 247 1045 586 14
+@@ -396,16 +393,16 @@ at b 124 4 1a2275
+ at b 164 4 1a2275
+ at b 204 4 1a2275
+ at b 244 4 1a2275
+-at b 292 4 ffce29
++at b 292 8 ffce29
+ at b 76 16 1a2276
+-at b 24 20 1a2275
+-at b 96 44 fcce51
+-at b 224 44 ffcd51
+-at b 24 76 fef5a4
+-at b 256 76 fff59c
+-at b 312 76 fff59c
+-at b 164 96 fff698
+-#: um/album
++at b 224 196 fef57f
++at b 304 224 84aaa0
++at b 16 12 1a2277
++at b 256 220 a1c7b2
++at b 60 32 e59195
++at b 312 20 d64b5c
++at b 184 16 1a2276
++#: um/album um/ia-b
+ back t 0 0 214 120
+ pan 0 0 1920 1080 0 000000 000000 0.1
+ art t 0 0 428 240 30 247 1045 586 14
+@@ -423,11 +420,11 @@ at t 36 16 77acbe
+ at t 184 16 9e977d
+ at t 328 20 91b8b5
+ at t 128 28 888c77
+-at t 212 28 b49c7a
++at t 224 28 b09678
+ at t 396 28 7eb3c5
+-at t 164 36 c6ad8e
+-at t 244 36 ae9e79
+ at t 352 36 6faaab
++at t 80 40 84a8ae
++at t 160 40 b09776
+ #: y/ab1
+ #- b 0 0 320 240
+ back b 20 20 300 180
+@@ -436,20 +433,20 @@ art t 0 0 428 240 30 247 1045 586 14
+ art b 0 0 320 240 1095 247 795 586 14
+ 
+ page xy-continue 2 open
+-at b 8 4 e9e1d5
+-at b 48 4 e8e0d6
+-at b 88 4 eae1d8
+-at b 292 8 e9e1d6
+-at b 116 16 d6d5d1
++at b 16 4 d2dcde
++at b 56 4 d4d9db
++at b 120 4 e3dcd5
++at b 88 16 e0d8d0
+ at b 160 28 c1bab0
+-at b 212 40 ddd5ca
+-at b 180 48 c0b7ae
+-at b 284 60 beb6ab
+-at b 200 68 bcb3aa
++at b 188 48 c0b7ae
++at b 228 48 c0b8ad
++at b 288 60 beb6ab
+ at b 76 116 bfbbad
+ at b 196 116 c6baae
+ at b 300 136 bdb1a5
+ at b 196 168 ada193
++at b 292 180 a99d8d
++at b 92 184 ada191
+ #: y/ab2
+ #- t 70 28 360 140
+ back b 0 120 320 200
+@@ -458,7 +455,6 @@ art t 0 0 428 240 30 247 1045 586 14
+ art b 0 0 320 240 1095 247 795 586 14
+ 
+ page xy-field 2 field
+-at b 228 4 55c3f5
+ at b 68 204 eebd3d
+ at b 108 204 f3c343
+ at b 148 204 facb49
+@@ -466,30 +462,31 @@ at b 188 204 fed24f
+ at b 228 204 ffd451
+ at b 268 204 ffd451
+ at b 308 204 facd4e
+-at b 16 212 fed350
+-at b 160 4 ecebe9
+ at b 256 20 0f2557
+ at b 296 20 0f2557
+-at b 140 24 0e275e
++at b 8 204 e2ab34
+ at b 292 232 0d1d45
++at b 140 24 0e275e
++at b 248 224 0e2150
++at b 208 228 0d204b
+ #: y/pss y/pss2 y/ab4
+ #- t 0 0 428 240 b 0 30 320 200
+ 
+ page xy-dex-top 2
+ at b 4 4 bb0011
+-at b 288 4 520010
+-at b 36 16 670012
+-at b 308 24 bb0011
+-at b 268 28 660013
+-at b 12 36 bb0011
+-at b 56 36 6c0111
+-at b 244 48 750211
+-at b 80 52 75010f
+-at b 292 52 b6000f
+-at b 32 56 8c000d
+-at b 212 64 290104
+-at b 4 68 380005
+-at b 264 68 380005
++at b 304 4 bb0011
++at b 24 24 bb0011
++at b 284 28 bb0111
++at b 44 44 bb0011
++at b 264 48 bb0011
++at b 8 56 4e000d
++at b 308 56 4a010e
++at b 4 92 380005
++at b 308 124 380005
++at b 8 128 380005
++at b 4 200 47cc4f
++at b 116 200 6ae66a
++at b 244 200 5bd75b
+ #: y/dex1
+ back b 10 200 200 235
+ pan 0 0 1920 1080 0 000000 000000 0.55
+@@ -497,20 +494,20 @@ art t 0 0 428 240 30 247 1045 586 14
+ art b 0 0 320 240 1095 247 795 586 14
+ 
+ page xy-dex 2
+-at b 40 4 747006
+-at b 80 4 716e04
+-at b 124 4 6e6d01
++at b 44 4 6e6a02
++at b 84 4 767107
++at b 128 4 767109
+ at b 172 4 757107
+-at b 216 4 737005
+-at b 260 4 716d04
++at b 220 4 767105
++at b 264 4 777208
+ at b 308 4 767208
+-at b 16 220 5e5f61
+-at b 68 220 4c4d4f
+-at b 100 228 1a1a1c
++at b 64 220 525355
+ at b 288 20 5b4c1a
+ at b 224 216 f6f6f6
+-at b 152 16 625815
+-at b 308 232 d9d9d9
++at b 312 216 f6f6f6
++at b 184 8 716a0e
++at b 276 232 d8d8d8
++at b 92 12 655c0f
+ #: y/dex2 y/dex3
+ #- t 0 0 428 240 b 0 26 306 206
+ back t 20 40 60 80
+@@ -520,20 +517,20 @@ art b 0 0 320 240 1095 247 795 586 14
+ 
+ page xy-card 2
+ at b 312 64 444444
+-at b 308 104 4a4a4a
+ at b 308 152 444444
+-at b 160 200 363636
+-at b 236 200 363636
+-at b 284 200 363636
+ at t 4 4 daea92
+-at t 412 4 effda5
++at t 416 4 eefea3
+ at t 40 8 838981
+ at t 96 8 9da19b
+ at t 356 8 90968f
+ at t 8 44 d8f49f
+ at t 8 84 c3ed9b
+-at t 40 92 58635b
+-#: y/cartao
++at t 4 124 abe495
++at t 8 160 98de91
++at b 4 36 444444
++at t 320 16 929793
++at b 4 80 444444
++#: y/cartao y/ia-c
+ #- t 60 20 428 240 b 20 10 300 190
+ back t 414 20 427 230
+ pan 0 0 1920 1080 0 000000 000000 0.15
+@@ -541,21 +538,21 @@ art t 0 0 428 240 30 247 1045 586 14
+ art b 0 0 320 240 1095 247 795 586 14
+ 
+ page xy-bag 2
+-at b 4 4 cc5b01
+-at b 60 4 cf5b05
+-at b 100 4 cc5a01
+-at b 156 4 cc5a00
+-at b 196 4 cf5900
+-at b 236 4 c95705
+-at b 276 4 d15d01
+-at b 136 24 a38e01
+-at b 32 32 d05900
+-at b 68 36 cf5b00
+-at b 52 60 484131
+-at b 4 124 70664d
+-at b 56 128 473e2f
+-at b 8 160 6d624b
+-#: y/bolsa y/bolsa2
++at b 32 4 cd5a00
++at b 96 4 d35c01
++at b 160 4 cd5902
++at b 4 36 cb5b00
++at b 60 36 cf5c00
++at b 124 36 d05e00
++at b 48 68 4c4535
++at b 52 144 494031
++at b 8 152 6d624d
++at b 8 216 757462
++at b 48 224 535347
++at b 12 100 6b604a
++at b 140 220 363530
++at t 24 32 904d18
++#: y/bolsa y/bolsa2 y/ia-b
+ own
+ fill f08a2a a33a12
+ pan 60 36 920 352 34 fff3d8 ffc983 1 ffffff 5
+@@ -564,17 +561,13 @@ cut t 200 64 227 88 96 112 124 110 198 66 22 55
+ ink t 120 36 310 56 230 110 684 72 150 225 4a2008
+ ink t 234 66 280 84 780 176 184 72 150 225 4a2008
+ ink t 60 106 364 164 100 238 778 148 70 30 4a2008
+-rep 3 0 66 0 174
+-pan 60 420 450 150 30 6b5440 33251c 1 ffffff 4
+-cut b 14 45 48 72 72 430 158 126 6 48 30 70
+-ink b 58 46 108 57 250 436 200 50 150 215 ffffff
+-art b 58 58 138 66 250 506 240 32 14
++rep 3 0 66 0 172
++pan 60 440 450 108 26 6b5440 33251c 1 ffffff 5
++art b 13 43.6 143 74.8 60 440 450 108 26
+ end
+-rep 3 0 66 0 174
+-pan 530 420 450 150 30 6b5440 33251c 1 ffffff 4
+-cut b 14 78 48 105 542 430 158 126 6 81 30 70
+-ink b 58 79 108 90 720 436 200 50 150 215 ffffff
+-art b 58 91 138 99 720 506 240 32 14
++rep 3 0 66 0 172
++pan 530 440 450 108 26 6b5440 33251c 1 ffffff 5
++art b 13 76.6 143 107.8 530 440 450 108 26
+ end
+ pan 1010 30 850 890 44 7a2a08 5a1c04 0.4
+ rep 6 0 30 0 142
+@@ -583,10 +576,10 @@ pan 1070 58 720 118 50 ffffff ffe9a8 1 ff5a3c 7
+ else
+ pan 1070 58 720 118 50 fffef2 e8e4c4 1 9c8c40 5
+ fi
+-ink b 166 21 306 38 1120 78 640 77 150 60 21301f
++ink b 168.6 20.6 302 39.2 1132 76 610 85 150 60 21301f
+ hit 160 15 312 44 1070 58 720 118
+ end
+-art b 314 10 320 204 1822 60 18 830 7
++art b 315 10 319.6 204 1824 60 14 830 7
+ pan 0 950 1920 130 0 f4f4f4 c4c4c8 1
+ rep 5 32 0 156 0
+ art b 1 4 32 35 60 948 128 128 64
+@@ -602,26 +595,30 @@ art b 2 44 156 74 40 450 462 90 10
+ art b 2 77 156 107 518 450 462 90 10
+ end
+ pan 0 950 1920 130 0 f4f4f4 c4c4c8 1
+-art b 0 0 160 38 60 952 530 126 20
++rep 5 32 0 118 0
++art b 1.5 4.5 31.5 34.5 60 964 102 102 51
++end
++rep 4 40 0 130 0
++art b 166.4 211.6 193.6 238.8 1200 964 102 102 51
++end
+ art b 158 12 320 208 1050 24 740 895 24
+-art b 158 210 320 240 1080 955 670 124 20
+ 
+ page xy-party 2
+-at b 160 4 8fc19c
+-at b 200 4 86bc9a
+-at b 240 4 75b090
+-at b 280 4 77b699
+-at b 312 12 64a48a
+-at b 160 60 7aab86
+-at b 160 100 6f9979
+-at b 140 132 619073
+-at b 160 152 4f8165
++at b 164 4 8fc19c
++at b 204 4 82ba97
++at b 244 4 78b393
++at b 284 4 76b598
++at b 160 68 709d7c
++at b 160 128 618f72
+ at b 160 196 427c63
+ at b 4 200 58967d
+-at b 44 200 4a876e
++at b 40 204 498770
+ at b 80 204 4a886f
+-at b 132 208 427e68
+-#: y/time
++at b 120 204 437e68
++at b 312 12 64a48a
++at b 160 156 56886d
++at b 224 216 f6f6f6
++#: y/time y/ia-a
+ own
+ fill 7fc7a4 2a7a63
+ rep 3 0 65 0 285
+@@ -630,12 +627,16 @@ pan 90 50 850 250 110 ffffff f3e9b8 1 ff5a3c 9
+ else
+ pan 90 50 850 250 110 fafaf4 d4d8c8 1 4aa82c 6
+ fi
+-art b 4 6 37 39 118 70 172 172 86
+-ink b 40 25 137 41 310 124 480 79 150 60 1b2a20
+-art b 24 43 104 52 310 210 380 42 20
+-ink b 28 51 100 62 694 200 226 58 150 60 1b2a20
+-art b 80 7 128 18 314 66 196 45 16
+-cut b 139 24 150 41 828 108 66 102 136 26 50 100
++pan 118 74 164 164 82 ffffff ffffff 1 4aa82c 5
++art b 5.5 9 35.5 39 118 74 164 164 82
++if b 34 34 d9bb3f 60
++art b 29.8 32 38.4 42.6 248 184 47 58 8
++fi
++ink b 39 21 138 41 307 105 490 98 150 60 1b2a20
++art b 24.4 43.6 104.2 51 310 212 380 35 17
++ink b 29.4 52 99 61.2 706 206 212 48 150 60 1b2a20
++art b 80 7 128 18 314 60 196 45 16
++cut b 139.4 25.4 150.4 38.8 828 116 66 82 136 26 50 100
+ hit 4 6 154 64 90 50 850 250
+ end
+ rep 3 0 65 0 285
+@@ -644,12 +645,16 @@ pan 980 50 850 250 110 ffffff f3e9b8 1 ff5a3c 9
+ else
+ pan 980 50 850 250 110 fafaf4 d4d8c8 1 4aa82c 6
+ fi
+-art b 165 16 198 49 1008 70 172 172 86
+-ink b 201 35 298 51 1200 124 480 79 150 60 1b2a20
+-art b 185 53 265 62 1200 210 380 42 20
+-ink b 189 61 261 72 1584 200 226 58 150 60 1b2a20
+-art b 241 17 289 28 1204 66 196 45 16
+-cut b 300 34 311 51 1718 108 66 102 297 36 50 100
++pan 1008 74 164 164 82 ffffff ffffff 1 4aa82c 5
++art b 166.5 19 196.5 49 1008 74 164 164 82
++if b 195 44 d9bb3f 60
++art b 190.8 42 199.4 52.6 1138 184 47 58 8
++fi
++ink b 200 31 299 51 1197 105 490 98 150 60 1b2a20
++art b 185.4 53.6 265.2 61 1200 212 380 35 17
++ink b 190.4 62 260 71.2 1596 206 212 48 150 60 1b2a20
++art b 241 17 289 28 1204 60 196 45 16
++cut b 300.4 35.4 311.4 48.8 1718 116 66 82 297 36 50 100
+ hit 165 16 315 74 980 50 850 250
+ end
+ pan 0 940 1920 140 0 f4f4f4 c4c4c8 1
+@@ -657,33 +662,33 @@ art b 8 211 141 240 90 948 567 124 62
+ art b 240 211 270 240 1570 948 128 124 62
+ art b 280 211 310 240 1730 948 128 124 62
+ pieces
+-back t 10 0 410 240
++back b 158.6 66 160.6 112
+ art b 0 0 320 209 217 16 1486 971 40
+ pan 0 995 1920 85 0 f4f4f4 c4c4c8 1
+ art b 6 210 141 240 217 999 360 80 40
+ art b 240 210 312 240 1500 999 192 80 40
+ 
+ page xy-party-menu 2
+-at b 12 196 bad4c9
+-at b 24 168 f8f8f6
++at b 16 196 bad4c9
+ at b 128 96 f3f3f1
+-at b 40 208 b6d0c7
+-at b 128 196 b2c6c0
+-at b 44 96 f3f4ef
+-at b 4 128 c8dcd0
+-at b 80 208 b3cdc4
+-at b 100 160 f2f2f0
++at b 12 132 c5d9cd
++at b 108 160 f2f2f0
+ at t 44 4 4d8b74
+-at b 96 76 a9ca9e
++at b 280 48 2f3336
++at b 72 76 a9ca9e
+ at t 204 4 4e8e76
+ at t 244 4 56967e
+-at b 12 68 cddfce
+-#: y/time-menu y/tm2 y/tm3
++at b 4 72 cddfcf
++at t 288 4 55967e
++at t 332 4 56967e
++at b 176 48 303437
++at t 372 4 52927a
++#: y/time-menu y/tm2 y/tm3 y/ia-a2
+ back t 10 0 410 240
+ own
+ pan 0 0 1920 1080 0 0a2015 0a2015 0.35
+ pan 60 60 1100 230 40 30363c 14181c 0.95 6a747c 5
+-ink b 6 8 312 48 100 86 1010 132 150 215 ffffff
++ink b 10 11 310 45 113 96 990 112 150 215 ffffff
+ rep 6 0 -30 0 -150
+ if b 276 237 3a3a3e 45
+ if b 316 214 d72624 100
+@@ -695,10 +700,15 @@ else
+ pan 1230 890 600 124 60 ffffff c8ccd2 1 5a6068 5
+ fi
+ fi
++if b 303 230 4a6a8c 40
++ink b 228.4 218.2 295 232.6 1314 911 360 78 130 60 14303f
++cut b 296.6 217.4 311.4 231.8 1693 911 75 74 296 219 45 95
++else
+ if b 232 227 444748 50
+-ink b 236.8 217.5 311 234 1360 907 401 89 130 60 14303f
++ink b 236.8 218.2 309.8 232.6 1360 911 394 78 130 60 14303f
+ else
+-ink b 227.5 217.5 311 234 1309 907 451 89 130 60 14303f
++ink b 228.4 218.2 309.8 232.6 1314 911 440 78 130 60 14303f
++fi
+ fi
+ hit 222 212 318 238 1230 890 600 124
+ fi
+@@ -708,21 +718,19 @@ pan 640 890 560 124 60 ffffff ffe9a8 1 ff5a3c 8
+ else
+ pan 640 890 560 124 60 ffffff c8ccd2 1 5a6068 5
+ fi
+-ink b 137 217.5 209 234 719 907 389 89 130 60 14303f
++ink b 138 218.2 208 232.6 724 911 378 78 130 60 14303f
+ hit 131 212 215 238 640 890 560 124
+ fi
+ end
+ pieces
++pan 0 0 240 1080 0 ffffff ffffff 0.5
++pan 1680 0 240 1080 0 ffffff ffffff 0.5
+ art b 0 0 320 240 240 0 1440 1080
+ 
+ page xy-options 2
+-at b 256 32 78777a
+-at b 296 32 787679
+ at b 68 36 8c8c8c
+-at b 156 208 727274
+-at b 236 216 4a4b4d
+-at b 276 216 4a4b4d
+-at b 312 220 535658
++at b 228 36 8e8e8e
++at b 272 216 4a4b4d
+ at t 52 8 c2c2c2
+ at t 188 12 bdbdbd
+ at t 76 24 b9b9b9
+@@ -730,6 +738,10 @@ at t 132 24 b8b8b8
+ at t 256 24 b7b7b7
+ at t 372 24 b9b9b9
+ at t 4 28 b6b6b6
++at t 300 28 b9b9b9
++at t 208 32 b6b6b6
++at t 160 36 bcbcbc
++at t 340 36 b8b8b8
+ #: y/opcoes y/opcoes2
+ back t 0 0 428 180
+ own
+@@ -762,19 +774,19 @@ art b 211 211 319 240 1690 980 215 58 28
+ 
+ page xy-summary 2
+ at b 248 20 edeae5
+-at b 208 28 f3f0eb
+-at b 240 208 c1b09e
+-at b 12 228 8d8e8c
+-at t 4 8 ff6723
+-at t 44 8 fe7032
+-at t 84 8 f9783d
+-at t 124 8 f78348
+-at t 164 8 f38853
+-at t 204 8 f49463
+-at t 244 8 ee986d
+-at t 284 8 f3a580
+-at t 324 8 e9a689
+-at t 364 8 efb89f
++at t 68 20 e4dbd2
++at t 124 20 e3dad1
++at t 316 20 e2d9d0
++at t 388 32 8d7c74
++at t 4 36 604c43
++at t 88 40 5d4940
++at t 360 64 8f8073
++at t 288 68 8a786e
++at t 4 76 5f4b42
++at t 52 76 5f4b42
++at t 204 76 cfc5b9
++at t 312 84 5e4a41
++at t 388 84 837268
+ #: y/resumo1 y/resumo1b y/resumo2
+ back t 200 28 218 60
+ pan 0 0 1920 1080 0 000000 000000 0.1
+@@ -782,20 +794,20 @@ art t 0 0 428 240 30 247 1045 586 14
+ art b 0 0 320 240 1095 247 795 586 14
+ 
+ page xy-summary2 2
+-at b 156 4 dc2b4b
+-at b 196 4 e02c4d
+-at b 236 4 e02c4d
+-at b 276 4 df2c4d
+-at b 96 76 fe8872
+-at b 72 96 e77663
+ at b 308 204 e2dfda
+-at b 160 208 e2dfda
+-at b 48 228 979696
+-at t 8 8 3e8844
+-at t 48 8 488f4d
+-at t 80 16 5a7130
+-at t 340 16 5a7130
+ at t 244 28 e2dfda
++at t 8 32 ddd4cb
++at t 76 32 e2dfda
++at t 172 32 e2dfda
++at t 40 40 e1d7cd
++at t 376 40 dad0c6
++at t 136 52 e2dfd9
++at t 60 60 d2c8be
++at t 16 64 ded4ca
++at t 392 64 ded4ca
++at t 364 76 d1c7bb
++at t 264 80 e2dfda
++at t 44 84 dcd0c4
+ #: y/resumo3
+ back t 0 60 50 120
+ pan 0 0 1920 1080 0 000000 000000 0.1
+@@ -804,37 +816,37 @@ art b 0 0 320 240 1095 247 795 586 14
+ 
+ page oras-field 4 field
+ at b 248 16 ffaa45
+-at b 300 16 feaa49
+-at b 248 56 fea945
+-at b 248 104 fea945
+-at b 252 140 feac45
+-at b 248 176 fea945
++at b 304 16 ffaa45
++at b 248 196 ffaa45
+ at b 44 204 ffaa45
+ at b 84 204 ffaa45
+-at b 228 204 ffaa45
+-at b 268 204 ffaa45
+-at b 308 204 ffaa45
+-at b 132 216 e8b603
+-at b 172 216 198bf7
+-at b 56 232 ffffff
++at b 276 208 ffaa45
++at b 144 224 ffffff
++at b 300 224 65656b
++at b 276 4 e6e6e5
++at b 124 204 ffaa45
++at b 168 204 ffaa45
++at b 208 204 ffaa45
++at b 8 216 646464
++at b 236 224 5c5c5c
+ #: or/campo-ab5
+ #- t 0 0 428 240 b 0 0 244 196 b 256 20 320 200
+ 
+ page oras-title 4 open
+ at t 4 4 ff7c00
+-at t 132 4 ff9302
+-at t 300 4 ff7401
+-at t 408 4 ff8b00
++at t 304 4 fe7500
+ at t 40 8 ff9701
+-at t 224 16 fd9900
+ at t 20 28 fe9500
+-at t 148 32 ff8803
+-at t 396 32 ff7500
+-at t 112 36 ff9201
++at t 380 40 ffaf01
+ at t 40 48 ff6800
+-at t 372 48 fea400
+-at t 72 56 ff800a
+-at t 180 56 54a0e9
++at t 112 68 fffc12
++at t 244 68 fffc11
++at t 356 68 fe6d02
++at t 176 76 fffa14
++at t 8 96 fd9600
++at t 276 96 fffb10
++at t 124 100 fdfd19
++at t 348 100 ffa001
+ #: or/ab2
+ #- b 0 0 320 240
+ back t 0 150 428 240
+@@ -847,16 +859,16 @@ at b 8 4 ebebeb
+ at b 284 4 e4e4e4
+ at b 44 12 e5e5e5
+ at b 84 12 e8e8e8
+-at b 124 12 ebebeb
+-at b 164 12 ebebeb
+-at b 204 12 e7e7e7
+-at b 244 12 e3e3e3
++at b 152 12 e5e5e5
++at b 192 12 e9e9e9
++at b 232 12 eaeaea
+ at b 312 24 e9e9e9
+ at b 152 60 e0e0e0
+ at b 236 60 e4e4e4
+ at b 76 64 e8e8e8
+ at b 168 104 e6e6e6
+ at b 216 104 e1e1e1
++at b 12 164 e9e9e9
+ #: or/ab4
+ #- t 60 28 366 134
+ back t 0 210 12 220
+@@ -867,18 +879,18 @@ art b 0 0 320 240 1095 247 795 586 14
+ page oras-dex-top 4
+ at b 4 4 0f79ce
+ at b 44 4 1179cd
+-at b 192 4 066cbe
+-at b 256 4 056cbd
+-at b 308 4 026fc9
++at b 312 4 0f77cb
+ at b 24 24 0f73cb
+-at b 60 44 e8461e
+-at b 60 84 ec461d
+-at b 12 116 379adb
++at b 52 48 eb451d
++at b 60 112 4e484a
+ at b 36 132 9f959e
+-at b 60 148 ec431b
+-at b 40 168 fe4f17
+-at b 8 176 fe4d16
+-at b 24 200 0f51c7
++at b 48 168 fd5016
++at b 16 176 fe4f16
++at b 28 204 0145c6
++at b 268 208 104ec6
++at b 60 212 0543c3
++at b 100 212 104cc6
++at b 152 212 104ec5
+ #: or/dex1
+ #- b 70 10 310 200
+ back t 10 20 90 100
+@@ -887,20 +899,20 @@ art t 0 0 428 240 30 247 1045 586 14
+ art b 0 0 320 240 1095 247 795 586 14
+ 
+ page oras-dex 4
+-at b 312 4 da3215
++at b 312 8 dc3518
+ at b 52 216 3d9581
+ at b 128 220 449b8b
+-at b 188 232 00418a
+-at b 24 232 c3b591
+-at b 308 216 238681
+-at b 84 232 215348
+ at b 272 220 449b8b
+-at b 164 216 3c9782
+-at b 240 232 235347
+-at b 4 216 1b736d
+-at b 96 216 3d9581
+-at b 312 16 de3e1c
+-at b 148 232 225248
++at b 312 220 177e84
++at b 8 232 0c4843
++at b 156 232 225248
++at b 236 232 225249
++at b 312 12 d93a16
++at b 108 216 3c9582
++at b 64 216 3d9581
++at b 4 220 18736e
++at b 160 216 3d9581
++at b 276 232 235248
+ #: or/dex2
+ #- t 0 0 428 240 b 0 0 308 206
+ back t 0 0 428 240
+@@ -909,21 +921,21 @@ art t 0 0 428 240 30 247 1045 586 14
+ art b 0 0 320 240 1095 247 795 586 14
+ 
+ page oras-bag 4
+-at b 156 4 a4e779
+-at b 196 4 a5e77b
+-at b 236 4 a5e77b
+-at b 276 4 9dd86c
+-at b 32 8 93ce67
+-at b 96 8 a4e77b
+-at b 64 32 9ce176
+-at b 128 32 a6e77e
+-at b 4 36 8bb758
+-at b 148 52 024152
+-at b 52 60 023f51
+-at b 84 68 024153
+-at b 124 68 024153
+-at b 8 72 044254
+-#: or/bolsa
++at b 160 4 a5e77b
++at b 200 4 a5e77b
++at b 240 4 a6e87c
++at b 280 4 99d36c
++at b 28 36 95ca64
++at b 128 36 a5e77d
++at b 56 48 034052
++at b 104 52 024052
++at b 8 56 024150
++at b 148 60 023f51
++at b 72 72 044254
++at b 124 76 023744
++at b 12 96 043442
++at b 148 104 013744
++#: or/bolsa or/ia-b
+ own
+ fill ffd84a 7cc85c
+ pan 60 36 920 352 34 fff6b0 ffd23c 1 ffffff 5
+@@ -932,17 +944,13 @@ cut t 200 64 227 88 96 112 124 110 192 74 22 55
+ ink t 120 36 310 56 230 110 684 72 120 40 3a3010
+ ink t 234 66 280 84 780 176 184 72 120 40 3a3010
+ ink t 60 106 364 164 100 238 778 148 130 50 1d3a4a
+-rep 3 0 66 0 174
+-pan 60 420 450 150 30 0f5a70 063848 1 ffffff 4
+-cut b 14 45 48 72 72 430 158 126 6 48 30 70
+-ink b 58 46 108 57 250 436 200 50 150 215 ffffff
+-art b 58 58 138 66 250 506 240 32 14
++rep 3 0 66 0 172
++pan 60 440 450 108 26 0f5a70 063848 1 ffffff 5
++art b 13 43.6 143 74.8 60 440 450 108 26
+ end
+-rep 3 0 66 0 174
+-pan 530 420 450 150 30 0f5a70 063848 1 ffffff 4
+-cut b 14 78 48 105 542 430 158 126 6 81 30 70
+-ink b 58 79 108 90 720 436 200 50 150 215 ffffff
+-art b 58 91 138 99 720 506 240 32 14
++rep 3 0 66 0 172
++pan 530 440 450 108 26 0f5a70 063848 1 ffffff 5
++art b 13 76.6 143 107.8 530 440 450 108 26
+ end
+ pan 1010 30 850 890 44 0f6a7a 0a4a58 0.4
+ rep 6 0 30 0 142
+@@ -951,10 +959,10 @@ pan 1070 58 720 118 50 ffffff ffe07a 1 e8382c 7
+ else
+ pan 1070 58 720 118 50 ffd45a f7a41c 1 fff4d0 5
+ fi
+-ink b 166 21 306 38 1120 78 640 77 150 60 21301f
++ink b 168.6 20.6 302 39.2 1132 76 610 85 110 45 21301f
+ hit 160 15 312 44 1070 58 720 118
+ end
+-art b 314 10 320 204 1822 60 18 830 7
++art b 315 10 319.6 204 1824 60 14 830 7
+ pan 0 950 1920 130 0 2c8c84 0f4c50 1
+ rep 5 32 0 156 0
+ art b 1 4 32 35 60 948 128 128 64
+@@ -963,33 +971,37 @@ rep 4 40 0 180 0
+ art b 166 211 194 239 1150 952 122 122 61
+ end
+ pieces
+-back t 20 20 120 60
++back t 250 30 390 60
+ art t 0 0 428 180 40 30 940 395 24
+ rep 3 0 66 0 160
+ art b 2 44 156 74 40 450 462 90 10
+ art b 2 77 156 107 518 450 462 90 10
+ end
+ pan 0 950 1920 130 0 2c8c84 0f4c50 1
+-art b 0 0 160 38 60 952 530 126 20
++rep 5 32 0 118 0
++art b 1.5 4.5 31.5 34.5 60 964 102 102 51
++end
++rep 4 40 0 130 0
++art b 166.4 211.6 193.6 238.8 1200 964 102 102 51
++end
+ art b 158 12 320 208 1050 24 740 895 24
+-art b 158 210 320 240 1080 955 670 124 20
+ 
+ page oras-party 4
++at b 36 232 c1b68e
++at b 104 232 c1b78c
+ at b 184 4 222234
+ at b 224 4 232234
+-at b 160 76 66b26a
+-at b 152 132 5eaa65
+-at b 160 164 5faf6c
+-at b 152 200 5cae6c
+-at b 100 220 fee8be
+-at b 32 232 c1b78e
+-at b 4 204 232234
+-at b 176 224 3b8f7c
+-at b 48 204 232234
+-at b 216 224 3b8f7c
+-at b 308 216 238681
++at b 172 232 225248
++at b 144 220 449a8b
+ at b 272 220 449b8b
+-#: or/time
++at b 312 220 177e84
++at b 212 232 225249
++at b 72 216 3d9581
++at b 4 220 18736e
++at b 44 232 c2b690
++at b 232 220 449a8b
++at b 188 216 3d9581
++#: or/time or/ia-a
+ own
+ fill 9adf8a 2f8a5c
+ rep 3 0 65 0 285
+@@ -998,12 +1010,16 @@ pan 90 50 850 250 36 ffffff fff0a8 1 e8382c 9
+ else
+ pan 90 50 850 250 36 c8fbff 5ccfe4 1 0f8fb0 6
+ fi
+-art b 4 6 37 39 118 70 172 172 86
+-ink b 40 25 137 41 310 124 480 79 150 60 1b2a20
+-art b 24 43 104 52 310 210 380 42 20
+-ink b 28 51 100 62 694 200 226 58 150 60 1b2a20
+-art b 45 12 86 23 314 66 168 45 16
+-cut b 139 24 150 41 828 108 66 102 136 26 50 100
++pan 118 74 164 164 82 ffffff ffffff 1 0f8fb0 5
++art b 7 7 37 37 118 74 164 164 82
++if b 34 34 d9bb3f 60
++art b 29.8 32 38.4 42.6 248 184 47 58 8
++fi
++ink b 39 23.6 138 41 307 118 490 85 150 60 1b2a20
++art b 24.4 43.6 104.2 51 310 212 380 35 17
++ink b 29.4 52 99 61.2 706 206 212 48 150 60 1b2a20
++art b 45 12 86 23 314 60 168 45 16
++cut b 139.4 25.4 150.4 38.8 828 116 66 82 136 26 50 100
+ hit 4 6 154 64 90 50 850 250
+ end
+ rep 3 0 65 0 285
+@@ -1012,12 +1028,16 @@ pan 980 50 850 250 36 ffffff fff0a8 1 e8382c 9
+ else
+ pan 980 50 850 250 36 c8fbff 5ccfe4 1 0f8fb0 6
+ fi
+-art b 165 16 198 49 1008 70 172 172 86
+-ink b 201 35 298 51 1200 124 480 79 150 60 1b2a20
+-art b 185 53 265 62 1200 210 380 42 20
+-ink b 189 61 261 72 1584 200 226 58 150 60 1b2a20
+-art b 206 22 247 33 1204 66 168 45 16
+-cut b 300 34 311 51 1718 108 66 102 297 36 50 100
++pan 1008 74 164 164 82 ffffff ffffff 1 0f8fb0 5
++art b 168 17 198 47 1008 74 164 164 82
++if b 195 44 d9bb3f 60
++art b 190.8 42 199.4 52.6 1138 184 47 58 8
++fi
++ink b 200 33.6 299 51 1197 118 490 85 150 60 1b2a20
++art b 185.4 53.6 265.2 61 1200 212 380 35 17
++ink b 190.4 62 260 71.2 1596 206 212 48 150 60 1b2a20
++art b 206 22 247 33 1204 60 168 45 16
++cut b 300.4 35.4 311.4 48.8 1718 116 66 82 297 36 50 100
+ hit 165 16 315 74 980 50 850 250
+ end
+ pan 0 940 1920 140 0 2c8c84 0f4c50 1
+@@ -1025,33 +1045,33 @@ art b 8 211 141 240 90 948 567 124 62
+ art b 240 211 270 240 1570 948 128 124 62
+ art b 280 211 310 240 1730 948 128 124 62
+ pieces
+-back t 10 0 410 240
++back b 158.6 66 160.6 112
+ art b 0 0 320 209 217 16 1486 971 40
+ pan 0 995 1920 85 0 2c8c84 0f4c50 1
+ art b 6 210 141 240 217 999 360 80 40
+ art b 240 210 312 240 1500 999 192 80 40
+ 
+ page oras-party-menu 4
+-at b 8 60 98e1e8
+-at b 44 68 a9aca3
+-at b 92 68 a5a59d
+-at b 128 72 b6d0ba
+-at b 8 100 acf2fe
+-at b 84 128 9dbbba
+-at b 124 132 bcdec1
++at b 36 80 baf4f8
++at b 88 80 b0e7ec
++at b 128 80 b1e8ed
++at b 12 108 a6e9f2
+ at b 40 144 b3eef2
+-at b 16 184 97c6d1
++at b 128 148 a9e1e6
+ at b 104 184 d8f5fb
+-at b 36 204 a3a3ab
+-at b 76 204 a3a3ab
++at b 28 204 a3a3ab
++at b 68 204 a3a3ab
+ at b 124 204 a3a3ab
+-at b 4 216 a0c5c3
+-#: or/time-menu or/tm2 or/tm3
++at b 4 220 9dc6c2
++at b 40 232 bdc8be
++at b 104 232 bdc8be
++at b 84 144 b4eef2
++#: or/time-menu or/tm2 or/tm3 or/ia-a2
+ back t 10 0 410 240
+ own
+ pan 0 0 1920 1080 0 0a2015 0a2015 0.35
+ pan 60 60 1100 230 40 4f8a86 2f625e 0.97 e87060 5
+-ink b 6 8 312 48 100 86 1010 132 150 215 ffffff
++ink b 10 11 310 45 113 96 990 112 150 215 ffffff
+ rep 6 0 -30 0 -150
+ if b 254 216 fefefd 25
+ if b 314 212 f60303 100
+@@ -1063,10 +1083,15 @@ else
+ pan 1230 890 600 124 26 ffffff d4d4d8 1 6a6a74 5
+ fi
+ fi
++if b 300 226 41608c 40
++ink b 228.4 218.2 295 232.6 1314 911 360 78 130 60 14303f
++cut b 296.6 217.4 314.4 231.8 1693 911 91 74 296 219 45 95
++else
+ if b 227 218 ffffff 30
+-ink b 227.5 217.5 311 234 1309 907 451 89 130 60 14303f
++ink b 228.4 218.2 309.8 232.6 1314 911 440 78 130 60 14303f
+ else
+-ink b 236.8 217.5 311 234 1360 907 401 89 130 60 14303f
++ink b 236.8 218.2 309.8 232.6 1360 911 394 78 130 60 14303f
++fi
+ fi
+ hit 222 212 318 238 1230 890 600 124
+ fi
+@@ -1076,28 +1101,30 @@ pan 640 890 560 124 26 ffffff ffe07a 1 e8382c 8
+ else
+ pan 640 890 560 124 26 ffffff d4d4d8 1 6a6a74 5
+ fi
+-ink b 137 217.5 209 234 719 907 389 89 130 60 14303f
++ink b 138 218.2 208 232.6 724 911 378 78 130 60 14303f
+ hit 131 212 215 238 640 890 560 124
+ fi
+ end
+ pieces
++pan 0 0 240 1080 0 ffffff ffffff 0.5
++pan 1680 0 240 1080 0 ffffff ffffff 0.5
+ art b 0 0 320 240 240 0 1440 1080
+ 
+ page oras-options 4
+-at b 4 4 fdaff1
+-at b 44 4 ffaff1
+-at b 84 4 ffaef1
+-at b 124 4 feaff1
+-at b 164 4 f8a5ed
+-at b 204 4 f89cf0
+-at b 244 4 fc99ef
+-at b 284 4 f9a6f3
+-at b 312 24 e9bff1
+-at b 16 216 3d9483
+-at b 228 216 ffe6bb
+-at b 92 220 449b8b
++at b 136 4 ffaef1
++at b 176 4 fdaaf4
++at b 216 4 fd9bee
++at b 256 4 f89ff1
++at b 296 4 f69cea
++at b 4 8 ffaef1
++at b 76 8 ffaef1
++at b 108 16 ffaef1
++at b 16 220 3e988b
+ at b 168 220 fee8b9
+ at b 272 220 fee8b9
++at t 52 16 e0d7da
++at t 92 16 e0d7da
++at t 136 16 e0d7da
+ #: or/opcoes
+ back t 0 0 428 180
+ own
+@@ -1129,20 +1156,20 @@ art b 100 211 208 240 1690 900 215 58 28
+ art b 211 211 319 240 1690 980 215 58 28
+ 
+ page oras-summary 4
+-at b 52 4 2e3548
+-at b 92 4 2e3548
+ at b 136 4 9eb3f1
+ at b 176 4 9eb3f2
+ at b 216 4 9eb3f2
+ at b 256 4 9eb3f2
+ at b 296 4 9eb3f2
+-at b 8 28 2e3548
+-at b 112 28 2e3548
+-at b 156 40 ff441f
+-at b 196 40 ff4321
+-at b 28 48 ff9538
+-at b 128 52 9cb3f1
+-at b 224 52 9bb4f3
++at b 128 36 9eb3f0
++at b 4 44 9cb1f2
++at b 60 56 95a9e4
++at b 148 56 9db2f1
++at b 188 56 9db2f1
++at b 228 56 9db2f1
++at b 268 56 9db2f1
++at b 308 56 9db2f1
++at b 108 68 97abe8
+ #: or/resumo
+ back t 405 20 425 80
+ pan 0 0 1920 1080 0 000000 000000 0.1
+@@ -1154,36 +1181,36 @@ art b 0 0 320 240 1095 247 795 586 14
+ page sm-field 3 field
+ at b 4 4 fb5e57
+ at b 44 4 ff625b
+-at b 84 4 fffffe
+-at b 124 4 fc5f58
+-at b 176 4 fd6564
+-at b 252 4 f7fff9
+-at b 292 4 e74a43
++at b 112 4 fd625e
++at b 184 4 f35854
++at b 276 4 e94c46
++at b 312 8 e74a43
+ at b 24 24 fb5e57
+-at b 64 24 fffeff
+-at b 216 24 f6fffc
+-at b 312 24 e74a43
+-at b 272 28 a13534
+-at b 96 32 5692d1
+-at b 240 40 4883c5
++at b 76 24 5996d5
++at b 260 28 fbfeff
++at b 224 32 4682c3
++at b 296 32 e74a43
++at b 100 40 4984c5
++at b 4 44 fb5e57
++at b 40 48 fd6059
+ #: moon/campo moon/salvar
+ #- t 0 0 428 240 b 24 80 296 236
+ 
+ page sm-early 3 over
+-at b 248 4 2d2d2d
+-at b 308 4 2e2e2e
+-at b 216 156 2a2a2a
++at b 220 156 2a2a2a
+ at b 300 156 2a2a2a
+-at b 252 160 2d2d2d
+-at b 232 180 292929
+-at b 284 180 2b2b2b
++at b 264 164 2a2a2a
++at b 284 184 2a2a2a
+ at b 252 208 2b2b2b
+-at b 288 216 292929
+-at b 4 4 2a2a2a
+-at b 312 192 2d2d2d
+-at b 116 4 2b2b2b
+-at b 164 4 2c2c2c
+-at b 252 56 2e2e2e
++at b 248 4 2d2d2d
++at b 192 144 2c2c2c
++at b 236 180 292929
++at b 200 44 2b2b2b
++at b 292 84 2f2f2f
++at b 312 196 2a2a2a
++at b 240 44 2c2c2c
++at b 248 136 2a2a2a
++at b 280 44 2c2c2c
+ #: moon/ab3 moon/campo2 moon/bolsa6
+ #- t 0 0 428 240
+ 
+@@ -1191,17 +1218,17 @@ page sm-title 3 open
+ at t 4 4 fdfffe
+ at t 60 4 fdfeff
+ at t 100 4 e7eefd
+-at t 140 4 fffdfe
+-at t 180 4 8e88fb
+-at t 220 4 6e81fc
+-at t 260 4 43a8ff
+-at t 300 4 259ae0
+-at t 340 4 1e45a9
+-at t 380 4 2642a3
+-at t 408 16 504feb
++at t 156 4 bf9aff
++at t 196 4 8e85fe
++at t 236 4 5188fd
++at t 276 4 39bdff
++at t 332 4 1d3a80
++at t 372 4 1e3d8b
++at t 408 8 5b55f7
++at t 128 16 ebeff9
+ at t 28 20 fcfffe
++at t 300 20 30aefe
+ at t 80 24 dfeafe
+-at t 120 24 fcffff
+ #: moon/ab1
+ #- b 0 0 320 240
+ back b 20 20 300 180
+@@ -1232,21 +1259,21 @@ art t 0 0 428 240 30 247 1045 586 14
+ art b 0 0 320 240 1095 247 795 586 14
+ 
+ page sm-bag 3
+-at b 68 40 f0c04b
++at b 4 112 f1ae3d
+ at t 4 4 015801
+-at b 124 40 efc04b
+-at t 416 8 005301
+-at b 96 52 f4bc4c
+-at t 8 48 a54806
+-at b 144 60 f0ba46
++at b 116 112 f1af3d
+ at t 336 48 e8e8e8
+-at b 8 68 f1b644
+-at t 44 52 ca5300
+-at b 48 68 f5b343
+-at t 396 52 bc4d02
+-at b 80 76 f1b443
++at b 44 136 f2a739
++at t 8 60 a34905
++at b 88 140 f2a539
+ at t 88 60 d4cbcc
+-#: moon/bolsa moon/bolsa2
++at b 136 148 efa333
++at t 128 60 d4cbcc
++at b 28 160 f1a031
++at t 168 60 d4cbcc
++at b 100 168 f09e2e
++at t 284 60 d4cbcc
++#: moon/bolsa moon/bolsa2 moon/ia-b
+ own
+ fill ffb52e e9621c
+ pan 60 36 920 352 34 fff0c4 ffc26a 1 ffffff 5
+@@ -1257,20 +1284,16 @@ ink t 228 62 280 80 780 180 184 64 120 60 33240c
+ ink t 50 88 400 148 90 236 860 148 150 210 4a2a08
+ rep 3 0 63.2 0 112
+ if b 40 30 e8f8ec 60
+-pan 60 412 450 98 24 7fe05a 1f9a55 1 ffffff 4
+-cut b 6 8 38 34 72 416 113 92 40 30 30 70
+-art b 43 8 84 21 190 418 150 48 14
+-art b 42 22 132 31 190 470 300 30 14
++pan 60 415 450 88 24 7fe05a 1f9a55 1 ffffff 4
++art b 3 8.6 138.6 33 60 415 450 88 24
+ else
+ pan 60 412 450 98 24 c98a4a 9c5a26 0.6 ffffff 3
+ fi
+ end
+ rep 3 0 63.2 0 112
+ if b 40 61.6 e8f8ec 60
+-pan 530 412 450 98 24 7fe05a 1f9a55 1 ffffff 4
+-cut b 6 39.6 38 65.6 542 416 113 92 40 61.6 30 70
+-art b 43 39.6 84 52.6 660 418 150 48 14
+-art b 42 53.6 132 62.6 660 470 300 30 14
++pan 530 415 450 88 24 7fe05a 1f9a55 1 ffffff 4
++art b 3 40.2 138.6 64.6 530 415 450 88 24
+ else
+ pan 530 412 450 98 24 c98a4a 9c5a26 0.6 ffffff 3
+ fi
+@@ -1283,17 +1306,17 @@ pan 1010 30 850 890 44 c4500f a83d0c 0.35
+ rep 7 0 28 0 122
+ if b 157 44 ff8c8b 100
+ pan 1070 58 720 100 50 ffffff ffe9a8 1 ff9d1e 7
+-art b 147 36 169 56 1006 62 101 92 40
+ else
+ pan 1070 58 720 100 50 ffffff d4e8fc 1 2f4a7a 5
+ fi
+-ink b 170 39 304 55 1124 66 608 77 130 60 21301f
++ink b 171 38.6 300 56 1129 64 585 83 130 60 21301f
+ hit 156 34 312 60 1070 58 720 100
+ end
+ art b 316 30 320 236 1822 60 14 830 7
+ pan 0 950 1920 130 0 c98a4a 9c5a26 1
+-art b 0 209 42 240 60 950 160 126 20
+-art b 147 0 317 26 1010 956 770 118 24
++art b 0 211.5 30 239 60 960 122 112 37
++art b 23.4 208.8 38.8 224.2 155 949 63 63 31
++art b 148.6 0.4 316 22 1010 964 770 102 18
+ hit 147 0 317 26 1010 956 770 118
+ pieces
+ fill ffb52e e9621c
+@@ -1308,40 +1331,39 @@ art b 0 131 143 163 50 810 460 103 14
+ art b 0 163 143 194 526 810 460 103 14
+ art b 147 30 320 240 1040 30 780 900 24
+ pan 0 950 1920 130 0 c98a4a 9c5a26 1
+-art b 0 209 42 240 60 950 160 126 20
+-art b 147 0 317 26 1010 956 770 118 24
++art b 0 211.5 30 239 60 960 122 112 37
++art b 23.4 208.8 38.8 224.2 155 949 63 63 31
++art b 148.6 0.4 316 22 1010 964 770 102 18
+ 
+ page sm-party 3
+ at b 76 216 4fb848
+ at b 116 216 59bb4a
+ at b 156 216 60c14f
+-at b 212 216 71cc5a
+-at b 252 216 78cf5d
+-at b 292 216 8ede64
+-at b 120 4 348a03
+-at b 44 224 42b244
++at b 308 220 8fe064
+ at b 172 4 b9e680
+-at b 184 228 66c753
++at b 192 220 66c552
+ at b 212 4 ccf191
++at b 232 220 72ce59
+ at b 252 4 cdec8f
+-at b 292 4 d4ee95
++at b 44 228 3fad40
++at b 304 4 daf197
++at b 260 232 75d05b
+ at b 4 132 096921
+-#: moon/time
++at b 44 132 056217
++#: moon/time moon/ia-a
+ own
+ fill c9f05a 25a368
+ rep 3 0 63 0 285
+ if b 140 25 f8fff8 110
+-if b 6 35 ff8486 120
++if b 10 38 f03434 75
+ pan 90 50 850 250 40 fff3b0 f0a020 1 ff9d1e 9
+-art b 0 29 18 45 40 122 92 86 30
+ else
+ pan 90 50 850 250 40 f4fff0 9be08a 1 1c8a4c 6
+ fi
+-cut b 19 13 53 40 120 76 190 150 60 42 40 90
+-ink b 53 28 154 44 310 76 500 75 110 55 1b2a20
+-art b 53 45 156 62 310 156 580 84 26
+-art b 53 14 92 27 700 238 165 52 16
+-cut b 93.6 13 103 28 839 74 51 82 60 42 60 110
++cut b 21.6 13 52 42 128 82 170 162 60 42 55 110
++ink b 53 28.6 150 44 310 78 485 77 110 55 1b2a20
++art b 53.4 46 154.6 61.4 310 160 580 80 18
++cut b 53 13 104 28 660 240 194 57 60 42 60 120
+ hit 4 10 158 66 90 50 850 250
+ else
+ pan 90 50 850 250 40 1c8a4c 14703c 0.45
+@@ -1349,49 +1371,49 @@ fi
+ end
+ rep 3 0 63 0 285
+ if b 297 37 f8fff8 110
+-if b 163 47 ff8486 120
++if b 167 50 f03434 75
+ pan 980 50 850 250 40 fff3b0 f0a020 1 ff9d1e 9
+-art b 157 41 175 57 930 122 92 86 30
+ else
+ pan 980 50 850 250 40 f4fff0 9be08a 1 1c8a4c 6
+ fi
+-cut b 176 25 210 52 1010 76 190 150 217 54 40 90
+-ink b 210 40 311 56 1200 76 500 75 110 55 1b2a20
+-art b 210 57 313 74 1200 156 580 84 26
+-art b 210 26 249 39 1590 238 165 52 16
+-cut b 250.6 25 260 40 1729 74 51 82 217 54 60 110
++cut b 178.6 25 209 54 1018 82 170 162 217 54 55 110
++ink b 210 40.6 307 56 1200 78 485 77 110 55 1b2a20
++art b 210.4 58 311.6 73.4 1200 160 580 80 18
++cut b 210 25 261 40 1550 240 194 57 217 54 60 120
+ hit 161 22 315 78 980 50 850 250
+ else
+ pan 980 50 850 250 40 1c8a4c 14703c 0.45
+ fi
+ end
+-art b 0 208 42 240 90 930 171 130 20
++art b 0 211.5 30 239 90 940 126 115 38
++art b 23.4 208.8 38.8 224.2 188 929 65 65 32
+ pieces
+-back t 0 0 428 240
++back b 158.6 66 160.6 206
+ art b 0 0 320 207 217 20 1486 961 40
+-art b 0 208 42 240 217 990 118 90 10
++art b 0 211.5 30 239 217 997 87 80 26
++art b 23.4 208.8 38.8 224.2 285 989 45 45 22
+ 
+ page sm-party-menu 3
+-at b 160 120 021e07
+-at b 96 68 091d01
++at b 180 208 002911
++at b 100 72 0b2404
++at b 24 228 17374f
+ at b 44 128 021e07
++at b 144 128 021e07
++at t 16 12 85db5f
+ at b 80 132 021e08
++at t 68 12 99e56c
+ at b 180 144 031f09
+-at b 4 160 011c09
++at b 124 88 142d0d
+ at b 92 160 021e08
+-at b 20 188 001d09
++at b 8 176 001b08
++at t 108 12 a2e470
+ at b 160 188 011c09
+-at b 56 192 001f08
+-at b 100 192 00210c
+-at b 184 204 00220a
+-at b 48 68 082001
+-at b 4 212 2d414f
+-#: moon/time-menu
++#: moon/time-menu moon/ia-a2
+ back t 0 0 428 240
+ pan 0 0 1920 1080 0 0a2015 0a2015 0.45
+ own
+ pan 60 60 1080 230 40 2c241c 15100c 0.95 c9a86a 5
+-ink b 2 3 316 44 100 86 1000 131 150 215 ffffff
++ink b 4 7 314 42 106 98 988 112 150 215 ffffff
+ rep 7 0 -28 0 -140
+ if b 312 224 b0f0ff 75
+ if b 218 216 ff877e 90
+@@ -1399,30 +1421,34 @@ pan 1230 900 600 118 59 fffbe0 ffdf70 1 ff9d1e 8
+ else
+ pan 1230 900 600 118 59 ffffff b4e6fb 1 2f8fd0 5
+ fi
+-ink b 228 211 294 229 1310 910 340 92 120 60 14303f
+-cut b 293 211 307 228 1690 916 72 86 290 219 60 100
++ink b 231 212.4 294.6 227.6 1326 917 327 78 120 60 14303f
++if b 301 223 1c90f0 60
++cut b 294 211 308 227.6 1690 916 72 86 290 219 60 100
++fi
+ hit 214 206 320 234 1230 900 600 118
+ fi
+ end
+ pieces
++pan 0 0 240 1080 0 0a2a10 0a2a10 0.6
++pan 1680 0 240 1080 0 0a2a10 0a2a10 0.6
+ art b 0 0 320 240 240 0 1440 1080
+ 
+ 
+ page sm-summary 3
+ at b 4 4 8edd68
+ at b 56 4 03d35c
+-at b 132 4 10a216
+ at b 92 8 00db4a
+-at b 212 8 dedbd3
+-at b 256 8 dedbd4
+-at b 296 8 dedbd3
+-at b 172 20 68635d
+-at b 272 32 605c52
+-at b 164 52 a2e272
+-at b 204 56 afe5ff
+-at b 244 56 b2e5ff
+-at b 288 56 b2e5ff
+-at b 264 80 1f3a74
++at b 160 8 b7e781
++at b 280 8 dedbd3
++at b 164 44 a6e474
++at b 212 64 91c4f0
++at b 252 64 91c4f0
++at b 296 64 91c4f0
++at b 312 88 0d225b
++at b 164 100 c6eead
++at b 220 116 81b3e4
++at b 260 116 81b3e4
++at b 308 136 0f235d
+ #: moon/resumo
+ #- t 0 0 428 240 b 0 24 160 196
+ fill 9adf4a 1f8f5a
+@@ -1432,7 +1458,7 @@ art b 0 0 320 240 1095 247 795 586 14
+ 
+ page any 1234
+ back t 0 0 428 240
+-pan 0 0 1920 1080 0 000000 000000 0.6
++pan 0 0 1920 1080 0 000000 000000 0.84
+ art t 0 0 428 240 30 247 1045 586 14
+ art b 0 0 320 240 1095 247 795 586 14
+ 
+@@ -1440,20 +1466,20 @@ art b 0 0 320 240 1095 247 795 586 14
+ 
+ page usum-menu 1 over
+ at b 16 8 2266cf
+-at b 4 40 4b97e0
+-at b 4 164 46a9e8
++at b 8 44 46a7e1
++at b 4 172 46a8e4
++at b 8 96 80d3f2
+ at b 52 4 4190e1
+-at b 8 76 67c0ec
+-at b 16 16 fffdff
+-at b 8 204 549cdf
+-at b 104 4 5ebbf1
+-at b 8 116 83d5ed
++at b 4 132 77c9ef
+ at b 196 4 69c1ef
+ at b 236 4 45a9eb
+-at b 284 4 3a73dd
+-at b 76 24 8be1f6
+-at b 308 24 4d8fff
+-#: um/menu0
++at b 288 4 2f69d5
++at b 92 216 8cddf4
++at b 208 216 38c5fd
++at b 252 216 38c6f9
++at b 56 228 419ee4
++at b 280 228 08b6fe
++#: um/menu0 um/ia-m0
+ #- t 0 0 428 240 b 20 28 310 212
+ #+
+ own
+@@ -1463,49 +1489,50 @@ else
+ pan 1420 34 462 92 46 ffffff bfeaff 0.94 2f8fd0 4
+ fi
+ art b 67.5 30 109.5 67 1428 42 92 76 38
+-ink b 27 70.5 150 86.5 1528 59 340 44 130 50 14303f
+-hit 34 30 143 86.5 1420 34 462 92
++ink b 27 70.8 150 87 1528 59 340 45 130 50 14303f
++hit 34 30 143 87 1420 34 462 92
+ if b 181 47 fd8985 110
+ pan 1420 142 462 92 46 fffbe0 ffd23c 0.97 ff9d1e 7
+ else
+ pan 1420 142 462 92 46 ffffff bfeaff 0.94 2f8fd0 4
+ fi
+ art b 210.5 30 252.5 67 1428 150 92 76 38
+-ink b 170 70.5 293 86.5 1528 167 340 44 130 50 14303f
+-hit 177 30 286 86.5 1420 142 462 92
++ink b 170 70.8 293 87 1528 167 340 45 130 50 14303f
++hit 177 30 286 87 1420 142 462 92
+ if b 38 107 fd8985 110
+ pan 1420 250 462 92 46 fffbe0 ffd23c 0.97 ff9d1e 7
+ else
+ pan 1420 250 462 92 46 ffffff bfeaff 0.94 2f8fd0 4
+ fi
+ art b 67.5 90 109.5 127 1428 258 92 76 38
+-ink b 27 130.5 150 146.5 1528 275 340 44 130 50 14303f
+-hit 34 90 143 146.5 1420 250 462 92
++ink b 27 130.8 150 147 1528 275 340 45 130 50 14303f
++hit 34 90 143 147 1420 250 462 92
+ if b 181 107 fd8985 110
+ pan 1420 358 462 92 46 fffbe0 ffd23c 0.97 ff9d1e 7
+ else
+ pan 1420 358 462 92 46 ffffff bfeaff 0.94 2f8fd0 4
+ fi
+ art b 210.5 90 252.5 127 1428 366 92 76 38
+-ink b 170 130.5 293 146.5 1528 383 340 44 130 50 14303f
+-hit 177 90 286 146.5 1420 358 462 92
++ink b 170 130.8 293 147 1528 383 340 45 130 50 14303f
++hit 177 90 286 147 1420 358 462 92
+ if b 38 167 fd8985 110
+ pan 1420 466 462 92 46 fffbe0 ffd23c 0.97 ff9d1e 7
+ else
+ pan 1420 466 462 92 46 ffffff bfeaff 0.94 2f8fd0 4
+ fi
+ art b 67.5 150 109.5 187 1428 474 92 76 38
+-ink b 27 190.5 150 206.5 1528 491 340 44 130 50 14303f
+-hit 34 150 143 206.5 1420 466 462 92
++ink b 27 190.8 150 207 1528 491 340 45 130 50 14303f
++hit 34 150 143 207 1420 466 462 92
+ if b 181 167 fd8985 110
+ pan 1420 574 462 92 46 fffbe0 ffd23c 0.97 ff9d1e 7
+ else
+ pan 1420 574 462 92 46 ffffff bfeaff 0.94 2f8fd0 4
+ fi
+ art b 210.5 150 252.5 187 1428 582 92 76 38
+-ink b 170 190.5 293 206.5 1528 599 340 44 130 50 14303f
+-hit 177 150 286 206.5 1420 574 462 92
+-art b 182 207 320 240 1512 686 370 88 20
++ink b 170 190.8 293 207 1528 599 340 45 130 50 14303f
++hit 177 150 286 207 1420 574 462 92
++art b 184 211 320 240 1522 694 360 80 16
++art b 177.8 209.2 193.4 224.8 1504 686 46 46 23
+ art b 293 4 314 27 1420 686 80 88 20
+ pieces
+ if b 38 47 fd8985 110
+@@ -1514,67 +1541,68 @@ else
+ pan 1330 34 552 92 46 0b3a6a 082a50 0.72
+ fi
+ art b 34 30 143 67 1336 38 247 84 40
+-ink b 27 70.5 150 86.5 1592 62 280 36 130 50 ffffff
+-hit 34 30 143 86.5 1330 34 552 92
++ink b 27 70.8 150 87 1592 62 280 37 130 50 ffffff
++hit 34 30 143 87 1330 34 552 92
+ if b 181 47 fd8985 110
+ pan 1330 142 552 92 46 e07800 a84a00 0.97 ffffff 5
+ else
+ pan 1330 142 552 92 46 0b3a6a 082a50 0.72
+ fi
+ art b 177 30 286 67 1336 146 247 84 40
+-ink b 170 70.5 293 86.5 1592 170 280 36 130 50 ffffff
+-hit 177 30 286 86.5 1330 142 552 92
++ink b 170 70.8 293 87 1592 170 280 37 130 50 ffffff
++hit 177 30 286 87 1330 142 552 92
+ if b 38 107 fd8985 110
+ pan 1330 250 552 92 46 e07800 a84a00 0.97 ffffff 5
+ else
+ pan 1330 250 552 92 46 0b3a6a 082a50 0.72
+ fi
+ art b 34 90 143 127 1336 254 247 84 40
+-ink b 27 130.5 150 146.5 1592 278 280 36 130 50 ffffff
+-hit 34 90 143 146.5 1330 250 552 92
++ink b 27 130.8 150 147 1592 278 280 37 130 50 ffffff
++hit 34 90 143 147 1330 250 552 92
+ if b 181 107 fd8985 110
+ pan 1330 358 552 92 46 e07800 a84a00 0.97 ffffff 5
+ else
+ pan 1330 358 552 92 46 0b3a6a 082a50 0.72
+ fi
+ art b 177 90 286 127 1336 362 247 84 40
+-ink b 170 130.5 293 146.5 1592 386 280 36 130 50 ffffff
+-hit 177 90 286 146.5 1330 358 552 92
++ink b 170 130.8 293 147 1592 386 280 37 130 50 ffffff
++hit 177 90 286 147 1330 358 552 92
+ if b 38 167 fd8985 110
+ pan 1330 466 552 92 46 e07800 a84a00 0.97 ffffff 5
+ else
+ pan 1330 466 552 92 46 0b3a6a 082a50 0.72
+ fi
+ art b 34 150 143 187 1336 470 247 84 40
+-ink b 27 190.5 150 206.5 1592 494 280 36 130 50 ffffff
+-hit 34 150 143 206.5 1330 466 552 92
++ink b 27 190.8 150 207 1592 494 280 37 130 50 ffffff
++hit 34 150 143 207 1330 466 552 92
+ if b 181 167 fd8985 110
+ pan 1330 574 552 92 46 e07800 a84a00 0.97 ffffff 5
+ else
+ pan 1330 574 552 92 46 0b3a6a 082a50 0.72
+ fi
+ art b 177 150 286 187 1336 578 247 84 40
+-ink b 170 190.5 293 206.5 1592 602 280 36 130 50 ffffff
+-hit 177 150 286 206.5 1330 574 552 92
+-art b 182 207 320 240 1512 686 370 88 20
++ink b 170 190.8 293 207 1592 602 280 37 130 50 ffffff
++hit 177 150 286 207 1330 574 552 92
++art b 184 211 320 240 1522 694 360 80 16
++art b 177.8 209.2 193.4 224.8 1504 686 46 46 23
+ art b 293 4 314 27 1420 686 80 88 20
+ 
+ page usum-menu2 1 over
+-at b 296 8 3670d4
+-at b 8 52 69d4ff
+-at b 16 4 2873cf
+-at b 8 96 a5fffe
+-at b 8 148 a1feff
+-at b 56 4 4092e4
+-at b 104 4 5ebbf1
+-at b 312 24 306ad4
++at b 308 8 2b72cc
++at b 28 4 2c66d1
+ at b 196 4 69c1ef
++at b 296 24 429ada
+ at b 236 4 45a9eb
+-at b 264 20 48b6e4
+-at b 36 24 419de7
+-at b 76 24 8be1f6
+-at b 8 168 81eafe
+-#: um/menu1
++at b 268 12 419ce4
++at b 16 44 419de6
++at b 92 216 8cddf4
++at b 312 20 316cd3
++at b 208 216 38c5fd
++at b 252 216 38c6f9
++at b 56 228 419ee4
++at b 280 228 08b6fe
++at b 68 4 4293e5
++#: um/menu1 um/ia-menu um/ia-menu2
+ #- t 0 0 428 240 b 20 28 310 212
+ #+
+ own
+@@ -1584,49 +1612,50 @@ else
+ pan 1420 34 462 92 46 ffffff bfeaff 0.94 2f8fd0 4
+ fi
+ art b 67.5 30 109.5 67 1428 42 92 76 38
+-ink b 27 70.5 150 86.5 1528 59 340 44 130 50 14303f
+-hit 34 30 143 86.5 1420 34 462 92
++ink b 27 70.8 150 87 1528 59 340 45 130 50 14303f
++hit 34 30 143 87 1420 34 462 92
+ if b 181 47 fd8985 110
+ pan 1420 142 462 92 46 fffbe0 ffd23c 0.97 ff9d1e 7
+ else
+ pan 1420 142 462 92 46 ffffff bfeaff 0.94 2f8fd0 4
+ fi
+ art b 210.5 30 252.5 67 1428 150 92 76 38
+-ink b 170 70.5 293 86.5 1528 167 340 44 130 50 14303f
+-hit 177 30 286 86.5 1420 142 462 92
++ink b 170 70.8 293 87 1528 167 340 45 130 50 14303f
++hit 177 30 286 87 1420 142 462 92
+ if b 38 107 fd8985 110
+ pan 1420 250 462 92 46 fffbe0 ffd23c 0.97 ff9d1e 7
+ else
+ pan 1420 250 462 92 46 ffffff bfeaff 0.94 2f8fd0 4
+ fi
+ art b 67.5 90 109.5 127 1428 258 92 76 38
+-ink b 27 130.5 150 146.5 1528 275 340 44 130 50 14303f
+-hit 34 90 143 146.5 1420 250 462 92
++ink b 27 130.8 150 147 1528 275 340 45 130 50 14303f
++hit 34 90 143 147 1420 250 462 92
+ if b 181 107 fd8985 110
+ pan 1420 358 462 92 46 fffbe0 ffd23c 0.97 ff9d1e 7
+ else
+ pan 1420 358 462 92 46 ffffff bfeaff 0.94 2f8fd0 4
+ fi
+ art b 210.5 90 252.5 127 1428 366 92 76 38
+-ink b 170 130.5 293 146.5 1528 383 340 44 130 50 14303f
+-hit 177 90 286 146.5 1420 358 462 92
++ink b 170 130.8 293 147 1528 383 340 45 130 50 14303f
++hit 177 90 286 147 1420 358 462 92
+ if b 38 167 fd8985 110
+ pan 1420 466 462 92 46 fffbe0 ffd23c 0.97 ff9d1e 7
+ else
+ pan 1420 466 462 92 46 ffffff bfeaff 0.94 2f8fd0 4
+ fi
+ art b 67.5 150 109.5 187 1428 474 92 76 38
+-ink b 27 190.5 150 206.5 1528 491 340 44 130 50 14303f
+-hit 34 150 143 206.5 1420 466 462 92
++ink b 27 190.8 150 207 1528 491 340 45 130 50 14303f
++hit 34 150 143 207 1420 466 462 92
+ if b 181 167 fd8985 110
+ pan 1420 574 462 92 46 fffbe0 ffd23c 0.97 ff9d1e 7
+ else
+ pan 1420 574 462 92 46 ffffff bfeaff 0.94 2f8fd0 4
+ fi
+ art b 210.5 150 252.5 187 1428 582 92 76 38
+-ink b 170 190.5 293 206.5 1528 599 340 44 130 50 14303f
+-hit 177 150 286 206.5 1420 574 462 92
+-art b 182 207 320 240 1512 686 370 88 20
++ink b 170 190.8 293 207 1528 599 340 45 130 50 14303f
++hit 177 150 286 207 1420 574 462 92
++art b 184 211 320 240 1522 694 360 80 16
++art b 177.8 209.2 193.4 224.8 1504 686 46 46 23
+ art b 6 4 26 27 1420 686 80 88 20
+ pieces
+ if b 38 47 fd8985 110
+@@ -1635,49 +1664,50 @@ else
+ pan 1330 34 552 92 46 0b3a6a 082a50 0.72
+ fi
+ art b 34 30 143 67 1336 38 247 84 40
+-ink b 27 70.5 150 86.5 1592 62 280 36 130 50 ffffff
+-hit 34 30 143 86.5 1330 34 552 92
++ink b 27 70.8 150 87 1592 62 280 37 130 50 ffffff
++hit 34 30 143 87 1330 34 552 92
+ if b 181 47 fd8985 110
+ pan 1330 142 552 92 46 e07800 a84a00 0.97 ffffff 5
+ else
+ pan 1330 142 552 92 46 0b3a6a 082a50 0.72
+ fi
+ art b 177 30 286 67 1336 146 247 84 40
+-ink b 170 70.5 293 86.5 1592 170 280 36 130 50 ffffff
+-hit 177 30 286 86.5 1330 142 552 92
++ink b 170 70.8 293 87 1592 170 280 37 130 50 ffffff
++hit 177 30 286 87 1330 142 552 92
+ if b 38 107 fd8985 110
+ pan 1330 250 552 92 46 e07800 a84a00 0.97 ffffff 5
+ else
+ pan 1330 250 552 92 46 0b3a6a 082a50 0.72
+ fi
+ art b 34 90 143 127 1336 254 247 84 40
+-ink b 27 130.5 150 146.5 1592 278 280 36 130 50 ffffff
+-hit 34 90 143 146.5 1330 250 552 92
++ink b 27 130.8 150 147 1592 278 280 37 130 50 ffffff
++hit 34 90 143 147 1330 250 552 92
+ if b 181 107 fd8985 110
+ pan 1330 358 552 92 46 e07800 a84a00 0.97 ffffff 5
+ else
+ pan 1330 358 552 92 46 0b3a6a 082a50 0.72
+ fi
+ art b 177 90 286 127 1336 362 247 84 40
+-ink b 170 130.5 293 146.5 1592 386 280 36 130 50 ffffff
+-hit 177 90 286 146.5 1330 358 552 92
++ink b 170 130.8 293 147 1592 386 280 37 130 50 ffffff
++hit 177 90 286 147 1330 358 552 92
+ if b 38 167 fd8985 110
+ pan 1330 466 552 92 46 e07800 a84a00 0.97 ffffff 5
+ else
+ pan 1330 466 552 92 46 0b3a6a 082a50 0.72
+ fi
+ art b 34 150 143 187 1336 470 247 84 40
+-ink b 27 190.5 150 206.5 1592 494 280 36 130 50 ffffff
+-hit 34 150 143 206.5 1330 466 552 92
++ink b 27 190.8 150 207 1592 494 280 37 130 50 ffffff
++hit 34 150 143 207 1330 466 552 92
+ if b 181 167 fd8985 110
+ pan 1330 574 552 92 46 e07800 a84a00 0.97 ffffff 5
+ else
+ pan 1330 574 552 92 46 0b3a6a 082a50 0.72
+ fi
+ art b 177 150 286 187 1336 578 247 84 40
+-ink b 170 190.5 293 206.5 1592 602 280 36 130 50 ffffff
+-hit 177 150 286 206.5 1330 574 552 92
+-art b 182 207 320 240 1512 686 370 88 20
++ink b 170 190.8 293 207 1592 602 280 37 130 50 ffffff
++hit 177 150 286 207 1330 574 552 92
++art b 184 211 320 240 1522 694 360 80 16
++art b 177.8 209.2 193.4 224.8 1504 686 46 46 23
+ art b 6 4 26 27 1420 686 80 88 20
+ 
+ page sm-menu 3 over
+@@ -1685,17 +1715,17 @@ at b 4 4 2f4098
+ at b 44 4 2f3f9a
+ at b 84 4 2f3f98
+ at b 132 4 2f4099
+-at b 172 4 333dab
+-at b 212 4 2f4098
+-at b 252 4 2f4097
+-at b 292 4 2f3f9a
+-at b 24 24 445cb5
++at b 184 4 2f3e9a
++at b 224 4 2f4098
++at b 264 4 2f4099
++at b 308 4 2f4098
+ at b 64 24 425bb8
+ at b 104 24 435ab7
+-at b 192 24 2f39a8
+-at b 272 24 425bb7
+-at b 312 24 4a62bb
+-#: moon/menu1 moon/menu2
++at b 160 28 28309b
++at b 200 28 333eaf
++at b 280 28 5169b8
++at b 120 224 343eae
++#: moon/menu1 moon/menu2 moon/ia-menu moon/ia-menu2
+ #- t 0 0 428 240 b 30 40 300 220
+ #+
+ own
+@@ -1705,48 +1735,48 @@ else
+ pan 1420 34 462 92 46 ffffff bff4f0 0.94 2a8fa8 4
+ fi
+ art b 67.75 42 109.75 72.5 1428 42 92 76 38
+-ink b 27 78 150 94 1528 59 340 44 192 238 14303f
+-hit 33.5 42 144 94 1420 34 462 92
++ink b 27 76.8 150 93.4 1528 59 340 46 192 238 14303f
++hit 33.5 42 144 93.4 1420 34 462 92
+ if b 37 110.6 ff8683 110
+ pan 1420 142 462 92 46 fffbe0 ffd23c 0.97 ff9d1e 7
+ else
+ pan 1420 142 462 92 46 ffffff bff4f0 0.94 2a8fa8 4
+ fi
+ art b 67.75 97.6 109.75 128.1 1428 150 92 76 38
+-ink b 27 133.6 150 149.6 1528 167 340 44 192 238 14303f
+-hit 33.5 97.6 144 149.6 1420 142 462 92
++ink b 27 132.4 150 149 1528 167 340 46 192 238 14303f
++hit 33.5 97.6 144 149 1420 142 462 92
+ if b 37 166.2 ff8683 110
+ pan 1420 250 462 92 46 fffbe0 ffd23c 0.97 ff9d1e 7
+ else
+ pan 1420 250 462 92 46 ffffff bff4f0 0.94 2a8fa8 4
+ fi
+ art b 67.75 153.2 109.75 183.7 1428 258 92 76 38
+-ink b 27 189.2 150 205.2 1528 275 340 44 192 238 14303f
+-hit 33.5 153.2 144 205.2 1420 250 462 92
++ink b 27 188 150 204.6 1528 275 340 46 192 238 14303f
++hit 33.5 153.2 144 204.6 1420 250 462 92
+ if b 180 55 ff8683 110
+ pan 1420 358 462 92 46 fffbe0 ffd23c 0.97 ff9d1e 7
+ else
+ pan 1420 358 462 92 46 ffffff bff4f0 0.94 2a8fa8 4
+ fi
+ art b 210.75 42 252.75 72.5 1428 366 92 76 38
+-ink b 170 78 293 94 1528 383 340 44 192 238 14303f
+-hit 176.5 42 287 94 1420 358 462 92
++ink b 170 76.8 293 93.4 1528 383 340 46 192 238 14303f
++hit 176.5 42 287 93.4 1420 358 462 92
+ if b 180 110.6 ff8683 110
+ pan 1420 466 462 92 46 fffbe0 ffd23c 0.97 ff9d1e 7
+ else
+ pan 1420 466 462 92 46 ffffff bff4f0 0.94 2a8fa8 4
+ fi
+ art b 210.75 97.6 252.75 128.1 1428 474 92 76 38
+-ink b 170 133.6 293 149.6 1528 491 340 44 192 238 14303f
+-hit 176.5 97.6 287 149.6 1420 466 462 92
++ink b 170 132.4 293 149 1528 491 340 46 192 238 14303f
++hit 176.5 97.6 287 149 1420 466 462 92
+ if b 180 166.2 ff8683 110
+ pan 1420 574 462 92 46 fffbe0 ffd23c 0.97 ff9d1e 7
+ else
+ pan 1420 574 462 92 46 ffffff bff4f0 0.94 2a8fa8 4
+ fi
+ art b 210.75 153.2 252.75 183.7 1428 582 92 76 38
+-ink b 170 189.2 293 205.2 1528 599 340 44 192 238 14303f
+-hit 176.5 153.2 287 205.2 1420 574 462 92
++ink b 170 188 293 204.6 1528 599 340 46 192 238 14303f
++hit 176.5 153.2 287 204.6 1420 574 462 92
+ art b 293 4 314 27 1420 686 80 88 20
+ pieces
+ if b 37 55 ff8683 110
+@@ -1755,95 +1785,95 @@ else
+ pan 1330 34 552 92 46 1a3f8a 122a66 0.72
+ fi
+ art b 33.5 42 144 72.5 1336 38 248 84 40
+-ink b 27 78 150 94 1592 62 280 36 192 238 ffffff
+-hit 33.5 42 144 94 1330 34 552 92
++ink b 27 76.8 150 93.4 1592 62 280 38 192 238 ffffff
++hit 33.5 42 144 93.4 1330 34 552 92
+ if b 37 110.6 ff8683 110
+ pan 1330 142 552 92 46 e07800 a84a00 0.97 ffffff 5
+ else
+ pan 1330 142 552 92 46 1a3f8a 122a66 0.72
+ fi
+ art b 33.5 97.6 144 128.1 1336 146 248 84 40
+-ink b 27 133.6 150 149.6 1592 170 280 36 192 238 ffffff
+-hit 33.5 97.6 144 149.6 1330 142 552 92
++ink b 27 132.4 150 149 1592 170 280 38 192 238 ffffff
++hit 33.5 97.6 144 149 1330 142 552 92
+ if b 37 166.2 ff8683 110
+ pan 1330 250 552 92 46 e07800 a84a00 0.97 ffffff 5
+ else
+ pan 1330 250 552 92 46 1a3f8a 122a66 0.72
+ fi
+ art b 33.5 153.2 144 183.7 1336 254 248 84 40
+-ink b 27 189.2 150 205.2 1592 278 280 36 192 238 ffffff
+-hit 33.5 153.2 144 205.2 1330 250 552 92
++ink b 27 188 150 204.6 1592 278 280 38 192 238 ffffff
++hit 33.5 153.2 144 204.6 1330 250 552 92
+ if b 180 55 ff8683 110
+ pan 1330 358 552 92 46 e07800 a84a00 0.97 ffffff 5
+ else
+ pan 1330 358 552 92 46 1a3f8a 122a66 0.72
+ fi
+ art b 176.5 42 287 72.5 1336 362 248 84 40
+-ink b 170 78 293 94 1592 386 280 36 192 238 ffffff
+-hit 176.5 42 287 94 1330 358 552 92
++ink b 170 76.8 293 93.4 1592 386 280 38 192 238 ffffff
++hit 176.5 42 287 93.4 1330 358 552 92
+ if b 180 110.6 ff8683 110
+ pan 1330 466 552 92 46 e07800 a84a00 0.97 ffffff 5
+ else
+ pan 1330 466 552 92 46 1a3f8a 122a66 0.72
+ fi
+ art b 176.5 97.6 287 128.1 1336 470 248 84 40
+-ink b 170 133.6 293 149.6 1592 494 280 36 192 238 ffffff
+-hit 176.5 97.6 287 149.6 1330 466 552 92
++ink b 170 132.4 293 149 1592 494 280 38 192 238 ffffff
++hit 176.5 97.6 287 149 1330 466 552 92
+ if b 180 166.2 ff8683 110
+ pan 1330 574 552 92 46 e07800 a84a00 0.97 ffffff 5
+ else
+ pan 1330 574 552 92 46 1a3f8a 122a66 0.72
+ fi
+ art b 176.5 153.2 287 183.7 1336 578 248 84 40
+-ink b 170 189.2 293 205.2 1592 602 280 36 192 238 ffffff
+-hit 176.5 153.2 287 205.2 1330 574 552 92
++ink b 170 188 293 204.6 1592 602 280 38 192 238 ffffff
++hit 176.5 153.2 287 204.6 1330 574 552 92
+ art b 293 4 314 27 1420 686 80 88 20
+ 
+ page xy-menu 2 over
+ at b 256 20 0f2557
+ at b 296 20 0f2557
+ at b 140 24 10275c
+-at b 24 216 10255a
+ at b 68 216 10275b
+ at b 108 216 10275b
+-at b 148 216 10275b
++at b 152 216 10275b
+ at b 208 216 10275b
+ at b 248 216 10275b
+-at b 288 216 10275b
+-at b 4 20 0f2557
+-at b 44 20 0f2557
+-at b 88 20 0f2557
++at b 4 220 0e2256
++at b 312 220 0d2355
++at b 24 20 0f2557
++at b 64 20 0f2557
++at b 104 20 0f2557
+ at b 176 20 0f2557
+-#: y/mx1 y/mx2 y/menu
++#: y/mx1 y/mx2 y/menu y/ia-menu y/ia-menu2
+ #- t 0 0 428 240 b 164 100 316 140
+ #+
+ if b 6.0 49 e02b2b 90
+-pan 1422 32 460 100 50 ffd23c ff9d1e 1 ffffff 6
++pan 1424 32 456 100 50 f04a3c d81e1e 1 ffffff 6
+ fi
+ art b 6.5 44 152.5 76.5 1430 38 444 88 44
+ hit 4.0 40 154.0 80 1424 34 456 96
+ if b 166.5 49 e02b2b 90
+-pan 1422 140 460 100 50 ffd23c ff9d1e 1 ffffff 6
++pan 1424 140 456 100 50 f04a3c d81e1e 1 ffffff 6
+ fi
+ art b 167.0 44 313.0 76.5 1430 146 444 88 44
+ hit 164.5 40 314.5 80 1424 142 456 96
+ if b 6.0 109 e02b2b 90
+-pan 1422 248 460 100 50 ffd23c ff9d1e 1 ffffff 6
++pan 1424 248 456 100 50 f04a3c d81e1e 1 ffffff 6
+ fi
+ art b 6.5 104 152.5 136.5 1430 254 444 88 44
+ hit 4.0 100 154.0 140 1424 250 456 96
+ if b 166.5 109 e02b2b 90
+-pan 1422 356 460 100 50 ffd23c ff9d1e 1 ffffff 6
++pan 1424 356 456 100 50 f04a3c d81e1e 1 ffffff 6
+ fi
+ art b 167.0 104 313.0 136.5 1430 362 444 88 44
+ hit 164.5 100 314.5 140 1424 358 456 96
+ if b 6.0 169 e02b2b 90
+-pan 1422 464 460 100 50 ffd23c ff9d1e 1 ffffff 6
++pan 1424 464 456 100 50 f04a3c d81e1e 1 ffffff 6
+ fi
+ art b 6.5 164 152.5 196.5 1430 470 444 88 44
+ hit 4.0 160 154.0 200 1424 466 456 96
+ if b 166.5 169 e02b2b 90
+-pan 1422 572 460 100 50 ffd23c ff9d1e 1 ffffff 6
++pan 1424 572 456 100 50 f04a3c d81e1e 1 ffffff 6
+ fi
+ art b 167.0 164 313.0 196.5 1430 578 444 88 44
+ hit 164.5 160 314.5 200 1424 574 456 96
+@@ -1851,65 +1881,65 @@ art b 288 216 312 238 1800 686 80 76 16
+ hit 288 216 312 238 1800 686 80 76
+ 
+ page oras-menu 4 over
+-at b 284 4 706f7c
+-at b 4 8 6b687b
+-at b 52 8 63636d
+ at b 116 8 5c5c5c
+-at b 312 20 63636b
+-at b 20 52 018c0f
+-at b 20 112 e1af00
+-at b 164 164 d9d8e6
+-at b 196 172 f38bc8
+ at b 84 176 ffffff
+-at b 136 188 bac6c8
+ at b 96 204 d0cfdd
+-at b 168 204 d0cfdd
+-at b 208 204 d0cfdd
+-#: or/menu or/menu2
++at b 136 204 d0cfdd
++at b 188 204 d0cfdd
++at b 76 4 686868
++at b 152 4 5c5c5c
++at b 140 36 f6f6f8
++at b 124 64 b9cbdb
++at b 156 160 d9d9e5
++at b 224 208 cfcede
++at b 192 4 5e5e5e
++at b 184 36 f6f6f8
++at b 124 176 fefefe
++#: or/menu or/menu2 or/ia-menu or/ia-menu2
+ #- t 0 0 428 240 b 200 100 316 160
+ #+
+ if b 8.0 47 f70203 90
+-pan 1424 34 456 96 20 ffd23c ff9d1e 1 ffffff 6
++pan 1424 32 456 100 20 ff3a2c e01010 1 ffffff 6
+ fi
+ art b 6.0 43 152.0 77 1430 38 444 88 16
+ if b 168.5 47 f70203 90
+-pan 1424 142 456 96 20 ffd23c ff9d1e 1 ffffff 6
++pan 1424 140 456 100 20 ff3a2c e01010 1 ffffff 6
+ fi
+ art b 166.5 43 312.5 77 1430 146 444 88 16
+ if b 8.0 107 f70203 90
+-pan 1424 250 456 96 20 ffd23c ff9d1e 1 ffffff 6
++pan 1424 248 456 100 20 ff3a2c e01010 1 ffffff 6
+ fi
+ art b 6.0 103 152.0 137 1430 254 444 88 16
+ if b 168.5 107 f70203 90
+-pan 1424 358 456 96 20 ffd23c ff9d1e 1 ffffff 6
++pan 1424 356 456 100 20 ff3a2c e01010 1 ffffff 6
+ fi
+ art b 166.5 103 312.5 137 1430 362 444 88 16
+ if b 8.0 167 f70203 90
+-pan 1424 466 456 96 20 ffd23c ff9d1e 1 ffffff 6
++pan 1424 464 456 100 20 ff3a2c e01010 1 ffffff 6
+ fi
+ art b 6.0 163 152.0 197 1430 470 444 88 16
+ if b 168.5 167 f70203 90
+-pan 1424 574 456 96 20 ffd23c ff9d1e 1 ffffff 6
++pan 1424 572 456 100 20 ff3a2c e01010 1 ffffff 6
+ fi
+ art b 166.5 163 312.5 197 1430 578 444 88 16
+ art b 293 220 313 239 1800 686 80 76 16
+ 
+ page sm-battle 3 over
+-at b 40 4 aae0fc
+-at b 248 4 b0e2fd
+-at b 292 4 95bdfc
+-at b 4 24 85cfff
+-at b 268 24 a9defd
+-at b 312 24 8fbdf9
+-at b 288 44 f88953
+-at b 48 48 7deba7
+-at b 248 48 20efd5
+-at b 4 64 28b74b
+-at b 308 64 f8cd64
+-at b 268 68 ce5118
+-at b 52 84 6ae549
+-at b 252 92 e96759
+-#: moon/bat1 moon/bat-c1 moon/bat-c2 moon/bat-c3
++at b 276 4 95bdfa
++at b 28 8 49b7ff
++at b 304 16 90befb
++at b 276 52 d35d17
++at b 4 56 28ba55
++at b 56 56 28ba55
++at b 308 60 fcd463
++at b 252 100 e6625a
++at b 292 104 f9874a
++at b 264 132 f75337
++at b 4 140 adb20b
++at b 40 144 aea500
++at b 312 144 bc1831
++at b 280 160 ee2840
++#: moon/bat1 moon/bat-c1 moon/bat-c2 moon/bat-c3 moon/ia-bat moon/ia-bat2
+ #- t 0 0 428 240 b 60 0 245 192 b 145 0 175 215
+ #+
+ own
+@@ -1917,25 +1947,25 @@ if b 240 120 db0001 120
+ pan 1004 914 262 132 44 fff3b0 ffb020 1 ffffff 5
+ fi
+ pan 1010 920 250 120 38 f2603a c81e2a 1 ffffff 5
+-ink b 259 109.5 319 127 1039 952 192 56 150 215 ffffff
++lit b 258 110.8 319.6 125.6 1022 953 226 54 72 108 ffffff
+ hit 243 40 320 198 1010 920 250 120
+ if b 80 68 ff9a96 110
+ pan 1268 914 228 132 44 fff3b0 ffb020 1 ffffff 5
+ fi
+ pan 1274 920 216 120 38 7fd23c 2f8f2a 1 ffffff 5
+-ink b 0 92.5 70 108.5 1286 958 192 44 150 215 ffffff
++ink b 0 93.2 70 108.5 1286 959 192 42 140 205 ffffff
+ hit 0 41 78 113 1274 920 216 120
+ if b 81 152 fe9899 110
+ pan 1498 914 182 132 44 fff3b0 ffb020 1 ffffff 5
+ fi
+ pan 1504 920 170 120 38 e0b81e 9a7a08 1 ffffff 5
+-ink b 12 177.5 52 194.5 1523 952 132 56 150 215 ffffff
++ink b 12 177.5 52 194.5 1523 952 132 56 140 205 ffffff
+ hit 0 125 78 197 1504 920 170 120
+ if b 161 188 e50100 120
+ pan 1682 914 196 132 44 fff3b0 ffb020 1 ffffff 5
+ fi
+ pan 1688 920 184 120 38 38b0d8 1a6a9c 1 ffffff 5
+-ink b 139 215.5 179 232.5 1714 952 132 56 150 215 ffffff
++ink b 139 215.5 179 232.5 1714 952 132 56 140 205 ffffff
+ hit 90 193 232 240 1688 920 184 120
+ pieces
+ if b 240 120 db0001 120
+@@ -1962,189 +1992,258 @@ both
+ art b 0 0 38 31 1760 790 120 98 24
+ 
+ page sm-moves 3 over
+-at b 44 132 373c02
+-at b 68 188 160c00
+ at b 4 144 333100
+-at b 20 4 103848
++at b 24 4 103847
++at b 44 144 333100
+ at b 4 188 2d1700
+-at b 272 4 2c394b
+-at b 60 148 322e00
+-at b 32 192 391a00
+-at b 312 4 2c394d
+-at b 56 8 31424a
+-at b 16 216 7ecafb
+-at b 96 8 31424a
+-at b 136 8 34424b
+-at b 48 176 2d1c00
+-#: moon/golpes
++at b 196 12 33434b
++at b 64 160 2d2400
++at b 96 32 09413e
++at b 124 44 09443e
++at b 56 188 2e1800
++at b 76 120 094938
++at b 108 148 0c4937
++at b 96 180 164b38
++at b 8 176 352101
++at b 128 188 1a4b38
++#: moon/golpes moon/ia-golpes moon/ia-golpes2
+ #- t 0 0 428 240 b 140 20 320 230 b 85 60 150 140
+ #+
+ own
+ if b 149 46 fc8d84 120
+ pan 994 784 440 134 34 fff3b0 ffb020 1 ffffff 5
+ fi
+-art b 282 27.5 316 61 1000 790 428 122 28
+-ink b 166 30 296 46 1022 798 390 48 110 40 101418
+-art b 158.5 50.5 206 64.5 1018 854 146 43 20
+-ink b 208 50 279 66 1176 852 214 48 165 225 ffffff
++art b 277.4 28.5 280.6 62 1000 790 428 122 28
++ink b 166 30 277 46.6 1022 795 333 50 110 40 101418
++art b 160 50.6 205.4 64.4 1018 846 142 43 21
++ink b 208.6 50 279 66 1176 844 214 48 165 225 ffffff
++if b 250 70 222222 26
++art b 243 66 318 74.6 1226 889 186 22 10
++fi
+ hit 146 25 320 76 1000 790 428 122
+ if b 149 96 fc8d84 120
+ pan 1442 784 440 134 34 fff3b0 ffb020 1 ffffff 5
+ fi
+-art b 282 77.5 316 111 1448 790 428 122 28
+-ink b 166 80 296 96 1470 798 390 48 110 40 101418
+-art b 158.5 100.5 206 114.5 1466 854 146 43 20
+-ink b 208 100 279 116 1624 852 214 48 165 225 ffffff
++art b 277.4 78.5 280.6 112 1448 790 428 122 28
++ink b 166 80 277 96.6 1470 795 333 50 110 40 101418
++art b 160 100.6 205.4 114.4 1466 846 142 43 21
++ink b 208.6 100 279 116 1624 844 214 48 165 225 ffffff
++if b 250 120 222222 26
++art b 243 116 318 124.6 1674 889 186 22 10
++fi
+ hit 146 75 320 126 1448 790 428 122
+ if b 149 146 fc8d84 120
+ pan 994 918 440 134 34 fff3b0 ffb020 1 ffffff 5
+ fi
+-art b 282 127.5 316 161 1000 924 428 122 28
+-ink b 166 130 296 146 1022 932 390 48 110 40 101418
+-art b 158.5 150.5 206 164.5 1018 988 146 43 20
+-ink b 208 150 279 166 1176 986 214 48 165 225 ffffff
++art b 277.4 128.5 280.6 162 1000 924 428 122 28
++ink b 166 130 277 146.6 1022 929 333 50 110 40 101418
++art b 160 150.6 205.4 164.4 1018 980 142 43 21
++ink b 208.6 150 279 166 1176 978 214 48 165 225 ffffff
++if b 250 170 222222 26
++art b 243 166 318 174.6 1226 1023 186 22 10
++fi
+ hit 146 125 320 176 1000 924 428 122
+ if b 149 196 fc8d84 120
+ pan 1442 918 440 134 34 fff3b0 ffb020 1 ffffff 5
+ fi
+-art b 282 177.5 316 211 1448 924 428 122 28
+-ink b 166 180 296 196 1470 932 390 48 110 40 101418
+-art b 158.5 200.5 206 214.5 1466 988 146 43 20
+-ink b 208 200 279 216 1624 986 214 48 165 225 ffffff
++art b 277.4 178.5 280.6 212 1448 924 428 122 28
++ink b 166 180 277 196.6 1470 929 333 50 110 40 101418
++art b 160 200.6 205.4 214.4 1466 980 142 43 21
++ink b 208.6 200 279 216 1624 978 214 48 165 225 ffffff
++if b 250 220 222222 26
++art b 243 216 318 224.6 1674 1023 186 22 10
++fi
+ hit 146 175 320 226 1448 924 428 122
+ pieces
+ if b 149 46 fc8d84 120
+ pan 994 784 440 134 34 fff3b0 ffb020 1 ffffff 5
+ fi
+-art b 148 26 320 75 1000 790 428 122 24
++art b 159 26 320 71.6 1000 790 428 122 24
++art b 144.6 22.6 163.4 41.4 976 776 50 50 25
++if b 250 70 222222 26
++art b 243 65.6 319.4 75 1223 895 203 25 11
++fi
+ if b 149 96 fc8d84 120
+ pan 1442 784 440 134 34 fff3b0 ffb020 1 ffffff 5
+ fi
+-art b 148 76 320 125 1448 790 428 122 24
++art b 159 76 320 121.6 1448 790 428 122 24
++art b 144.6 72.6 163.4 91.4 1424 776 50 50 25
++if b 250 120 222222 26
++art b 243 115.6 319.4 125 1671 895 203 25 11
++fi
+ if b 149 146 fc8d84 120
+ pan 994 918 440 134 34 fff3b0 ffb020 1 ffffff 5
+ fi
+-art b 148 126 320 175 1000 924 428 122 24
++art b 159 126 320 171.6 1000 924 428 122 24
++art b 144.6 122.6 163.4 141.4 976 910 50 50 25
++if b 250 170 222222 26
++art b 243 165.6 319.4 175 1223 1029 203 25 11
++fi
+ if b 149 196 fc8d84 120
+ pan 1442 918 440 134 34 fff3b0 ffb020 1 ffffff 5
+ fi
+-art b 148 176 320 225 1448 924 428 122 24
++art b 159 176 320 221.6 1448 924 428 122 24
++art b 144.6 172.6 163.4 191.4 1424 910 50 50 25
++if b 250 220 222222 26
++art b 243 215.6 319.4 225 1671 1029 203 25 11
++fi
+ both
+-art b 0 206 40 240 880 936 110 94 20
++art b 0 211.5 30 239 880 944 91 83 27
++art b 23.4 208.8 38.8 224.2 951 935 47 47 23
+ 
+ page sm-battle-party 3 over
+-at b 120 4 348a03
+-at b 224 220 282819
+ at b 172 4 b9e681
+-at b 276 220 292919
++at b 268 228 2a2819
+ at b 212 4 cdf292
++at b 228 220 2a291a
+ at b 252 4 cdec8f
+-at b 312 228 2d2c19
++at b 304 228 2a2819
+ at b 292 4 d4ee95
+-at b 160 220 282718
++at b 184 220 282818
+ at b 312 8 d9ed99
+-at b 192 228 292718
+-at b 16 216 7ecafb
+-at b 64 220 252716
+-at b 148 8 418d02
++at b 92 220 262817
++at b 136 220 282818
++at b 200 8 c3eb89
++at b 240 8 d1f394
++at b 216 228 292718
+ #: moon/batx2
+ #- t 0 0 428 240 b 0 14 312 206
+ pan 1076 356 808 608 26 ffffff ffffff 0.9
+ art b 0 0 320 240 1080 360 800 600 22
+ 
+ page sm-battle-bag 3 over
+-at b 196 212 ffffff
+-at b 240 216 d5ebff
+-at b 40 212 f09127
+-at b 80 212 f19227
+-at b 120 212 f29226
+-at b 276 212 d5ebff
+-at b 152 220 f08f23
+-at b 60 232 f28e21
+-at b 100 232 f38f25
+-at b 196 220 d5ecff
+-at b 240 220 d5ebff
+-at b 8 220 ffffff
+-at b 300 220 ddeefe
+-at b 140 232 f28e22
++at b 48 212 f19227
++at b 88 212 f19225
++at b 136 212 f19227
++at b 180 212 ffffff
++at b 112 228 f08e23
++at b 68 232 f28e21
++at b 272 216 d6ebff
++at b 148 232 f38d22
++at b 296 220 d5ebff
++at b 192 212 ffffff
++at b 44 232 f38f24
++at b 108 232 f38e25
++at b 80 220 f18f25
++at b 172 220 d6ebff
+ #: moon/batx1
+ #- t 0 0 428 240 b 0 0 320 206
+ pan 1076 356 808 608 26 ffffff ffffff 0.9
+ art b 0 0 320 240 1080 360 800 600 22
+ 
+ page xy-battle 2 over
+-at b 64 40 84e795
+-at b 252 40 85e796
+-at b 144 48 fc4d4b
+-at b 180 52 f84b4b
+-at b 112 56 f14a47
+-at b 76 68 825550
+-at b 252 80 946f6a
+-at b 68 100 d91811
+-at b 244 112 e21d15
+-at b 64 152 9cf6b4
+-at b 252 152 9cf6b5
+-at b 144 208 1dc4ee
+-at b 56 212 db932e
+-at b 180 212 1eb9e9
+-#: y/bat1 y/bat-c2 y/bat-c3 y/bat-c4 y/mega
++at b 72 48 9cf7b5
++at b 248 48 9cf7b4
++at b 132 52 f84c4a
++at b 172 52 fa4a4a
++at b 76 84 d60e09
++at b 248 96 dc1510
++at b 256 152 9ef6b5
++at b 64 156 9cf7b3
++at b 148 208 1fc3ec
++at b 292 212 58c55d
++at b 52 220 d28721
++at b 184 220 1ea0da
++at b 24 232 ef9618
++at b 248 232 27a941
++#: y/bat1 y/bat-c2 y/bat-c3 y/bat-c4 y/mega y/ia-bat y/ia-bat2
+ #- t 0 0 428 240 b 0 0 320 36 b 0 36 60 176 b 262 36 320 176 b 80 60 240 160 b 0 164 320 204 b 86 176 114 240 b 206 176 234 240
+ #+
+ if b 201 102 f5d3d6 70
+-pan 1004 924 288 122 61 fff3b0 ffb020 1 ffffff 5
++pan 1004 924 274 122 61 fff3b0 ffb020 1 ffffff 5
+ fi
+-art b 96 78 226 128 1010 930 276 110 55
+-hit 48 36 272 170 1010 930 276 110
++art b 78 84 96 118 1010 930 262 110 55
++art b 120 89.6 198.4 111.4 1023 952 235 65 
++hit 48 36 272 170 1010 930 262 110
+ if b 42 176 dfe5e0 70
+-pan 1294 924 208 122 61 fff3b0 ffb020 1 ffffff 5
++pan 1280 924 182 122 61 fff3b0 ffb020 1 ffffff 5
+ fi
+-art b 0 196 76 238 1300 930 196 110 55
+-hit 0 182 84 240 1300 930 196 110
++art b 50 200 56 236 1286 930 170 110 55
++cut b 8 209 52 227 1305 958 132 54 51 218 45 95
++hit 0 182 84 240 1286 930 170 110
+ if b 162 195 c9e4f4 70
+-pan 1504 924 182 122 61 fff3b0 ffb020 1 ffffff 5
++pan 1464 924 182 122 61 fff3b0 ffb020 1 ffffff 5
+ fi
+-art b 127 200 195 240 1510 930 170 110 55
+-hit 112 192 206 240 1510 930 170 110
++art b 176 214 184 238 1470 930 170 110 55
++cut b 139 215 179 232.6 1495 959 120 53 181 224 45 95
++hit 112 192 206 240 1470 930 170 110
+ if b 292 183 cff2d2 70
+-pan 1688 924 198 122 61 fff3b0 ffb020 1 ffffff 5
++pan 1648 924 248 122 61 fff3b0 ffb020 1 ffffff 5
+ fi
+-art b 242 196 320 238 1694 930 186 110 55
+-hit 236 182 320 240 1694 930 186 110
++art b 316.4 206 319.4 236 1654 930 236 110 55
++cut b 250 210.6 318.6 231 1669 954 206 61 251.5 222 45 95
++hit 236 182 320 240 1654 930 236 110
+ 
+ page xy-moves 2 over
+ at b 160 44 b78f8f
+-at b 160 84 be6d6c
++at b 160 88 bd6c6b
+ at b 160 148 c4746b
+-at b 300 160 779885
+ at b 276 176 72947c
+-at b 256 216 7bac7f
+-at b 296 208 1dcbee
+-at b 280 232 207ecc
+-at b 140 100 b66c67
++at b 308 184 739475
++at b 280 220 20a6df
++at b 260 200 9ab697
+ at b 312 12 2b2b2b
+-at b 180 100 ba6a66
+-at b 4 12 2b2b2b
++at b 20 16 333333
+ at b 100 16 333333
++at b 224 16 333333
+ at b 148 16 333333
+-#: y/bat2 y/gol2 y/gol3 y/gol4
++at b 60 16 333333
++at b 268 16 333333
++#: y/bat2 y/gol2 y/gol3 y/gol4 y/ia-golpes y/ia-golpes2
+ #- t 0 0 428 240 b 0 44.5 154 94.5 b 165.5 44.5 320 94.5 b 0 104.5 154 154.5 b 165.5 104.5 320 154.5 b 0 160 250 240 b 0 22 320 41.5 b 50 90 100 112 b 240 90 290 112
+ #+
+ if b 66 47 d9eaf5 70
+ pan 994 764 444 150 60 fff3b0 ffb020 1 ffffff 5
+ fi
++own
++art b 6 50 22 67 1000 770 432 138 54
++pan 1000 770 432 138 54 000000 000000 0.38
++ink b 24 51.4 124 69.4 1036 775 360 65 70 25 ffffff
++art b 2 73.6 48.6 87.2 1020 849 150 46 23
++ink b 62 73.6 140 88.6 1186 847 232 45 170 225 ffffff
++hit 0 41.5 158 98.5 1000 770 432 138
++pieces
+ art b 0 41.5 158 98.5 1000 770 432 138 54
++both
+ if b 258 48 e4e2e1 70
+ pan 1442 764 444 150 60 fff3b0 ffb020 1 ffffff 5
+ fi
++own
++art b 298 50 314 67 1448 770 432 138 54
++pan 1448 770 432 138 54 000000 000000 0.38
++ink b 190 51.4 290 69.4 1484 775 360 65 70 25 ffffff
++art b 179.2 73.6 225.8 87.2 1468 849 150 46 23
++ink b 239.4 73.6 317.4 88.6 1634 847 232 45 170 225 ffffff
++hit 161.5 41.5 320 98.5 1448 770 432 138
++pieces
+ art b 161.5 41.5 320 98.5 1448 770 432 138 54
++both
+ if b 66 95 dce2e6 70
+ pan 994 914 444 150 60 fff3b0 ffb020 1 ffffff 5
+ fi
++own
++art b 6 109.8 22 126.8 1000 920 432 138 54
++pan 1000 920 432 138 54 000000 000000 0.38
++ink b 24 111.2 124 129.2 1036 925 360 65 70 25 ffffff
++art b 2 133.4 48.6 147 1020 999 150 46 23
++ink b 62 133.4 140 148.4 1186 997 232 45 170 225 ffffff
++hit 0 101.3 158 158.3 1000 920 432 138
++pieces
+ art b 0 101.3 158 158.3 1000 920 432 138 54
++both
+ if b 257 107 dfe9f3 70
+ pan 1442 914 444 150 60 fff3b0 ffb020 1 ffffff 5
+ fi
++own
++art b 298 109.8 314 126.8 1448 920 432 138 54
++pan 1448 920 432 138 54 000000 000000 0.38
++ink b 190 111.2 290 129.2 1484 925 360 65 70 25 ffffff
++art b 179.2 133.4 225.8 147 1468 999 150 46 23
++ink b 239.4 133.4 317.4 148.4 1634 997 232 45 170 225 ffffff
++hit 161.5 101.3 320 158.3 1448 920 432 138
++pieces
+ art b 161.5 101.3 320 158.3 1448 920 432 138 54
++both
+ if b 160 186 33303a 34
+ art b 104 163 216 240 780 780 200 137 40
+ fi
+@@ -2152,178 +2251,275 @@ art b 258 196 320 240 862 938 122 104 24
+ 
+ page xy-battle-party 2 over
+ at b 108 208 2e5c3b
+-at b 156 208 145b71
++at b 160 208 145b6f
+ at b 232 208 354328
+-at b 20 212 77501d
+-at b 64 212 6e5223
+-at b 132 180 6eb37d
+-at b 172 180 67a676
+-at b 40 184 8e763e
++at b 68 180 539161
++at b 140 184 6ab37b
+ at b 192 220 2b4e65
+-at b 80 184 389560
+-at b 204 188 66b574
+-at b 248 184 5c9c66
+-at b 300 184 457f45
+-at b 128 228 1e578b
++at b 24 188 af9062
++at b 200 188 65b374
++at b 136 220 104d69
++at b 260 184 397140
++at b 52 208 76511d
++at b 296 188 61965a
++at b 4 232 ba720f
++at b 64 232 b9720a
+ #: y/battime
+ #- t 0 0 428 240 b 0 0 320 176
+ pan 1076 356 808 608 26 ffffff ffffff 0.9
+ art b 0 0 320 240 1080 360 800 600 22
+ 
+ page xy-battle-bag 2 over
+-at b 180 20 da2500
+ at b 64 28 fec320
+ at b 104 28 fec321
+-at b 212 28 fec321
+-at b 252 28 fec321
+-at b 288 36 ffcb27
++at b 204 28 fec321
++at b 244 28 fec321
++at b 284 28 fdc221
+ at b 132 40 ffcf2c
+-at b 36 44 fdd02f
++at b 40 44 ffd02d
+ at b 164 48 ba5858
+-at b 196 56 fbc116
+-at b 240 56 fbc217
+-at b 304 60 f1aa0e
++at b 296 56 fac215
++at b 192 60 f8b911
++at b 232 60 f8b911
+ at b 116 64 f6ae0e
+-at b 4 68 4e935d
++at b 264 68 f19f08
++at b 12 72 58a766
+ #: y/batbolsa
+ #- t 0 0 428 240 b 0 0 60 40
+ pan 1076 356 808 608 26 ffffff ffffff 0.9
+ art b 0 0 320 240 1080 360 800 600 22
+ 
+ page xy-battle-switch 2 over
+-at b 8 28 549762
+-at b 48 28 528760
+-at b 228 28 50754f
+-at b 268 28 4d825b
+-at b 304 32 54a267
+-at b 80 36 5caa6c
+-at b 180 36 605f48
+-at b 28 48 4bc151
+-at b 256 56 77e270
+-at b 56 60 75e16a
+-at b 288 64 6ddb5e
+-at b 12 72 59d245
+-at b 40 84 5bd745
+-at b 268 84 5bd745
++at b 16 28 539661
++at b 260 32 4f9f62
++at b 300 32 57a368
++at b 56 36 4fa463
++at b 96 36 5ca96b
++at b 220 36 5ba369
++at b 32 52 66d467
++at b 268 64 6ddb5e
++at b 304 68 5eda44
++at b 12 76 59d245
++at b 56 76 5bd745
++at b 32 96 5bd745
++at b 256 96 5bd745
++at b 292 100 5bd745
+ #: y/troca
+ #- t 0 0 428 240 b 60 40 250 125
+ pan 1076 356 808 608 26 ffffff ffffff 0.9
+ art b 0 0 320 240 1080 360 800 600 22
+ 
+ page oras-battle 4 over
+-at b 160 40 ff4949
+-at b 112 56 fa413b
+-at b 188 56 fa2f2a
+-at b 220 64 fe5952
+-at b 84 68 ff5d5c
+-at b 144 68 eb6a01
+-at b 244 84 f76c5f
+-at b 104 88 ef2b03
+-at b 72 100 ff3c36
+-at b 224 108 eb0200
+-at b 92 120 ea0501
+-at b 248 136 8a8b8b
+-at b 136 156 fa4a09
+-at b 176 156 fe5304
++at b 120 56 ff1110
++at b 176 76 e93101
++at b 100 88 ee1b02
++at b 224 96 ea1200
++at b 80 108 fe0304
++at b 240 120 fd1c1b
++at b 100 128 ee1002
++at b 144 156 fe5802
++at b 80 232 f7be26
++at b 4 44 ffffff
++at b 240 232 21c33a
++at b 44 44 ffffff
++at b 248 44 ffffff
++at b 308 44 ffffff
+ #: or/bat1 or/bat-c2 or/bat-c4
+ #- t 0 0 428 240 b 110 80 220 150 b 20 170 60 200 b 150 180 180 205 b 280 165 310 195
+ #+
+ if b 203 102 fbd1d3 70
+-pan 1004 924 288 122 26 fff3b0 ffb020 1 ffffff 5
++pan 1004 924 274 122 26 fff3b0 ffb020 1 ffffff 5
+ fi
+-art b 102 81 222 124 1010 930 276 110 20
+-hit 56 30 264 180 1010 930 276 110
++art b 90 84 106 116 1010 930 262 110 20
++cut b 118 89 198.6 111 1020 952 242 66 118 100 45 95
++hit 56 30 264 180 1010 930 262 110
+ if b 36 184 d7d7d6 70
+-pan 1294 924 208 122 26 fff3b0 ffb020 1 ffffff 5
++pan 1280 924 182 122 26 fff3b0 ffb020 1 ffffff 5
+ fi
+-art b 2 203 74 238 1300 930 196 110 20
+-hit 0 186 88 240 1300 930 196 110
++art b 56 206 64 232 1286 930 170 110 20
++cut b 8 209.6 54 231 1302 953 138 64 55 220 45 95
++hit 0 186 88 240 1286 930 170 110
+ if b 164 197 d7d7d7 70
+-pan 1504 924 182 122 26 fff3b0 ffb020 1 ffffff 5
++pan 1464 924 182 122 26 fff3b0 ffb020 1 ffffff 5
+ fi
+-art b 124 203 192 236 1510 930 170 110 20
+-hit 114 196 206 240 1510 930 170 110
++art b 182 213 188 235 1470 930 170 110 20
++cut b 140 214.6 180 233 1495 957 120 55 181.5 222 45 95
++hit 114 196 206 240 1470 930 170 110
+ if b 296 178 dbd9da 70
+-pan 1688 924 198 122 26 fff3b0 ffb020 1 ffffff 5
++pan 1648 924 248 122 26 fff3b0 ffb020 1 ffffff 5
+ fi
+-art b 246 203 320 238 1694 930 186 110 20
+-hit 236 180 320 240 1694 930 186 110
++art b 262 196 300 206 1654 930 236 110 20
++cut b 254 209 318.6 231 1675 952 194 66 252 218 45 95
++hit 236 180 320 240 1654 930 236 110
+ 
+ page oras-moves 4 over
+-at b 164 64 f03503
+-at b 132 104 a92222
+-at b 156 124 ed150b
+-at b 276 192 25ca50
+-at b 176 104 a42c28
+-at b 304 180 6d8f72
+-at b 264 228 26a4e5
+-at b 308 228 47c3e4
+-at b 216 104 e90801
+-at b 284 160 aab1a9
+-at b 4 100 e9e9e9
+-at b 256 172 9da49c
+-at b 140 12 000000
++at b 160 136 f24614
++at b 280 192 22d04b
++at b 312 208 3aa0e3
++at b 268 228 37b5e6
++at b 300 168 9fa69e
++at b 160 56 f2210b
++at b 260 168 a2a9a1
+ at b 312 12 16272f
+-#: or/gol1 or/gol2 or/gol3 or/gol4
++at b 8 8 15262e
++at b 100 4 000000
++at b 48 4 0e1617
++at b 140 4 000000
++at b 180 4 000000
++at b 220 4 000000
++#: or/gol1 or/gol2 or/gol3 or/gol4 or/ia-bat
+ #- t 0 0 428 240 b 0 47 151 96 b 168 47 320 96 b 0 107 151 156 b 168 107 320 156 b 0 160 250 240 b 0 22 320 44 b 50 90 100 112 b 240 90 290 112
+ #+
+ if b 67 47 f8d8d5 70
+ pan 994 764 444 150 22 fff3b0 ffb020 1 ffffff 5
+ fi
++own
++art b 5 51 21 68 1000 770 432 138 16
++pan 1000 770 432 138 16 000000 000000 0.38
++ink b 22 52.6 122 69.2 1036 775 360 60 70 25 ffffff
++art b 1.6 72.6 48.4 88.4 1020 849 150 46 23
++ink b 62 72.6 140 88.2 1186 847 232 46 170 225 ffffff
++hit 0 44 155 100 1000 770 432 138
++pieces
+ art b 0 44 155 100 1000 770 432 138 16
++both
+ if b 265 44 dbdbd9 70
+ pan 1442 764 444 150 22 fff3b0 ffb020 1 ffffff 5
+ fi
++own
++art b 299 51 315 68 1448 770 432 138 16
++pan 1448 770 432 138 16 000000 000000 0.38
++ink b 192 52.6 292 69.2 1484 775 360 60 70 25 ffffff
++art b 271.6 72.6 318.4 88.4 1468 849 150 46 23
++ink b 178.4 72.6 256.4 88.2 1634 847 232 46 170 225 ffffff
++hit 164 44 320 100 1448 770 432 138
++pieces
+ art b 164 44 320 100 1448 770 432 138 16
++both
+ if b 74 104 d7d5d7 70
+ pan 994 914 444 150 22 fff3b0 ffb020 1 ffffff 5
+ fi
++own
++art b 5 110.8 21 127.8 1000 920 432 138 16
++pan 1000 920 432 138 16 000000 000000 0.38
++ink b 22 112.4 122 129 1036 925 360 60 70 25 ffffff
++art b 1.6 132.4 48.4 148.2 1020 999 150 46 23
++ink b 62 132.4 140 148 1186 997 232 46 170 225 ffffff
++hit 0 103.8 155 159.8 1000 920 432 138
++pieces
+ art b 0 103.8 155 159.8 1000 920 432 138 16
++both
+ if b 258 108 f0dedb 70
+ pan 1442 914 444 150 22 fff3b0 ffb020 1 ffffff 5
+ fi
++own
++art b 299 110.8 315 127.8 1448 920 432 138 16
++pan 1448 920 432 138 16 000000 000000 0.38
++ink b 192 112.4 292 129 1484 925 360 60 70 25 ffffff
++art b 271.6 132.4 318.4 148.2 1468 999 150 46 23
++ink b 178.4 132.4 256.4 148 1634 997 232 46 170 225 ffffff
++hit 164 103.8 320 159.8 1448 920 432 138
++pieces
+ art b 164 103.8 320 159.8 1448 920 432 138 16
++both
+ if b 160 186 33303a 34
+ art b 104 163 216 240 780 780 200 137 40
+ fi
+ art b 258 198 320 240 862 938 122 104 24
+ 
+ page oras-battle-party 4 over
+-at b 64 212 5c4f2b
+-at b 128 216 353734
+-at b 200 216 353734
+ at b 240 216 2a4b38
+-at b 156 184 474546
+-at b 8 212 64522f
++at b 60 228 bc9935
+ at b 288 188 289740
+-at b 28 232 9b8e3c
+-at b 192 180 111211
++at b 8 196 918045
++at b 4 232 b3a13c
++at b 132 216 353734
++at b 156 184 474546
++at b 200 216 353734
++at b 44 208 594a28
+ at b 96 180 717871
+-at b 164 212 383d39
+-at b 244 180 121111
+-at b 264 200 239a46
+-at b 76 228 b48826
++at b 260 200 2c964f
++at b 172 208 393e3a
++at b 124 192 6b726b
++at b 156 232 081110
+ #: or/battime
+ #- t 0 0 428 240 b 0 0 320 176
+ pan 1076 356 808 608 26 ffffff ffffff 0.9
+ art b 0 0 320 240 1080 360 800 600 22
+ 
+ page oras-battle-bag 4 over
+-at b 276 16 383838
+-at b 212 24 9c9c9c
+-at b 144 28 9b9b9b
+-at b 76 32 febf17
++at b 168 28 939091
++at b 208 28 b2b2b2
++at b 252 28 b2b2b2
+ at b 112 36 ffca25
+-at b 172 40 996865
+-at b 8 44 72b21b
+ at b 48 44 ffd953
+ at b 232 48 ffb915
+-at b 284 48 ffba15
++at b 272 48 ffba15
++at b 312 48 ffba15
+ at b 132 56 ffcf30
+-at b 88 60 fee941
+-at b 312 60 ffda55
+-at b 188 64 ee408b
++at b 156 76 aa2e08
++at b 220 80 ffed3d
++at b 260 80 ffed3e
++at b 300 80 ffed3e
++at b 84 88 c61811
+ #: or/batbolsa
+ #- t 0 0 428 240 b 0 0 60 40
+ pan 1076 356 808 608 26 ffffff ffffff 0.9
+ art b 0 0 320 240 1080 360 800 600 22
++
++page sm-wait 3 over
++at b 4 4 c5e8fc
++at b 296 8 ceebfd
++at b 36 16 c5e8fc
++at b 76 24 c8e9fc
++at b 116 24 cae9fb
++at b 156 24 cdeafc
++at b 188 32 c9eafd
++at b 12 36 bde6fc
++at b 224 36 c9eafd
++at b 276 36 c9eafd
++at b 52 40 c2e7fc
++at b 96 44 c2e6fc
++at b 312 44 c3e7fd
++at b 140 52 c0e6fb
++#: moon/espera1 moon/espera2 moon/espera3
++#- t 0 0 428 240 b 150 110 170 130
++#+
++
++page xy-wait 2 over
++at b 4 48 152a1b
++at b 208 56 2f1617
++at b 252 56 1b2d1f
++at b 292 56 14291a
++at b 32 60 192a1a
++at b 164 68 2d0b0a
++at b 192 80 2d0909
++at b 308 104 1d2f23
++at b 176 108 2d0505
++at b 276 124 1a2d1f
++at b 88 128 2d0706
++at b 208 132 2e0807
++at b 32 152 17291b
++at b 164 156 310c0b
++#: y/espera1 y/espera2 y/espera3
++#- t 0 0 428 240 b 150 110 170 130
++#+
++
++page oras-wait 4 over
++at b 52 60 303030
++at b 248 64 2f2f2f
++at b 28 116 2a2a2a
++at b 268 124 292929
++at b 52 216 2a2311
++at b 76 232 2d2208
++at b 208 28 2e2e2e
++at b 124 32 2e2e2e
++at b 264 36 313131
++at b 12 48 313131
++at b 296 52 313131
++at b 140 56 2e0500
++at b 4 220 2a2312
++at b 272 80 303030
++#: or/ia-golpes or/ia-golpes2 or/ia-bat2
++#- t 0 0 428 240 b 150 110 170 130
++#+
+diff --git a/tools/pc/usum-addon/usumfix.c b/tools/pc/usum-addon/usumfix.c
+index 766392da..a3345c0b 100644
+--- a/tools/pc/usum-addon/usumfix.c
++++ b/tools/pc/usum-addon/usumfix.c
+@@ -341,9 +341,10 @@ static void q_col(Quad *q, float r, float g, float b, float a) { q->col[0] = r;
+     "  vec3 c = texture(u_bot, vec2(dot(U[11].xyz, vec3(s, 1.0)), dot(U[12].xyz, vec3(s, 1.0)))).rgb;\n" \
+     "  float k, a;\n" \
+     "  if (U[16].x < 1.5) k = dot(c, vec3(0.299, 0.587, 0.114));\n" \
++    "  else if (U[16].x > 2.5) k = min(c.r, min(c.g, c.b));\n" \
+     "  else { vec3 e = abs(c - texture(u_bot, vec2(dot(U[11].xyz, vec3(U[17].xy, 1.0)), dot(U[12].xyz, vec3(U[17].xy, 1.0)))).rgb); k = max(e.r, max(e.g, e.b)); }\n" \
+     "  a = clamp((k - U[16].y) / (U[16].z - U[16].y), 0.0, 1.0) * cover * misc.x * col.a;\n" \
+-    "  o = vec4(U[16].x < 1.5 ? col.rgb : c, a);\n" \
++    "  o = vec4(abs(U[16].x - 2.0) > 0.5 ? col.rgb : c, a);\n" \
+     " } else if (kind == 5) {\n" \
+     "  float v = clamp((px.y - U[13].y) / U[13].w, 0.0, 1.0);\n" \
+     "  float k = v * 6.0; int i = int(min(floor(k), 5.0)); float f = k - float(i); f = f * f * (3.0 - 2.0 * f);\n" \
+@@ -696,9 +697,9 @@ static Scene read_scene(void)
+         }
+     } else if (pts_frac(PT_WAIT, NPT(PT_WAIT), 0, 0, 30) >= 0.8f) {
+         s.state = S_IDLE;
+-    } else if (lit >= 0.75f) {
++    } else if (lit >= 0.5f) {          /* (sharper textures move the frame's fine lines: two of the points are lost) */
+         if (region_frac(262, 36, 316, 76, C_FIGHT) >= 0.2f && region_frac(262, 160, 316, 200, C_FIGHT2) >= 0.2f) s.state = S_CMD;
+-        else s.state = S_IDLE;
++        else if (lit >= 0.6f) s.state = S_IDLE;
+     }
+     if (s.state == S_NONE) {
+         /* the battle's opening, from the encounter to the first commands (about 10 s): the program's bottom
+@@ -1658,12 +1659,12 @@ static void big_column(const Scene *s, const Pan *at, int lit, float u)
+ /* ---- the moves: the game's four bars, the Z-Power / Mega Evolution button as a column beside them, back */
+ static void lay_moves(const Scene *s, float u)
+ {
+-    float k = 1.25f * u, gap = 3 * k;
+-    float bottom = lay_h - 14 * u;
++    float k = 1.25f * u, gap = 7 * k, right = lay_w - 16 * u;
++    float bottom = lay_h - 20 * u;
+     float wbar, hbar; Poly bp = poly_bar(0); piece_size(&bp, k, &wbar, &hbar);
+     int n = 0; for (int b = 0; b < 4; b++) n += s->bars[b];
+     float top = bottom - n * hbar - (n - 1) * gap;
+-    float stack_left = lay_w - wbar, y = top, left_edge = stack_left;
++    float stack_left = right - wbar, y = top, left_edge = stack_left;
+     for (int b = 0; b < 4; b++) {
+         if (!s->bars[b]) continue;
+         Poly p = poly_bar(b), t = poly_tag(b);
+@@ -1671,15 +1672,22 @@ static void lay_moves(const Scene *s, float u)
+         if (zb && b == 3) {
+             /* the Z-move in the last move's place */
+             float wz, hz; piece_size(&POLY_ZBAR, k, &wz, &hz);
+-            Piece *zp = piece(&POLY_ZBAR, lay_w - wz, y + (173 - (22 + 150)) * k, k, F_DARK, 1);
++            Piece *zp = piece(&POLY_ZBAR, right - wz, y + (173 - (22 + 150)) * k, k, F_DARK, 1);
+             if (zp) zp->lit = 1;
+-            left_edge = lay_w - wz;
++            left_edge = right - wz;
+             y += hbar + gap;
+             continue;
+         }
+-        Piece *c = piece(&p, lay_w - wbar, y, k, F_DARK, !zb);
++        Piece *c = piece(&p, right - wbar, y, k, F_DARK, !zb);
+         if (c && s->sel == b) c->lit = 1;
+         if (c && zb) c->alpha = 0.55f;
++        if (b && c) {
++            /* the tag of the move above hangs over this one's top edge: that edge again, from beside it */
++            float T = 22.0f + 50 * b;
++            Poly e = { 4, { { 243, T }, { 321, T }, { 321, T + 4.2f }, { 243, T + 4.2f } } };
++            Piece *pe = piece_with(&e, c, F_NONE, 0);
++            if (pe) { pe->flat = 1; pe->adx = -76; if (zb) pe->alpha = 0.55f; }
++        }
+         Piece *tag = piece_with(&t, c, F_NONE, !zb);
+         if (tag) { tag->round = 5.5f; if (zb) tag->alpha = 0.55f; tag->fx = 240; tag->fy = 22.0f + 50 * b + 25; }   /* presses the move */
+         y += hbar + gap;

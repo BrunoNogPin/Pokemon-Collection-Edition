@@ -32,7 +32,7 @@ def read():
     return pg
 def hexc(s): return tuple(int(s[i:i+2],16) for i in(0,2,4))
 def draw(p,shot,look,W=1920,H=1080):
-    K=.5; T,B=cap(shot); lt,lb=lo(shot)
+    K=float(os.environ.get("K","0.5")); T,B=cap(shot); lt,lb=lo(shot)
     im=Image.new('RGB',(int(W*K),int(H*K)))
     if p['over']: im.paste(T.resize((im.width,int(im.width*T.height/T.width))),(0,0))
     def src(S): return (T,428,lt) if S=='t' else (B,320,lb)
@@ -71,12 +71,12 @@ def draw(p,shot,look,W=1920,H=1080):
                 if len(a)>10:
                     e=float(a[10])*K; im.paste(hexc(a[9]),(round(x-e),round(y-e)),mask(w+2*e,h+2*e,r+e).point(lambda v:int(v*al)))
                 im.paste(grad(w,h,hexc(a[6]),hexc(a[7])),(round(x),round(y)),mask(w,h,r).point(lambda v:int(v*al)))
-            elif o in('art','ink','cut'):
+            elif o in('art','ink','cut','lit'):
                 v=[float(q) for q in a[2:10]]; s=[v[0]+sx,v[1]+sy,v[2]+sx,v[3]+sy]; x=(v[4]+dx)*K; y=(v[5]+dy)*K; w=v[6]*K; h=v[7]*K; c=crop(a[1],s,w,h)
                 if o=='art': im.paste(c,(round(x),round(y)),mask(w,h,(float(a[10]) if len(a)>10 else 0)*K))
                 else:
                     A=np.asarray(c).astype(float)
-                    if o=='ink': k=A@np.array([.299,.587,.114]); l0,l1=float(a[10]),float(a[11]); col=Image.new('RGB',c.size,hexc(a[12]))
+                    if o in('ink','lit'): k=A@np.array([.299,.587,.114]) if o=='ink' else A.min(2); l0,l1=float(a[10]),float(a[11]); col=Image.new('RGB',c.size,hexc(a[12]))
                     else:
                         m=src(a[1])[2]; rf=m[int(float(a[11])+sy),int(float(a[10])+sx)]; k=abs(A-rf).max(2); l0,l1=float(a[12]),float(a[13]); col=c
                     im.paste(col,(round(x),round(y)),Image.fromarray((np.clip((k-l0)/(l1-l0),0,1)*255).astype('uint8')))
@@ -96,7 +96,7 @@ def pontos():
         for a in ([] if p['tudo'] else p['it']):
             if a[0]=='rep': rp=[(float(a[2])*k,float(a[3])*k) for k in range(int(a[1]))]
             elif a[0]=='end': rp=[(0,0)]
-            elif a[0] in('ink','cut','hit'):
+            elif a[0] in('ink','cut','hit','lit'):
                 S,v=('b',a[1:5]) if a[0]=='hit' else (a[1],a[2:6]); v=[float(q) for q in v]
                 for X,Y in rp: out_(S,v[0]+X,v[1]+Y,v[2]+X,v[3]+Y)
         for f in p['fora']: out_(*f)
@@ -107,16 +107,18 @@ def pontos():
                     if no['tb'[S]][y,x]: continue
                     c=A[0][y,x]
                     if any(abs(a[y-1:y+2,x-1:x+2]-c).max()>14 for a in A): continue
+                    liso=all(abs(a[y-3:y+4,max(0,x-3):x+4]-c).max()<=22 for a in A)   # longe de bordas: as texturas nitidas mudam so as bordas
                     mis=np.array([abs(o[S][y,x]-c).max()>40 for o in oth],bool) if oth else np.zeros(0,bool)
-                    C.append((S,x,y,c,mis))
+                    C.append((S,x,y,c,mis,liso))
+        if sum(c[5] for c in C)>=40: C=[c for c in C if c[5]]
         cnt=np.zeros(len(oth)); sel=[]
         while len(sel)<14 and C:
             wt=1/(1+cnt)**2
             def sc(q): return (wt*q[4]).sum()-sum(max(0,1-(abs(q[1]-z[1])+abs(q[2]-z[2]))/40)*.4*wt.mean() for z in sel if z[0]==q[0])*(len(oth) or 1)
             q=max(C,key=sc); C=[c for c in C if c is not q]; sel.append(q); cnt+=q[4]
-        out[p['line']]=['at %s %d %d %02x%02x%02x'%(('t','b')[s],x,y,*c) for s,x,y,c,_ in sel]
+        out[p['line']]=['at %s %d %d %02x%02x%02x'%(('t','b')[s],x,y,*c) for s,x,y,c,*_ in sel]
         bad=[(others[i],int(len(sel)-cnt[i])) for i in range(len(oth)) if len(sel)-cnt[i]>=.6*len(sel)]
-        print(p['name'],len(sel),'pontos','| parecidas: '+str(bad) if bad else '')
+        print(p['name'],len(sel),'pontos',sum(q[5] for q in sel),'lisos','| parecidas: '+str(bad) if bad else '')
     L=open(TB,encoding='utf8').read().split('\n'); R=[]; cur=None
     for i,l in enumerate(L):
         if l.startswith('page '): cur=i
