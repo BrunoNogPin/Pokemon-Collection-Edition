@@ -17,7 +17,7 @@ As propostas 1 e 2 se fazem só no launcher. A 3 precisa que os jogos de DS abra
 
 Tudo fora do repositório, em:
 
-`C:\Users\Bruno\AppData\Local\Claude-Data\claude_pzs8sxrjxfjjc\side-session-notes\local_e576af69-9f48-444a-90d2-e9b082977487\ds-3ds`
+uma pasta de trabalho fora do projeto
 
 Abaixo, `fotos/...` é a pasta `fotos` dali. Os scripts (`ds.py`, `n3.py`, `nitido.py`, `pacote.py`, `junta.py`) estão na raiz dela. Eles apontam para cópias do motor e dos saves no scratchpad da sessão, que pode ser apagado: para repetir, copie de novo o motor e os saves e ajuste os caminhos no começo de cada script. **Nunca aponte para os originais.**
 
