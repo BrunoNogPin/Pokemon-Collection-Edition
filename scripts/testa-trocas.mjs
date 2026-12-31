@@ -30,6 +30,7 @@ async function open(name, mons) {
   await page.setViewportSize({ width: 1600, height: 900 });
   await page.evaluate(() => { localStorage.setItem('pokemon-collection.visual.v1', JSON.stringify({ schemaVersion: 1, selection: { groupId: 'rel-emerald', versions: {} }, preferences: { reducedMotion: true, skipIntro: true } })); });
   await page.reload();
+  await page.getByTestId('start-screen').waitFor();
   await page.keyboard.press('Enter');
   await page.getByRole('tab', { name: 'Trocas' }).click();
   await page.getByRole('button', { name: 'Conectar' }).click();

@@ -75,6 +75,8 @@ const powershell = script => spawnSync('powershell', ['-NoProfile', '-Command', 
 const IN_FRONT = `Add-Type 'using System;using System.Runtime.InteropServices;public class K{[DllImport("user32.dll")]public static extern IntPtr GetForegroundWindow();[DllImport("user32.dll")]public static extern uint GetWindowThreadProcessId(IntPtr h,out uint p);[DllImport("user32.dll")]public static extern void keybd_event(byte k,byte s,uint f,IntPtr e);[DllImport("user32.dll")]public static extern uint MapVirtualKey(uint k,uint t);}';$i=0;[void][K]::GetWindowThreadProcessId([K]::GetForegroundWindow(),[ref]$i);$p=Get-Process -Id $i;`;
 const inApp = `$p.Path -like '${app.replaceAll("'", "''")}\\*'`;
 const gameInFront = () => powershell(`${IN_FRONT}${inApp}`) === 'True';
+/** Janelas desenhadas por cima do jogo, embora ele tenha o foco. As que ficam sempre no topo (barra de tarefas, menu do launcher) não contam. */
+const covering = () => powershell(`Add-Type 'using System;using System.Text;using System.Runtime.InteropServices;public class Z{public struct R{public int l,t,r,b;}[DllImport("user32.dll")]public static extern IntPtr GetForegroundWindow();[DllImport("user32.dll")]public static extern IntPtr GetWindow(IntPtr h,uint c);[DllImport("user32.dll")]public static extern bool IsWindowVisible(IntPtr h);[DllImport("user32.dll")]public static extern bool IsIconic(IntPtr h);[DllImport("user32.dll")]public static extern int GetWindowLong(IntPtr h,int i);[DllImport("user32.dll")]public static extern bool GetWindowRect(IntPtr h,out R r);[DllImport("user32.dll",CharSet=CharSet.Unicode)]public static extern int GetWindowText(IntPtr h,StringBuilder s,int n);[DllImport("dwmapi.dll")]public static extern int DwmGetWindowAttribute(IntPtr h,int a,out int v,int n);public static string Over(){var g=GetForegroundWindow();R a,b;GetWindowRect(g,out a);var o="";for(var h=GetWindow(g,3);h!=IntPtr.Zero;h=GetWindow(h,3)){int c;DwmGetWindowAttribute(h,14,out c,4);if(c!=0||!IsWindowVisible(h)||IsIconic(h)||(GetWindowLong(h,-20)&8)!=0||!GetWindowRect(h,out b)||Math.Min(a.r,b.r)-Math.Max(a.l,b.l)<50||Math.Min(a.b,b.b)-Math.Max(a.t,b.t)<50)continue;var t=new StringBuilder(80);GetWindowText(h,t,80);o+="["+t+"]";}return o;}}';[Z]::Over()`);
 /** Aperta teclas, só se o jogo desta cópia estiver na frente. */
 const tap = (keys, pause = 0) => powershell(`${IN_FRONT}if(${inApp}){foreach($k in ${keys.join()}){[void][K]::GetWindowThreadProcessId([K]::GetForegroundWindow(),[ref]$i);$p=Get-Process -Id $i;if(${inApp}){[K]::keybd_event($k,[K]::MapVirtualKey($k,0),0,0);Start-Sleep -Milliseconds 110;[K]::keybd_event($k,[K]::MapVirtualKey($k,0),2,0);Start-Sleep -Milliseconds ${pause}}};'ok'}else{'sem foco: '+$p.ProcessName}`);
 const escape = () => tap([27]);
@@ -232,6 +234,8 @@ try {
   if (overlay) {
     check('jogo aberto e na frente', await until(gameInFront, 15_000));
     await page.waitForTimeout(5000);
+    const over = covering();
+    check('nenhuma janela cobre o jogo', !over, over);
     photo('aberto');
     const pressed = escape();
     check('Esc abre o menu do launcher', await until(menuShown, 5000), pressed);

@@ -10,7 +10,7 @@ Cada item fica num destes grupos: **Adicionado** (coisa nova), **Alterado** (fun
 
 - **Trocas pela internet**, na aba nova **Trocas**, com os Pokémon das caixas do launcher:
   - **Com um amigo**, pelo código de amigo: os dois veem o que cada um oferece e confirmam juntos.
-  - **Troca surpresa**: você manda um Pokémon e recebe o de alguém que também está esperando, sem saber quem é nem o que vem.
+  - **Troca surpresa**: você manda um Pokémon e recebe o de alguém que também está esperando, sem saber quem é nem o que vem. O launcher pergunta antes de enviar.
   - **GTS**: peça a espécie que quer (com nível mínimo ou só brilhante) em troca de um dos seus, ou atenda ao pedido de outra pessoa. O pedido espera mesmo com os dois em horas diferentes.
   - Não precisa de conta. Nada se conecta antes de a pessoa escolher **Conectar**. O Pokémon fica guardado num cofre durante a troca: se a internet cair no meio, ele não se perde.
 - **Jogos de 3DS com interface feita para uma tela só**, nos oito: X, Y, Omega Ruby, Alpha Sapphire, Sun, Moon, Ultra Sun e Ultra Moon.
@@ -19,7 +19,7 @@ Cada item fica num destes grupos: **Adicionado** (coisa nova), **Alterado** (fun
   - Resumo, Pokédex, cartão, passaporte e álbum continuam como são, com as bordas preenchidas.
   - Da abertura à escolha do save, as duas telas do 3DS aparecem lado a lado, como nos jogos de DS.
   - Usa a nossa versão da peça de telas do FullDex, que não vem no `.zip`. Sem ela, os jogos continuam como antes.
-- **Texturas nítidas com IA, nos jogos de 3DS:** com o Real-ESRGAN na pasta `tools/realesrgan`, a placa de vídeo refaz os desenhos do jogo com contorno limpo e as cores originais. Sem ele, vale o tratamento de antes.
+- **Texturas nítidas com IA, nos jogos de 3DS:** com o Real-ESRGAN na pasta `tools/realesrgan`, a placa de vídeo refaz os desenhos do jogo com contorno limpo e as cores originais. Sem ele, vale o tratamento de antes. Raro e conhecido: na Pokédex, um Pokémon pode aparecer todo amarelo; é do programa de 3DS com imagens trocadas e passa ao ir para outro Pokémon.
 - **Pokémon Sun e Pokémon Moon dentro do launcher**, com tela larga, menu de pausa, estados salvos, mochila, caixas e o save na pasta `saves`. Na primeira vez, o launcher prepara o jogo, de 10 a 20 minutos. O menu do X, a tela de salvar, a equipe, a mochila e os botões da batalha aparecem sobre o jogo, e ZL mostra ou esconde o mapa do Rotom.
 - Página do projeto, em `pagina/`, com a logo, as telas e como instalar.
 - **Game Boy em tela larga:** Red, Blue, Yellow, Gold, Silver e Crystal mostram mais do mapa dos dois lados, com o mesmo save, os mesmos estados salvos e o mesmo menu de pausa. Já vem ligada; desliga-se em Menu → Tela e controle, e o jogo continua do mesmo ponto. Por enquanto só no computador do autor: usa a nossa versão adaptada do FullDex (`forks/README.md`).
