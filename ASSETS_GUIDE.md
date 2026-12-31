@@ -1,6 +1,6 @@
 # Guia de artes — Pokémon Collection Launcher
 
-> As artes oficiais têm direitos autorais. Elas estão no repositório **privado** por decisão do autor (24/12/2026): ele não pode ser tornado público com elas.
+> As artes oficiais têm direitos autorais. Elas estão no repositório por decisão do autor, que o deixou público em 30/12/2026 sabendo disso.
 
 ## Caminho de uma arte
 

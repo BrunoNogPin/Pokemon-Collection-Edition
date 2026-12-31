@@ -13,12 +13,12 @@
 - **Executável:** `npm run package` monta `release/Pokemon Collection Launcher/` (com o `.exe`) e o `.zip` para um release. Com o launcher aberto, sai só o `.zip`. Só entram arquivos do
   launcher: o script recusa saves, ROMs, motores e músicas. A coleção (`Roms/`, `saves/`, `engines/`, `music/`) é a da pasta mais próxima, subindo a partir
   do `.exe`; sem nenhuma, fica ao lado dele (`electron/folders.cjs`). Por isso o de `release/` já usa a coleção do projeto. As configurações são as mesmas.
-  O `.exe` não tem assinatura digital: o Windows avisa na primeira abertura. O `.zip` leva as artes de terceiros: vale para ele a regra do repositório privado.
+  O `.exe` não tem assinatura digital: o Windows avisa na primeira abertura. O `.zip` leva as artes de terceiros, como o repositório.
 
 ## Regras do projeto
 
 - O launcher não distribui, baixa nem indica jogos, chaves, firmware ou emulador de Switch. Os motores vêm dos releases oficiais.
-- O repositório é **privado** e contém artes de terceiros: não pode ser tornado público. Saves, ROMs, motores e músicas não sobem.
+- O repositório é **público** por decisão do autor (30/12/2026): os amigos acompanham e testam. Ele contém artes de terceiros. Saves, ROMs, motores, músicas e imagens tiradas dos jogos de 3DS não sobem.
 - Público leigo: sem jargão nas telas. Interface em PT-BR, inglês, espanhol e japonês.
 - `contextIsolation` ativo, sem `nodeIntegration`; programas abertos sem shell, com argumentos em array.
 - Testes que abrem jogos usam cópias, nunca os saves da pessoa.
@@ -31,7 +31,7 @@
 | `electron/launch.cjs`, `roms.cjs`, `engines.cjs` | Escolha do motor, reconhecimento de ROMs, instalação (versão e SHA-256 fixados) |
 | `electron/overlay.cjs`, `shim.cjs`, `shim/` | Menu de pausa sobre os jogos e a ponte com eles |
 | `electron/forks.cjs`, `forks/`, `scripts/fork.mjs` | Programas adaptados por nós: quando abrem, as nossas mudanças e a compilação |
-| `electron/sharp-textures.cjs` | "Menus e letras nítidos" dos jogos de 3DS |
+| `electron/sharp-textures.cjs` | "Texturas nítidas" dos jogos de 3DS; `remaster.cjs` cuida da parte de IA |
 | `electron/n3ds.cjs`, `recomp.cjs`, `nup.cjs`, `fast-cache.cjs` | Jogos de 3DS e de Switch |
 | `electron/generator.cjs`, `gerador/` | Acelerador do preparo dos jogos de Switch |
 | `electron/player.cjs`, `src/player/` | Jogos de GB e GBC, e o menu de pausa |
@@ -109,7 +109,7 @@ Com um jogo aberto, o launcher não reage a teclado, controle nem mouse.
 ### 3DS (FullDex)
 
 - `n3ds.cjs` cria `engines/fulldex/pokemon-ds-wide/3ds/<título>/` e monta o código **uma vez** (10 a 15 minutos, cerca de 1,2 GB).
-- **Menus e letras nítidos** (`sharp-textures.cjs`): o programa grava as imagens do jogo em `data/launcher-hd/originais` e lê as nossas de `data/launcher-hd/pacote`.
+- **Texturas nítidas** (`sharp-textures.cjs`): o programa grava as imagens do jogo em `data/launcher-hd/originais` e lê as nossas de `data/launcher-hd/pacote`.
   Elas são refeitas depois que o jogo fecha, as folhas de letras primeiro e depois das menores para as maiores, em até 4 núcleos (nunca mais que a metade), até 1 GB por jogo. Letras e imagens grandes: ampliar e apertar as bordas.
   Desenhos: seguir os contornos, alisar e devolver as cores originais; onde um detalhe se perde (olhos, "Lv."), vale o caminho das letras. Acima de 512 de lado, só o dobro: com 4 vezes, o Ultra Moon caía a 50% da velocidade ao abrir
   a equipe; assim fica em 100% (medido em 1920x1080). Não liga se a pessoa já tem um pacote em `data/hd-textures`.
@@ -263,36 +263,24 @@ abre do início. "Abrir do início" fica abaixo de Continuar. Vale para GB, GBC,
 2. Tudo que for visual começa por prévia. Aprovada, vale para o conjunto inteiro, sem parar na primeira parte.
 3. Antes de entregar, um teste abre os jogos afetados, fotografa cada menu e mede a velocidade; o autor recebe a folha com as fotos.
 4. Ao autor cabe só o que depende dele (gosto, sensação do controle, diversão), em até 5 itens.
-5. Agentes só em trabalho grande, que o autor ainda não tem como ver (jogo novo, menus refeitos): rodam sem perguntar, durante o trabalho, e os ajustes são feitos antes da entrega. Em ajuste pequeno pedido por ele, não: ele mesmo valida depois.
+5. Agentes só em trabalho grande, que o autor ainda não tem como ver (jogo novo, menus refeitos): rodam sem perguntar, durante o trabalho, e os ajustes são feitos antes da entrega. Em ajuste pequeno pedido por ele, não: ele mesmo valida depois. Em trabalho visual, a Misty entra no modo acabamento, com o gosto do autor (pedido dele em 30/12/2026).
 
-**Fila:** 1) agentes sobre o trabalho de 29/12; 2) montar o teste com fotos do item 3; 3) abertura e seleção de save nas duas telas. **Guardado para quando o autor chamar:** remaster dos jogos de 3DS (abaixo), que toma o lugar da mochila, das opções e do menu do X no desenho novo.
+**Interface dos jogos de 3DS (feita em 30/12/2026, os oito jogos).** O que o autor decidiu:
+- Juntar os dois: a disposição aprovada em 29/12 com as peças originais em remaster. No menu de pausa ficam as duas interfaces, a desenhada por nós e a com as peças do jogo (`n3_battle_look`), além da original.
+- Nem tudo é redesenhado: resumo, Pokédex, cartão, passaporte e álbum só ganham as bordas preenchidas, como no DS.
+- O menu do X fica empilhado no canto de cima, à direita. Da abertura à escolha do save, as duas telas.
+- A remasterização vale para tudo no jogo e mora em **Texturas nítidas**.
+- Músicas e controles estão aprovados: não mexer sem pedido.
 
-**Rumo do visual dos jogos de 3DS, em conversa (30/12/2026):** o autor gostou do trabalho da batalha desenhada por nós, mas achou que saiu da ideia original. Quer as peças originais do jogo, sem o aspecto pixelado, com cara de remaster e sem inventar. Vale para o 3DS; os outros consoles estão bons. Ele viu o teste abaixo, gostou bastante e pediu para guardar para depois. Ao retomar, começar pela prévia da batalha, da mochila, das opções e do menu do X com as peças originais refeitas, já medindo a velocidade. Proposta ainda sem resposta dele: peças arrumadas para uma tela só, e não a telinha inteira do 3DS num canto; o desenho nosso da batalha continua como opção.
-Teste feito: 501 imagens do Ultra Moon refeitas por IA no computador (`tools/realesrgan`, modelo `realesrgan-x4plus-anime`, 37 s), com as cores originais devolvidas e usadas como pacote de texturas: botões, ícones, selos e cenário da batalha ficam limpos. Defeitos vistos: letras miúdas dos selos (NORMAL), Poké Bola de desmaiado, mato com menos detalhe; nomes e números da batalha continuam pixelados (folhas de letras não entraram); com "Com as peças do jogo", os comandos não foram reconhecidos no teste. Velocidade não medida. O autor gostou muito do resultado. Filtro antes da IA (`previas/remaster/filtros.png`): nos desenhos, quase não muda, e direto da original sai um pouco mais nítido; nas letras miúdas, dobrar antes com bilinear ou bicubic sai melhor, e nearest é o pior. Roteiro em `forks/codigo/teste-3ds/rem/faz.py`, folha em `forks/codigo/previas/remaster/antes-e-depois.png`.
+Como funciona: `forks/README.md`, item 9. A nossa peça (`SDL2_fulldex_launcher.dll`) fica só no computador do autor; colocá-la no `.zip` pede a licença GPL e o código junto, e é decisão dele.
 
-**A conferir na batalha nova (Ultra Sun e Ultra Moon), junto com o item 1 da fila:**
-- As setas só foram testadas no teclado: falta o controle (direcional, analógico, L + A e desligar o controle no meio do jogo).
-- Só Ultra Moon foi aberto, contra Pokémon selvagem. Faltam Ultra Sun, batalha em dupla e o botão grande de Z e Mega de verdade.
-- `testa-jogo.mjs ultra-moon`: "estado salvo, com aviso" falhou em uma de três vezes, sem causa conhecida.
+**A conferir nos jogos de 3DS:**
+- Controle físico nas telas novas: direcional, analógico, L + A e desligar o controle no meio do jogo.
+- Batalha em dupla e o golpe Z de verdade.
 
-## Equipe de agentes
+**Página do projeto:** `pagina/index.html`, com as fotos em `pagina/img/` (cópias das de `docs/`). Em 28/12/2026, com o repositório privado, o autor decidiu não pôr a página no ar. O repositório agora é público e o GitHub Pages ficou possível: `.github/workflows/static.yml`, criado por ele, publica a pasta `pagina/` a cada envio ao `main`.
 
-Em `.claude/agents/`, com nomes de gente da franquia (escolha do autor):
-
-| Agente | Papel | Ferramenta |
-|---|---|---|
-| Ash | Usuário leigo: acha onde uma pessoa comum trava | `node scripts/mesa-playtest.mjs <pasta vazia>` |
-| Misty | Fã veterana: propõe melhorias. Nada é feito sem a aprovação do autor | a mesma, com `--com-saves` |
-| Professor Carvalho | Valida as ROMs e confere se um teste mexeu em arquivos da pessoa | `scripts/valida-roms.mjs`, `scripts/guarda-saves.mjs` |
-| Brock | Revisa o código atrás de defeitos; não altera nada | — |
-| Gary | Abre um jogo de cada console e confere menu, tela cheia e controle | `scripts/testa-jogo.mjs <jogo> <pasta>` |
-| Jenny | Limpa e otimiza o código; fora do Git, só lista as sobras | — |
-| Bill | Fecha uma versão e sobe para o GitHub, só quando o autor manda | `scripts/publica-versao.mjs` |
-
-**Página do projeto:** `pagina/index.html`, com as fotos em `pagina/img/` (cópias das de `docs/`). A conta gratuita não libera o GitHub Pages em repositório privado:
-o autor decidiu em 28/12/2026 deixá-la só no privado, sem repositório público. Para ir ao ar um dia, seria preciso a conta Pro, e a página ficaria aberta a todos.
-
-**GitHub:** `BrunoNogPin/Pokemon-Collection-Edition` (privado, branch `main`). O script recusa repositório público, arquivo proibido em qualquer commit novo,
+**GitHub:** `BrunoNogPin/Pokemon-Collection-Edition` (público, branch `main`). O script recusa arquivo proibido em qualquer commit novo,
 arquivo acima de 50 MB e alteração sem commit. As duas pontes em `electron/shim/` e o `gerador.exe` são a única exceção à proibição de programas prontos.
 
 ## O que já foi testado de verdade
@@ -347,7 +335,8 @@ Feito em DS e 3DS (o diagnóstico está em `docs/ds-3ds.md`):
 | DS | O fundo do menu continua no lugar das faixas pretas, com o desenho que se repete (quadriculado). O autor não quer listras, desfoque nem a marca de seleção vazando | Nosso FullDex |
 | DS, menos HeartGold e SoulSilver | Pokétch ou C-Gear num canto ao andar | Nosso FullDex |
 | DS | Câmera afastada e relógio do jogo | Launcher |
-| 3DS | Menus e letras nítidos | Launcher |
+| 3DS | Texturas nítidas (com IA, se houver `tools/realesrgan`) | Launcher |
+| 3DS, os oito jogos | Interface em uma tela, em dois desenhos | Nosso FullDex |
 | Ultra Sun e Ultra Moon | Desligar a batalha e o menu do X feitos para uma tela | Launcher |
 | Ultra Sun e Ultra Moon | Tela de salvar por cima do jogo; menu do X sem caixas também em Ultra Moon | Nosso FullDex |
 
@@ -362,9 +351,7 @@ Nitidez HD, imagem suave, efeito de LCD e velocidade do avanço rápido já func
 Os jogos de DS abrem pelo nosso FullDex quando ele está instalado: as cores de batalha que a ponte trocava na memória (`shim/battle.h`) já estão no código dele.
 Os de GBA também: a ponte acha a lista de figuras por busca (`shim/follower.h`), e a função que ela procura saiu igual na nossa compilação. O programa de 3DS não tem código aberto, mas as telas dos jogos de Alola passam por uma peça que tem (`usumfix`): nela dá para mudar menus.
 
-Prévias de mochila, menu do X, batalha e opções do Ultra Moon foram aprovadas pelo autor em 29/12/2026 (`forks/codigo/previas/desenhadas-2`): peças e letras nossas (fonte Fredoka, licença livre OFL), só ícones, figuras e Pokémon do jogo, e a batalha um terço menor. **Feito: comandos e golpes da batalha**, em Ultra Sun e Ultra Moon, com a opção **Visual da batalha** (Novo, Com as peças do jogo, Original); detalhes em `forks/README.md`, item 8. **Mochila, opções e menu do X:** seriam no mesmo desenho, mas o autor prefere as peças originais em remaster (ver "Como trabalhamos") (os textos deles estão na memória do jogo, em UTF-16). Na batalha, ainda com as peças do jogo: escolha de alvo, golpes Z, detalhes do golpe e perguntas de sim ou não. O botão grande de Z e Mega fica à esquerda dos golpes, mas só foi visto com uma imagem de teste. Japonês, coreano e chinês usam a fonte do próprio jogo, lida da memória.
-
-**Pedido do autor em 29/12/2026, para depois:** a tela de abertura e a de seleção de save devem mostrar as duas telas, parecido com o que Pokémon Black faz hoje. Entendido como sendo para os jogos de 3DS, começando por Ultra Sun e Ultra Moon; confirmar com o autor se vale para outros. Não começado.
+Prévias de mochila, menu do X, batalha e opções do Ultra Moon foram aprovadas pelo autor em 29/12/2026 (`forks/codigo/previas/desenhadas-2`): peças e letras nossas (fonte Fredoka, licença livre OFL), só ícones, figuras e Pokémon do jogo, e a batalha um terço menor. **Feito: comandos e golpes da batalha**, em Ultra Sun e Ultra Moon, com a opção que hoje se chama **Interface do jogo**; detalhes em `forks/README.md`, item 8. **Mochila, opções e menu do X:** seriam no mesmo desenho, mas o autor prefere as peças originais em remaster (ver "Como trabalhamos") (os textos deles estão na memória do jogo, em UTF-16). Na batalha, ainda com as peças do jogo: escolha de alvo, golpes Z, detalhes do golpe e perguntas de sim ou não. O botão grande de Z e Mega fica à esquerda dos golpes, mas só foi visto com uma imagem de teste. Japonês, coreano e chinês usam a fonte do próprio jogo, lida da memória.
 
 ## O que falta
 

@@ -2,6 +2,8 @@
 
 Escrito em 29/12/2026, com o FullDex 1.9.3 e o launcher no commit `ce5c3d2`, antes das mudanças. As propostas 1 a 5 e parte da 6 foram feitas no mesmo dia; o que valeu está em `PLANEJAMENTO.md` e `CHANGELOG.md`. Os números de linha são desse dia e podem andar um pouco.
 
+> Em 30/12/2026 a opção "Menus e letras nítidos" passou a se chamar **Texturas nítidas**, com IA quando há `tools/realesrgan` (`electron/remaster.cjs`), e os oito jogos de 3DS ganharam interface para uma tela (`forks/README.md`, item 9).
+
 ## Resumo
 
 - **O mapa e as batalhas já enchem a tela** em todos os jogos testados. O que ainda parece "de portátil" são os menus.

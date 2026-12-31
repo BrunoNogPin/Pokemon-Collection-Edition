@@ -52,16 +52,8 @@ function release(name, tag, file) {
 /** Endereço do repositório no GitHub ("dono/nome"), pelo remoto origin. */
 const repository = () => /github\.com[/:]([^/]+\/[^/]+?)(?:\.git)?$/.exec(tryGit('config', '--get', 'remote.origin.url'))?.[1] ?? null;
 
-/** Sem se identificar, um repositório privado não existe para o GitHub (404). */
-async function isPrivate(name) {
-  const response = await fetch(`https://api.github.com/repos/${name}`, { headers: { 'User-Agent': 'publica-versao' } });
-  if (response.status === 404) return true;
-  if (response.ok) return false;
-  throw new Error(`o GitHub respondeu ${response.status}`);
-}
-
 /** Motivos para não enviar, e o resumo do que iria. */
-async function check() {
+function check() {
   const problems = [];
   const branch = tryGit('symbolic-ref', '--short', 'HEAD');
   if (!branch) problems.push('Não há um ramo aberto (HEAD solto).');
@@ -69,8 +61,6 @@ async function check() {
   const name = repository();
   if (!name) problems.push('O remoto origin não é do GitHub.');
   else {
-    try { if (!await isPrivate(name)) problems.push('O repositório está PÚBLICO: as artes não podem subir assim.'); }
-    catch (error) { problems.push(`Não deu para confirmar que o repositório é privado (${error.message}).`); }
     try { git('fetch', '--quiet', '--tags', 'origin'); } catch { problems.push('Não consegui falar com o GitHub.'); }
   }
   const remote = `origin/${branch}`;
@@ -113,7 +103,7 @@ export function closePending(text, version, date) {
 
 async function main([command, kind]) {
   if (command === 'confere') {
-    const result = await check();
+    const result = check();
     report(result);
     return result.problems.length ? 1 : 0;
   }
@@ -145,7 +135,7 @@ async function main([command, kind]) {
     return 0;
   }
   if (command === 'envia') {
-    const result = await check();
+    const result = check();
     const tag = `v${version()}`;
     if (tryGit('rev-parse', '--verify', '--quiet', `${tag}^{commit}`) !== git('rev-parse', 'HEAD')) result.problems.push(`A etiqueta ${tag} não está no último commit: rode "prepara" antes.`);
     const zip = zipFile();
