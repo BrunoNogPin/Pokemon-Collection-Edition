@@ -26,8 +26,8 @@ const ALOLA_TITLES = { 'ultra-sun': '00040000001B5000', 'ultra-moon': '000400000
 const AI_MODEL = 'models/textures.txa'; // não vem com o programa; sem ele, "IA" não faz nada
 const DIRECTIONS = 'data/launcher-direcional.txt'; // quem escolheu o direcional: o launcher ('auto') ou a pessoa
 const has = (folder, name) => fs.existsSync(path.join(folder, name));
-/** A nossa peça das telas está ao lado do FullDex (engines/fulldex/<versão>/3ds/<título>)? A do programa só redesenha os jogos Ultra. */
-const hasOwnScreens = (gameId, folder) => ULTRA.includes(gameId) || has(folder, path.join('..', '..', N3DS_FORK));
+/** A nossa peça das telas está ao lado do FullDex (engines/fulldex/<versão>/3ds/<título>)? A do programa só redesenha os jogos Ultra; a nossa, nos outros, não desenha com Vulkan. */
+const hasOwnScreens = (gameId, folder) => ULTRA.includes(gameId) || (has(folder, path.join('..', '..', N3DS_FORK)) && !/^graphics[ \t]*=[ \t]*"Vulkan"/m.test(read(path.join(folder, SCREEN))));
 const lookOf = folder => (has(folder, OWN_BATTLE) ? 'original' : has(folder, GAME_PIECES) ? 'pieces' : 'own');
 function redesign(folder, look) {
   for (const [file, wanted] of [[OWN_BATTLE, 'original'], [GAME_PIECES, 'pieces']]) {

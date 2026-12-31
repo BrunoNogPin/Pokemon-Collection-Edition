@@ -1,11 +1,12 @@
-// "Menus e letras nítidos" dos jogos de 3DS. Com a opção ligada, o programa grava cada imagem que o jogo usa e aceita outra maior no
+// "Texturas nítidas" dos jogos de 3DS. Com a opção ligada, o programa grava cada imagem que o jogo usa e aceita outra maior no
 // lugar dela. Aqui cada uma é refeita com 4 vezes o tamanho (2 nas maiores), depois que o jogo fecha; a nova vale na próxima abertura.
 // As imagens são do jogo da pessoa: ficam só na pasta dele, neste computador.
 const path = require('node:path');
 const fs = require('node:fs');
 const os = require('node:os');
 const zlib = require('node:zlib');
-const { Worker, isMainThread, workerData } = require('node:worker_threads');
+const { Worker, isMainThread, parentPort, workerData } = require('node:worker_threads');
+const remaster = require('./remaster.cjs');
 
 const SCALE = 4;
 const BORDER = 8; // folga em volta, para não aparecer emenda onde a imagem se repete
@@ -13,6 +14,9 @@ const [SMALLEST, LARGEST, LARGEST_DRAWING] = [8, 1024, 256];
 const HEAVY = 512; // acima disto, só o dobro: com 4 vezes, o jogo perdia metade da velocidade ao abrir um menu
 const MOST_BYTES = 1024 ** 3; // espaço que o pacote de um jogo pode ocupar
 const MOST_WORKERS = 4;
+const MOST_ALPHA_CHANGE = 4;
+const MOST_ALPHA_LOST = 0.4;
+const GROUP = 48; // desenhos por vez no programa de IA: poucos segundos, para não atrasar quem abre outro jogo
 const FILE = /^tex1_\d+x\d+_[0-9A-F]+_\d+\.png$/i;
 const SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 
@@ -292,6 +296,28 @@ function isLettering({ pixels }) {
   for (let i = 0; i < pixels.length; i += 4) if (pixels[i + 3] > 0) for (let k = 0; k < 3; k++) { if (pixels[i + k] < low[k]) low[k] = pixels[i + k]; if (pixels[i + k] > high[k]) high[k] = pixels[i + k]; }
   return low.every((value, k) => high[k] - value <= 8);
 }
+/**
+ * A transparência é do jogo: a da IA só fica se quase não mudou (ela põe contorno em sombras e brilhos). A cor embaixo do que é transparente
+ * volta a ser a do nosso filtro, igual à original: há desenhos, como o mato, em que o jogo usa essa cor.
+ */
+function keepAlpha(image, made, ours) {
+  const { width, height } = image, size = made.width / width;
+  let change = 0, total = 0;
+  for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
+    let sum = 0;
+    for (let j = 0; j < size; j++) for (let i = 0; i < size; i++) sum += made.pixels[((y * size + j) * made.width + x * size + i) * 4 + 3];
+    const was = image.pixels[(y * width + x) * 4 + 3];
+    change += Math.abs(sum / size ** 2 - was); total += was;
+  }
+  const isOther = change / (width * height) > MOST_ALPHA_CHANGE || change > total * MOST_ALPHA_LOST; // a segunda: pontos soltos, como estrelas
+  for (let at = 0; at < made.pixels.length; at += 4) {
+    if (isOther) made.pixels[at + 3] = ours.pixels[at + 3];
+    if (made.pixels[at + 3] < 8 || ours.pixels[at + 3] < 8) for (let k = 0; k < 3; k++) made.pixels[at + k] = ours.pixels[at + k];
+  }
+  return made;
+}
+/** Desenho que a IA refaz: as letras e as imagens grandes ficam melhores, e bem mais rápidas, no outro caminho. */
+const isDrawing = image => Math.min(image.width, image.height) >= SMALLEST && Math.max(image.width, image.height) <= LARGEST_DRAWING && !isLettering(image);
 /** A imagem com 4 vezes o tamanho (o dobro, se já é grande), ou null se é pequena ou grande demais. */
 function improve(image) {
   const { width, height, pixels } = image, longest = Math.max(width, height);
@@ -299,8 +325,9 @@ function improve(image) {
   const times = longest > HEAVY ? 2 : SCALE, border = longest <= LARGEST_DRAWING ? BORDER : 0, wide = width + border * 2, tall = height + border * 2, framed = new Uint8Array(wide * tall * 4);
   let opaque = true;
   for (let i = 3; i < pixels.length && opaque; i += 4) opaque = pixels[i] > 250;
-  const inside = (at, size) => (opaque ? ((at % size) + size) % size : clamp(at, 0, size - 1));
-  for (let y = 0; y < tall; y++) for (let x = 0; x < wide; x++) { const from = (inside(y - border, height) * width + inside(x - border, width)) * 4; for (let k = 0; k < 4; k++) framed[(y * wide + x) * 4 + k] = pixels[from + k]; }
+  const again = opaque ? remaster.repeats(image) : { across: false, down: false };
+  const inside = (at, size, isAgain) => (isAgain ? ((at % size) + size) % size : clamp(at, 0, size - 1));
+  for (let y = 0; y < tall; y++) for (let x = 0; x < wide; x++) { const from = (inside(y - border, height, again.down) * width + inside(x - border, width, again.across)) * 4; for (let k = 0; k < 4; k++) framed[(y * wide + x) * 4 + k] = pixels[from + k]; }
   const source = { width: wide, height: tall, pixels: framed }, big = longest > LARGEST_DRAWING || isLettering(image) ? sharpen(source, times) : mendDetails(source, redraw(source), sharpen(source, times));
   const out = { width: width * times, height: height * times, pixels: new Uint8Array(width * height * times * times * 4) };
   for (let y = 0; y < out.height; y++) out.pixels.set(big.pixels.subarray(((y + border * times) * big.width + border * times) * 4, ((y + border * times) * big.width + border * times + out.width) * 4), y * out.width * 4);
@@ -308,7 +335,7 @@ function improve(image) {
 }
 
 // ---- As pastas de cada jogo ----
-const placesOf = folder => { const home = path.join(folder, 'data', 'launcher-hd'); return { home, flag: path.join(home, 'ligado.txt'), originals: path.join(home, 'originais'), pack: path.join(home, 'pacote') }; };
+const placesOf = folder => { const home = path.join(folder, 'data', 'launcher-hd'); return { home, flag: path.join(home, 'ligado.txt'), recipe: path.join(home, 'ia.txt'), work: path.join(home, 'trabalho'), originals: path.join(home, 'originais'), pack: path.join(home, 'pacote') }; };
 const isOn = folder => fs.existsSync(placesOf(folder).flag);
 function turn(folder, on) {
   const { home, flag } = placesOf(folder);
@@ -328,28 +355,50 @@ function environment(folder) {
   return { ZAKURO_HD_DUMP: originals, ZAKURO_HD_TEXTURES: pack };
 }
 
+const longestOf = name => Math.max(...name.split('_')[1].split('x').map(Number));
 /** As que faltam: primeiro as folhas de letras (são as únicas deste tamanho e servem a todas as telas), depois das menores para as maiores. */
-function missingFrom({ originals, pack }) {
-  const done = new Set(fs.readdirSync(pack)), isSheet = name => Number(name.split(/[_x]/)[2]) >= LARGEST;
+function missingFrom({ originals, pack, recipe }) {
+  // Os desenhos feitos antes de haver a IA (a data de ia.txt) são refeitos; até lá, valem os que estão no pacote.
+  const since = remaster.isReady() && recipe && fs.existsSync(recipe) ? fs.statSync(recipe).mtimeMs : 0;
+  const done = new Set(fs.readdirSync(pack).filter(name => FILE.test(name) && (!since || longestOf(name) > LARGEST_DRAWING || fs.statSync(path.join(pack, name)).mtimeMs >= since)));
+  const isSheet = name => Number(name.split(/[_x]/)[2]) >= LARGEST;
   return fs.readdirSync(originals).filter(name => FILE.test(name) && !done.has(name)).map(name => ({ name, size: fs.statSync(path.join(originals, name)).size }))
     .sort((one, other) => Number(isSheet(other.name)) - Number(isSheet(one.name)) || one.size - other.size).map(({ name }) => name);
 }
 
 /** Refaz as imagens dadas. share: a parte do espaço livre que cabe a esta chamada. */
-function improveAll({ originals, pack }, names = missingFrom({ originals, pack }), share = 1) {
+async function improveAll({ originals, pack, work }, names = missingFrom({ originals, pack }), share = 1, withAi = remaster.isReady() && Boolean(work), onStart) {
   let room = (MOST_BYTES - fs.readdirSync(pack).reduce((sum, name) => sum + fs.statSync(path.join(pack, name)).size, 0)) * share;
+  const store = (name, image) => {
+    if (!image) return;
+    const target = path.join(pack, name), file = encodePng(image);
+    fs.writeFileSync(`${target}.novo`, file);
+    fs.renameSync(`${target}.novo`, target);
+    room -= file.length;
+  };
+  const attempt = (name, make) => { try { store(name, make()); } catch (error) { console.error('[3ds] imagem', name, error.message); } };
+  const drawings = {};
+  const finish = async () => {
+    if (Object.keys(drawings).length === 0) return;
+    const made = await remaster.redrawMany(drawings, work, { encodePng, decodePng, resize }, onStart);
+    // O que a IA fechou de miúdo (o texto dos selos de tipo, os olhos de um ícone) volta, como no nosso filtro.
+    for (const [name, image] of Object.entries(drawings)) { attempt(name, () => {
+      if (!made[name]) return improve(image);
+      const ours = sharpen(image, SCALE);
+      return mendDetails(image, keepAlpha(image, made[name], ours), ours);
+    }); delete drawings[name]; }
+  };
   for (const name of names) {
     if (room < 0) return;
-    const target = path.join(pack, name);
-    try {
-      const image = improve(decodePng(fs.readFileSync(path.join(originals, name))));
-      if (!image) continue;
-      const file = encodePng(image);
-      fs.writeFileSync(`${target}.novo`, file);
-      fs.renameSync(`${target}.novo`, target);
-      room -= file.length;
-    } catch (error) { console.error('[3ds] imagem', name, error.message); }
+    attempt(name, () => {
+      const image = decodePng(fs.readFileSync(path.join(originals, name)));
+      if (!withAi || !isDrawing(image)) return improve(image);
+      drawings[name] = image;
+      return null;
+    });
+    if (Object.keys(drawings).length >= GROUP) await finish();
   }
+  await finish();
 }
 
 let working = [];
@@ -357,17 +406,30 @@ let working = [];
 function improveLater(folder) {
   const places = placesOf(folder);
   if (working.length > 0 || !isOn(folder) || !fs.existsSync(places.originals)) return;
+  const withAi = remaster.isReady();
+  if (withAi && !fs.existsSync(places.recipe)) fs.writeFileSync(places.recipe, '');
   const names = missingFrom(places), count = Math.min(names.length, clamp(Math.floor(os.cpus().length / 2), 1, MOST_WORKERS));
-  working = Array.from({ length: count }, (_, index) => {
-    const worker = new Worker(__filename, { workerData: { places, names: names.filter((_name, at) => at % count === index), share: 1 / count } });
+  // A IA ocupa a placa de vídeo: um grupo só cuida de todos os desenhos, e os outros, do resto.
+  const isForAi = name => withAi && longestOf(name) <= LARGEST_DRAWING, large = names.filter(name => !isForAi(name));
+  const groups = [names.filter(isForAi), ...Array.from({ length: count }, (_, index) => large.filter((_name, at) => at % count === index))].filter(group => group.length > 0);
+  working = groups.map(group => {
+    const worker = new Worker(__filename, { workerData: { places, names: group, share: 1 / groups.length, withAi } });
     worker.unref();
     worker.on('error', error => console.error('[3ds]', error));
+    worker.on('message', pid => { worker.program = pid; });
     worker.on('exit', () => { working = working.filter(item => item !== worker); });
     return worker;
   });
 }
-const stopImproving = () => working.forEach(worker => worker.terminate());
+/** Um jogo vai abrir, ou o launcher vai fechar: o computador é dele. */
+function stopImproving() {
+  for (const worker of working) {
+    void worker.terminate();
+    if (worker.program) try { process.kill(worker.program); } catch { /* já tinha terminado */ }
+  }
+  working = [];
+}
 
-if (!isMainThread && workerData?.places) improveAll(workerData.places, workerData.names, workerData.share);
+if (!isMainThread && workerData?.places) void improveAll(workerData.places, workerData.names, workerData.share, workerData.withAi, pid => parentPort.postMessage(pid));
 
-module.exports = { decodePng, encodePng, improve, isOn, turn, environment, improveAll, improveLater, stopImproving, placesOf };
+module.exports = { decodePng, encodePng, resize, improve, missingFrom, keepAlpha, isOn, turn, environment, improveAll, improveLater, stopImproving, placesOf };

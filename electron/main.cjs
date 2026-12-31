@@ -58,6 +58,7 @@ app.on('second-instance', () => {
   window.focus();
 });
 app.on('before-quit', () => { quitting = true; });
+app.on('will-quit', () => stopImproving());
 
 function createWindow() {
   const window = new BrowserWindow({

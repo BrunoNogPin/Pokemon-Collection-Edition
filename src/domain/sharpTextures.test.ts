@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 const require = createRequire(import.meta.url);
 const sharp = require('../../electron/sharp-textures.cjs');
+const remaster = require('../../electron/remaster.cjs');
 
 interface Image { width: number; height: number; pixels: Uint8Array }
 const make = (width: number, height: number, colour: (x: number, y: number) => number[]): Image => {
@@ -19,7 +20,7 @@ let root: string;
 beforeEach(() => { root = mkdtempSync(path.join(os.tmpdir(), 'nitidas-')); });
 afterEach(() => rmSync(root, { recursive: true, force: true }));
 
-describe('menus e letras nítidos do 3DS', () => {
+describe('texturas nítidas do 3DS', () => {
   it('lê o PNG que escreveu', () => {
     const image = make(9, 5, (x, y) => [x * 20, y * 40, 7, 255 - x]);
     expect(sharp.decodePng(sharp.encodePng(image))).toEqual(image);
@@ -64,7 +65,7 @@ describe('menus e letras nítidos do 3DS', () => {
     expect(sharp.isOn(root)).toBe(false);
   });
 
-  it('refaz só as que faltam e passa por cima de um arquivo estragado', () => {
+  it('refaz só as que faltam e passa por cima de um arquivo estragado', async () => {
     sharp.turn(root, true);
     sharp.environment(root);
     const { originals, pack } = sharp.placesOf(root), image = sharp.encodePng(make(8, 8, () => [9, 9, 9, 255]));
@@ -72,9 +73,52 @@ describe('menus e letras nítidos do 3DS', () => {
     writeFileSync(path.join(originals, 'tex1_8x8_00BB_0.png'), 'estragado');
     writeFileSync(path.join(originals, 'tex1_8x8_00CC_0.png'), image);
     writeFileSync(path.join(pack, 'tex1_8x8_00CC_0.png'), 'já feita');
-    sharp.improveAll({ originals, pack });
+    await sharp.improveAll({ originals, pack }, undefined, 1, false);
     expect(sharp.decodePng(readFileSync(path.join(pack, 'tex1_8x8_00AA_0.png'))).width).toBe(32);
     expect(existsSync(path.join(pack, 'tex1_8x8_00BB_0.png'))).toBe(false);
     expect(readFileSync(path.join(pack, 'tex1_8x8_00CC_0.png'), 'utf8')).toBe('já feita');
+  });
+
+  it('refaz com a IA os desenhos feitos antes dela, e só eles', () => {
+    sharp.turn(root, true);
+    sharp.environment(root);
+    const places = sharp.placesOf(root), names = ['tex1_16x16_00AA_0.png', 'tex1_16x16_00BB_0.png', 'tex1_512x16_00CC_0.png'];
+    for (const name of names) { writeFileSync(path.join(places.originals, name), ''); writeFileSync(path.join(places.pack, name), ''); utimesSync(path.join(places.pack, name), 1000, 1000); }
+    expect(sharp.missingFrom(places)).toEqual([]);
+    writeFileSync(places.recipe, '');
+    utimesSync(places.recipe, 2000, 2000);
+    utimesSync(path.join(places.pack, names[1]!), 3000, 3000);
+    expect(sharp.missingFrom(places)).toEqual(remaster.isReady() ? [names[0]] : []);
+  });
+
+  it('guarda a transparência do jogo e a cor escondida embaixo dela', () => {
+    const image = make(8, 8, x => (x < 4 ? [10, 200, 10, 255] : [0, 0, 0, 0]));
+    const four = (from: (x: number, y: number) => number[]) => make(32, 32, (x, y) => from(x >> 2, y >> 2));
+    const ours = four((x, y) => at(image, x, y));
+    const out: Image = sharp.keepAlpha(image, four(x => (x < 4 ? [20, 210, 20, 255] : [10, 200, 10, 0])), ours);
+    expect([at(out, 2, 2), at(out, 30, 2)]).toEqual([[20, 210, 20, 255], [0, 0, 0, 0]]);
+    expect(at(sharp.keepAlpha(image, four(() => [20, 210, 20, 255]), ours), 30, 2)[3]).toBe(0);
+  });
+
+  it('só continua a imagem do outro lado quando ela se repete', () => {
+    const ramp = make(16, 32, (_x, y) => [y * 8, 80, 255 - y * 8, 255]), tile = make(16, 16, (x, y) => ((x + y) % 4 < 2 ? [200, 60, 20, 255] : [30, 60, 90, 255]));
+    expect([remaster.repeats(ramp), remaster.repeats(tile)]).toEqual([{ across: true, down: false }, { across: true, down: true }]);
+    // A última linha é esticada pelo jogo em alguns botões: não pode puxar a cor da primeira.
+    expect(Math.abs(at(sharp.improve(ramp), 20, 127)[0] - 248)).toBeLessThan(12);
+  });
+
+  it('não perde pontos soltos, como as estrelas de um céu', () => {
+    const image = make(16, 16, (x, y) => (x === 8 && y === 8 ? [255, 255, 200, 255] : [255, 255, 200, 0])), four = (from: (x: number, y: number) => number[]) => make(64, 64, (x, y) => from(x >> 2, y >> 2));
+    expect(at(sharp.keepAlpha(image, four(() => [255, 255, 200, 0]), four((x, y) => at(image, x, y))), 34, 34)[3]).toBe(255);
+  });
+
+  it('separa cor e transparência para a IA e devolve a cor do jogo', () => {
+    const image = make(16, 16, x => (x < 8 ? [40, 120, 200, 255] : [255, 0, 255, 0]));
+    const { colour, alpha } = remaster.split(image) as { colour: Image; alpha: Image };
+    expect([colour.width, at(colour, 30, 16), at(alpha, 9, 16)[0], at(alpha, 30, 16)[0]]).toEqual([32, [40, 120, 200, 255], 255, 0]);
+    // Uma "IA" que só repete os pontos e escurece tudo um pouco.
+    const grow = (from: Image, loss: number): Image => make(from.width * 4, from.height * 4, (x, y) => at(from, x >> 2, y >> 2).map((value, index) => (index < 3 ? value - loss : value)));
+    const out: Image = remaster.join(image, colour, grow(colour, 20), grow(alpha, 0), sharp.resize);
+    expect([out.width, at(out, 10, 32), at(out, 50, 32)[3]]).toEqual([64, [40, 120, 200, 255], 0]);
   });
 });
