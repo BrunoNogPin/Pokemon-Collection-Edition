@@ -6,6 +6,8 @@ Cada item fica num destes grupos: **Adicionado** (coisa nova), **Alterado** (fun
 
 ## Em andamento
 
+## 0.12.0 (30/12/2026)
+
 ### Adicionado
 
 - **Trocas pela internet**, na aba nova **Trocas**, com os Pokémon das caixas do launcher:
